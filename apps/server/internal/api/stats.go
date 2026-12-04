@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -14,167 +15,29 @@ import (
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/store"
 )
 
-// Limits on stats queries.
 const (
-	maxRangeDays    = 5 * 366
-	maxHourlyDays   = 7
-	maxDailyDays    = 400
-	realtimeWindow  = 5 * time.Minute
-	maxFilters      = 10
-	realtimeMinutes = 30
+	maxFilters             = 10
+	defaultBreakdownLimit  = 10
+	realtimeWindow         = 5 * time.Minute
+	realtimeMinutes        = 30
+	realtimeBreakdownLimit = 10
 )
-
-// period is a parsed date range in a time zone.
-type period struct {
-	From     string // YYYY-MM-DD, inclusive
-	To       string // YYYY-MM-DD, inclusive
-	TZ       string
-	Interval string // hour | day | week | month
-	loc      *time.Location
-	start    time.Time
-	end      time.Time // exclusive: midnight after To
-}
-
-func (p period) rng() store.Range { return store.Range{From: p.start, To: p.end} }
-
-// parsePeriod reads from, to, tz and interval query parameters.
-// Defaults: tz=UTC, to=from, from=today; interval chosen from the range length.
-func parsePeriod(q url.Values, now time.Time) (period, error) {
-	p := period{TZ: q.Get("tz"), From: q.Get("from"), To: q.Get("to"), Interval: q.Get("interval")}
-	if p.TZ == "" {
-		p.TZ = "UTC"
-	}
-	loc, err := time.LoadLocation(p.TZ)
-	if err != nil {
-		return p, fmt.Errorf("unknown time zone %q", p.TZ)
-	}
-	p.loc = loc
-
-	if p.From == "" {
-		p.From = now.In(loc).Format(time.DateOnly)
-	}
-	if p.To == "" {
-		p.To = p.From
-	}
-	from, err := time.ParseInLocation(time.DateOnly, p.From, loc)
-	if err != nil {
-		return p, errors.New("from must be YYYY-MM-DD")
-	}
-	to, err := time.ParseInLocation(time.DateOnly, p.To, loc)
-	if err != nil {
-		return p, errors.New("to must be YYYY-MM-DD")
-	}
-	if to.Before(from) {
-		return p, errors.New("to must not be before from")
-	}
-	p.start = from
-	p.end = time.Date(to.Year(), to.Month(), to.Day()+1, 0, 0, 0, 0, loc)
-
-	days := int(p.end.Sub(p.start).Hours()/24 + 0.5)
-	if days > maxRangeDays {
-		return p, fmt.Errorf("range must be at most %d days", maxRangeDays)
-	}
-	switch p.Interval {
-	case "":
-		switch {
-		case days <= 2:
-			p.Interval = "hour"
-		case days <= 93:
-			p.Interval = "day"
-		default:
-			p.Interval = "month"
-		}
-	case "hour":
-		if days > maxHourlyDays {
-			return p, fmt.Errorf("hourly interval supports at most %d days", maxHourlyDays)
-		}
-	case "day":
-		if days > maxDailyDays {
-			return p, fmt.Errorf("daily interval supports at most %d days", maxDailyDays)
-		}
-	case "week", "month":
-	default:
-		return p, errors.New("interval must be hour, day, week or month")
-	}
-	return p, nil
-}
-
-// bounds returns bucket boundaries from start to end in the period's time zone.
-// Daily and monthly buckets follow local midnight, so DST days are 23 or 25 hours.
-func (p period) bounds() []time.Time {
-	out := []time.Time{p.start}
-	t := p.start
-	for t.Before(p.end) {
-		switch p.Interval {
-		case "hour":
-			t = t.Add(time.Hour)
-		case "day":
-			t = time.Date(t.Year(), t.Month(), t.Day()+1, 0, 0, 0, 0, p.loc)
-		case "week":
-			// Weeks start on Monday; the first bucket may be shorter.
-			t = time.Date(t.Year(), t.Month(), t.Day()+daysToMonday(t.Weekday()), 0, 0, 0, 0, p.loc)
-		default: // month
-			t = time.Date(t.Year(), t.Month()+1, 1, 0, 0, 0, 0, p.loc)
-		}
-		if t.After(p.end) {
-			t = p.end
-		}
-		out = append(out, t)
-	}
-	return out
-}
-
-// daysToMonday is the number of days from a weekday to the next Monday.
-func daysToMonday(d time.Weekday) int {
-	return (int(time.Monday)-int(d)+6)%7 + 1
-}
-
-// comparison returns the period to compare p with: "previous" is the
-// same-length period immediately before (whole calendar months shift by
-// months, so last month compares with the month before), "year" is the same
-// dates a year earlier.
-func (p period) comparison(mode string) period {
-	c := p
-	switch {
-	case mode == "year":
-		c.start, c.end = p.start.AddDate(-1, 0, 0), p.end.AddDate(-1, 0, 0)
-	case p.start.Day() == 1 && p.end.Day() == 1:
-		months := (p.end.Year()-p.start.Year())*12 + int(p.end.Month()-p.start.Month())
-		c.start, c.end = p.start.AddDate(0, -months, 0), p.start
-	default:
-		days := int(p.end.Sub(p.start).Hours()/24 + 0.5)
-		c.start, c.end = p.start.AddDate(0, 0, -days), p.start
-	}
-	c.From = c.start.Format(time.DateOnly)
-	c.To = c.end.AddDate(0, 0, -1).Format(time.DateOnly)
-	return c
-}
-
-// parseCompare reads the compare parameter: "", "previous" or "year".
-func parseCompare(q url.Values) (string, error) {
-	switch c := q.Get("compare"); c {
-	case "", "previous", "year":
-		return c, nil
-	default:
-		return "", errors.New("compare must be previous or year")
-	}
-}
 
 // parseFilters reads repeated f=dim:op:value parameters.
 func parseFilters(q url.Values) (store.Filters, error) {
-	var fs store.Filters
+	var filters store.Filters
 	for _, raw := range q["f"] {
-		dim, rest, ok1 := strings.Cut(raw, ":")
-		op, value, ok2 := strings.Cut(rest, ":")
-		if !ok1 || !ok2 {
+		dim, rest, hasOp := strings.Cut(raw, ":")
+		op, value, hasValue := strings.Cut(rest, ":")
+		if !hasOp || !hasValue {
 			return nil, fmt.Errorf("filter %q must be dim:op:value", raw)
 		}
-		fs = append(fs, store.Filter{Dim: dim, Op: op, Value: value})
+		filters = append(filters, store.Filter{Dim: dim, Op: op, Value: value})
 	}
-	if len(fs) > maxFilters {
+	if len(filters) > maxFilters {
 		return nil, fmt.Errorf("at most %d filters", maxFilters)
 	}
-	return fs, fs.Validate()
+	return filters, filters.Validate()
 }
 
 // query is the common part of a stats request.
@@ -184,20 +47,28 @@ type query struct {
 	compare string
 }
 
+// parseQuery reads the period, filters and comparison of a stats request. On a bad request it
+// has written the response and returns false.
 func (a *API) parseQuery(w http.ResponseWriter, r *http.Request) (query, bool) {
-	q := r.URL.Query()
-	p, err := parsePeriod(q, a.now())
-	if err == nil {
-		var out query
-		out.period = p
-		if out.filters, err = parseFilters(q); err == nil {
-			if out.compare, err = parseCompare(q); err == nil {
-				return out, true
-			}
-		}
+	values := r.URL.Query()
+
+	period, err := parsePeriod(values, a.now())
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, err.Error())
+		return query{}, false
 	}
-	httpx.Error(w, http.StatusBadRequest, err.Error())
-	return query{}, false
+	filters, err := parseFilters(values)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, err.Error())
+		return query{}, false
+	}
+	compare, err := parseCompare(values)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, err.Error())
+		return query{}, false
+	}
+
+	return query{period: period, filters: filters, compare: compare}, true
 }
 
 type statsResponse struct {
@@ -211,17 +82,6 @@ type statsResponse struct {
 	Compare            *periodJSON    `json:"compare,omitempty"`
 }
 
-type periodJSON struct {
-	From     string `json:"from"`
-	To       string `json:"to"`
-	TZ       string `json:"tz"`
-	Interval string `json:"interval"`
-}
-
-func (p period) json() periodJSON {
-	return periodJSON{From: p.From, To: p.To, TZ: p.TZ, Interval: p.Interval}
-}
-
 func (a *API) stats(w http.ResponseWriter, r *http.Request) {
 	site, ok := a.site(w, r)
 	if !ok {
@@ -232,28 +92,35 @@ func (a *API) stats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	cmp := q.comparison(q.compare)
+	compared := q.comparison(q.compare)
 
-	summary, err := a.Store.Summary(ctx, site.ID, q.rng(), q.filters)
+	summary, err := a.Store.Summary(ctx, site.ID, q.timeRange(), q.filters)
 	if err != nil {
 		a.internal(w, "summary", err)
 		return
 	}
-	previous, err := a.Store.Summary(ctx, site.ID, cmp.rng(), q.filters)
+	previous, err := a.Store.Summary(ctx, site.ID, compared.timeRange(), q.filters)
 	if err != nil {
 		a.internal(w, "previous summary", err)
 		return
 	}
-	series, prevSeries, ok := a.timeseries(w, r, site.ID, q)
+	series, previousSeries, ok := a.timeseries(w, r, site.ID, q)
 	if !ok {
 		return
 	}
-	resp := statsResponse{Period: q.json(), Summary: summary, Previous: previous, Timeseries: series}
-	if q.compare != "" {
-		pj := cmp.json()
-		resp.PreviousTimeseries, resp.Compare = prevSeries, &pj
+
+	response := statsResponse{
+		Period:     q.json(),
+		Summary:    summary,
+		Previous:   previous,
+		Timeseries: series,
 	}
-	httpx.WriteJSON(w, http.StatusOK, resp)
+	if q.compare != "" {
+		comparedPeriod := compared.json()
+		response.PreviousTimeseries = previousSeries
+		response.Compare = &comparedPeriod
+	}
+	httpx.WriteJSON(w, http.StatusOK, response)
 }
 
 func (a *API) breakdown(w http.ResponseWriter, r *http.Request) {
@@ -265,18 +132,18 @@ func (a *API) breakdown(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	v := r.URL.Query()
-	req, err := parseBreakdown(v, q, 10)
+	values := r.URL.Query()
+	req, err := parseBreakdown(values, q, defaultBreakdownLimit)
 	if err != nil {
 		httpx.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	m := v.Get("metrics")
-	if m != "" && m != "full" {
+	metrics := values.Get("metrics")
+	if metrics != "" && metrics != "full" {
 		httpx.Error(w, http.StatusBadRequest, "metrics must be full")
 		return
 	}
-	req.full = m == "full"
+	req.full = metrics == "full"
 	rows, ok := a.breakdownRows(w, r, site.ID, q, req)
 	if !ok {
 		return
@@ -295,28 +162,37 @@ type breakdownRequest struct {
 // parseBreakdown reads dim, event, key and limit (default limit when absent).
 func parseBreakdown(v url.Values, q query, limit int) (breakdownRequest, error) {
 	req := breakdownRequest{
-		opt: store.BreakdownOptions{Event: v.Get("event"), PropKey: v.Get("key"), Limit: limit, Filters: q.filters},
+		opt: store.BreakdownOptions{
+			Event:   v.Get("event"),
+			PropKey: v.Get("key"),
+			Limit:   limit,
+			Filters: q.filters,
+		},
 	}
 	// The dimension is taken from the whitelist rather than the request, so the string that
 	// reaches the SQL builder is never user input.
-	i := slices.Index(store.Dimensions, v.Get("dim"))
-	if i < 0 {
+	index := slices.Index(store.Dimensions, v.Get("dim"))
+	if index < 0 {
 		return req, errors.New("unknown dim")
 	}
-	req.dim = store.Dimensions[i]
-	switch {
-	case req.dim == "prop" && (req.opt.Event == "" || req.opt.PropKey == ""):
+	req.dim = store.Dimensions[index]
+
+	if req.dim == "prop" && (req.opt.Event == "" || req.opt.PropKey == "") {
 		return req, errors.New("dim=prop requires event and key")
-	case req.dim == "prop_key" && req.opt.Event == "":
+	}
+	if req.dim == "prop_key" && req.opt.Event == "" {
 		return req, errors.New("dim=prop_key requires event")
 	}
-	if l := v.Get("limit"); l != "" {
-		n, err := strconv.Atoi(l)
-		if err != nil || n < 1 || n > store.MaxBreakdownLimit {
-			return req, fmt.Errorf("limit must be 1-%d", store.MaxBreakdownLimit)
-		}
-		req.opt.Limit = n
+
+	rawLimit := v.Get("limit")
+	if rawLimit == "" {
+		return req, nil
 	}
+	limit, err := strconv.Atoi(rawLimit)
+	if err != nil || limit < 1 || limit > store.MaxBreakdownLimit {
+		return req, fmt.Errorf("limit must be 1-%d", store.MaxBreakdownLimit)
+	}
+	req.opt.Limit = limit
 	return req, nil
 }
 
@@ -324,38 +200,54 @@ func parseBreakdown(v url.Values, q query, limit int) (breakdownRequest, error) 
 // written the response and returns false.
 func (a *API) breakdownRows(w http.ResponseWriter, r *http.Request, siteID string, q query, req breakdownRequest) ([]store.BreakdownRow, bool) {
 	ctx := r.Context()
-	rows, err := a.Store.Breakdown(ctx, siteID, q.rng(), req.dim, req.opt)
+	rows, err := a.Store.Breakdown(ctx, siteID, q.timeRange(), req.dim, req.opt)
 	if err != nil {
 		a.internal(w, "breakdown", err)
 		return nil, false
 	}
+
 	if req.full {
-		if err := a.Store.VisitMetrics(ctx, siteID, q.rng(), req.dim, q.filters, rows); err != nil {
+		err := a.Store.VisitMetrics(ctx, siteID, q.timeRange(), req.dim, q.filters, rows)
+		if err != nil {
 			a.internal(w, "visit metrics", err)
 			return nil, false
 		}
 	}
-	if q.compare != "" && len(rows) > 0 {
-		popt := req.opt
-		popt.Limit = len(rows)
-		for _, row := range rows {
-			popt.Values = append(popt.Values, row.Value)
-		}
-		prev, err := a.Store.Breakdown(ctx, siteID, q.comparison(q.compare).rng(), req.dim, popt)
-		if err != nil {
-			a.internal(w, "previous breakdown", err)
-			return nil, false
-		}
-		byValue := make(map[string]int64, len(prev))
-		for _, p := range prev {
-			byValue[p.Value] = p.Visitors
-		}
-		for i := range rows {
-			n := byValue[rows[i].Value]
-			rows[i].PreviousVisitors = &n
-		}
+
+	if q.compare == "" || len(rows) == 0 {
+		return rows, true
+	}
+	err = a.addPreviousVisitors(ctx, siteID, q, req, rows)
+	if err != nil {
+		a.internal(w, "previous breakdown", err)
+		return nil, false
 	}
 	return rows, true
+}
+
+// addPreviousVisitors sets, on each row, the visitors its value had in the comparison period.
+func (a *API) addPreviousVisitors(ctx context.Context, siteID string, q query, req breakdownRequest, rows []store.BreakdownRow) error {
+	options := req.opt
+	options.Limit = len(rows)
+	for _, row := range rows {
+		options.Values = append(options.Values, row.Value)
+	}
+
+	compared := q.comparison(q.compare)
+	previousRows, err := a.Store.Breakdown(ctx, siteID, compared.timeRange(), req.dim, options)
+	if err != nil {
+		return err
+	}
+
+	previousVisitors := make(map[string]int64, len(previousRows))
+	for _, row := range previousRows {
+		previousVisitors[row.Value] = row.Visitors
+	}
+	for i := range rows {
+		visitors := previousVisitors[rows[i].Value]
+		rows[i].PreviousVisitors = &visitors
+	}
+	return nil
 }
 
 // timeseries returns the period's buckets in its time zone and, when comparing, the
@@ -374,17 +266,19 @@ func (a *API) timeseries(w http.ResponseWriter, r *http.Request, siteID string, 
 	if q.compare == "" {
 		return series, nil, true
 	}
-	raw, err := a.Store.Timeseries(ctx, siteID, q.comparison(q.compare).bounds(), q.filters)
+	compared, err := a.Store.Timeseries(ctx, siteID, q.comparison(q.compare).bounds(), q.filters)
 	if err != nil {
 		a.internal(w, "previous timeseries", err)
 		return nil, nil, false
 	}
+
 	prev = make([]store.Bucket, len(series))
 	for i := range prev {
-		if i < len(raw) {
-			prev[i] = raw[i]
-			prev[i].Start = raw[i].Start.In(q.loc)
+		if i >= len(compared) {
+			break
 		}
+		prev[i] = compared[i]
+		prev[i].Start = compared[i].Start.In(q.loc)
 	}
 	return series, prev, true
 }
@@ -405,19 +299,21 @@ func (a *API) heatmap(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	counts, err := a.Store.Histogram(r.Context(), site.ID, q.rng(), q.filters, time.Hour)
+	counts, err := a.Store.Histogram(r.Context(), site.ID, q.timeRange(), q.filters, time.Hour)
 	if err != nil {
 		a.internal(w, "heatmap", err)
 		return
 	}
-	var out heatmapResponse
-	for _, c := range counts {
-		t := c.Start.In(q.loc)
-		d := (int(t.Weekday()) + 6) % 7
-		out.Visitors[d][t.Hour()] += c.Visitors
-		out.Pageviews[d][t.Hour()] += c.Pageviews
+
+	var response heatmapResponse
+	for _, count := range counts {
+		local := count.Start.In(q.loc)
+		day := mondayFirstIndex(local.Weekday())
+		hour := local.Hour()
+		response.Visitors[day][hour] += count.Visitors
+		response.Pageviews[day][hour] += count.Pageviews
 	}
-	httpx.WriteJSON(w, http.StatusOK, out)
+	httpx.WriteJSON(w, http.StatusOK, response)
 }
 
 type realtimeResponse struct {
@@ -442,41 +338,66 @@ func (a *API) realtime(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	now := a.now()
-	n, err := a.Store.CurrentVisitors(ctx, site.ID, now.Add(-realtimeWindow))
+
+	visitors, err := a.Store.CurrentVisitors(ctx, site.ID, now.Add(-realtimeWindow))
 	if err != nil {
 		a.internal(w, "realtime", err)
 		return
 	}
-	out := realtimeResponse{Visitors: n}
+	response := realtimeResponse{Visitors: visitors}
 	if r.URL.Query().Get("detail") == "" {
-		httpx.WriteJSON(w, http.StatusOK, out)
+		httpx.WriteJSON(w, http.StatusOK, response)
 		return
 	}
 
 	end := now.Truncate(time.Minute).Add(time.Minute)
-	rng := store.Range{From: end.Add(-realtimeMinutes * time.Minute), To: end}
-	counts, err := a.Store.Histogram(ctx, site.ID, rng, nil, time.Minute)
+	lastMinutes := store.Range{From: end.Add(-realtimeMinutes * time.Minute), To: end}
+
+	response.Minutes, err = a.realtimeMinutes(ctx, site.ID, lastMinutes)
 	if err != nil {
 		a.internal(w, "realtime minutes", err)
 		return
 	}
-	out.Minutes = make([]minuteJSON, realtimeMinutes)
-	for i := range out.Minutes {
-		out.Minutes[i].T = rng.From.Add(time.Duration(i) * time.Minute).UTC()
+
+	top := store.BreakdownOptions{Limit: realtimeBreakdownLimit}
+	response.Pages, err = a.Store.Breakdown(ctx, site.ID, lastMinutes, "path", top)
+	if err != nil {
+		a.internal(w, "realtime path", err)
+		return
 	}
-	for _, c := range counts {
-		i := int(c.Start.Sub(rng.From) / time.Minute)
-		if i >= 0 && i < realtimeMinutes {
-			out.Minutes[i].Visitors, out.Minutes[i].Pageviews = c.Visitors, c.Pageviews
+	response.Referrers, err = a.Store.Breakdown(ctx, site.ID, lastMinutes, "referrer", top)
+	if err != nil {
+		a.internal(w, "realtime referrer", err)
+		return
+	}
+	response.Countries, err = a.Store.Breakdown(ctx, site.ID, lastMinutes, "country", top)
+	if err != nil {
+		a.internal(w, "realtime country", err)
+		return
+	}
+
+	httpx.WriteJSON(w, http.StatusOK, response)
+}
+
+// realtimeMinutes returns one entry per minute of the range, oldest first, including the
+// minutes without traffic.
+func (a *API) realtimeMinutes(ctx context.Context, siteID string, lastMinutes store.Range) ([]minuteJSON, error) {
+	counts, err := a.Store.Histogram(ctx, siteID, lastMinutes, nil, time.Minute)
+	if err != nil {
+		return nil, err
+	}
+
+	minutes := make([]minuteJSON, realtimeMinutes)
+	for i := range minutes {
+		minutes[i].T = lastMinutes.From.Add(time.Duration(i) * time.Minute).UTC()
+	}
+	for _, count := range counts {
+		index := int(count.Start.Sub(lastMinutes.From) / time.Minute)
+		if index < 0 || index >= realtimeMinutes {
+			continue
 		}
+		minutes[index].Visitors = count.Visitors
+		minutes[index].Pageviews = count.Pageviews
 	}
-	for dim, dst := range map[string]*[]store.BreakdownRow{"path": &out.Pages, "referrer": &out.Referrers, "country": &out.Countries} {
-		rows, err := a.Store.Breakdown(ctx, site.ID, rng, dim, store.BreakdownOptions{Limit: 10})
-		if err != nil {
-			a.internal(w, "realtime "+dim, err)
-			return
-		}
-		*dst = rows
-	}
-	httpx.WriteJSON(w, http.StatusOK, out)
+	return minutes, nil
 }

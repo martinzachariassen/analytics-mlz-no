@@ -146,12 +146,12 @@ func (a *API) goalStats(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, http.StatusOK, out)
 		return
 	}
-	cur, err := a.Store.GoalStats(ctx, site.ID, q.rng(), q.filters, goals)
+	cur, err := a.Store.GoalStats(ctx, site.ID, q.timeRange(), q.filters, goals)
 	if err != nil {
 		a.internal(w, "goal stats", err)
 		return
 	}
-	prev, err := a.Store.GoalStats(ctx, site.ID, cmp.rng(), q.filters, goals)
+	prev, err := a.Store.GoalStats(ctx, site.ID, cmp.timeRange(), q.filters, goals)
 	if err != nil {
 		a.internal(w, "previous goal stats", err)
 		return

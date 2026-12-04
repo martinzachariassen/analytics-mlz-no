@@ -61,7 +61,7 @@ src/
     metrics.ts           METRICS: label, help text, how to read and format each number
     format.ts            numbers, durations, percentages, countries
   routes/
-    home.tsx             sign-in page, "Open demo dashboard"
+    home.tsx             landing page: how counting works, what is stored, limits, FAQ, sign-in
     error-page.tsx       root errorElement: reloads once on a stale chunk, else shows the error
     app-layout.tsx       auth check + sidebar shell
     sites.tsx            site list
@@ -79,7 +79,7 @@ src/
 
 | URL | Component |
 |---|---|
-| `/` | `HomePage` (sign in) |
+| `/` | `HomePage` (landing page and sign in) |
 | `/sites` | `SitesPage` |
 | `/sites/:id` | `SiteLayout` → `OverviewPage` |
 | `/sites/:id/realtime` | `RealtimePage` |
@@ -302,6 +302,9 @@ Use these before writing new layout:
   Do not reorder them or add colours without checking again. Roles, the full palette, the rules
   and how to change a colour: [Colours](colours.md).
 - Type is Geist and Geist Mono. `src/styles/mlz-brand.css` only provides the wordmark font.
+- The landing page (`.landing` in `index.css`) uses the mlz.no brand colours instead: warm paper
+  and ink, and `--tint` panels. It keeps Geist, and has a theme switch in its header, since it has
+  no user menu. See [Colours](colours.md#the-rule-colour-means-data).
 - shadcn components: add with `bunx shadcn@latest add <name>` (in `apps/web`). Change their look
   in `index.css` through `[data-slot="…"]` selectors, not by editing files in `components/ui/`,
   so they can be regenerated. Biome does not format or lint that folder.

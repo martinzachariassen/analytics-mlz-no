@@ -28,6 +28,7 @@
   --color-positive: var(--positive);
   --color-negative: var(--negative);
   --color-violet: var(--accent);
+  --color-tint: var(--tint);
   --color-series-1: var(--series-1);
   --color-series-2: var(--series-2);
   --color-series-3: var(--series-3);
@@ -140,6 +141,35 @@
   --grid: color-mix(in oklch, var(--border) 70%, transparent);
   --radius: 8px;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+/* The landing page wears the mlz.no brand colours (v2.0.0, brand.json in
+   martinzachariassen/mlz-no): warm paper and ink, one violet as a detail,
+   --tint for panels. Its type stays the dashboard's Geist. The dashboard keeps its own palette above, because its
+   series colours are validated against those surfaces. */
+.landing {
+  --bg: #f4f2ee;
+  --surface: #faf8f4;
+  --surface-2: color-mix(in oklch, var(--fg) 5%, var(--surface));
+  --fg: #14130f;
+  --fg-secondary: #44413a;
+  --fg-muted: #6b675d;
+  --border: #d9d5cb;
+  --border-strong: color-mix(in oklch, var(--fg) 30%, var(--bg));
+  --tint: #e4e0f7;
+  --accent: #4d4691;
+  --accent-deep: #4d4691;
+}
+[data-theme="dark"] .landing {
+  --bg: #121214;
+  --surface: #18181b;
+  --fg: #eceae4;
+  --fg-secondary: #b9b6ad;
+  --fg-muted: #8d8a82;
+  --border: #2c2c30;
+  --tint: #25223f;
+  --accent: #a29aff;
+  --accent-deep: #a29aff;
 }
 
 @layer base {
@@ -264,6 +294,38 @@
       border-color: var(--border-strong);
       background-color: var(--surface-2);
     }
+  }
+  /* One word per headline in the brand violet. */
+  .landing .display em {
+    font-style: normal;
+    color: var(--accent-deep);
+  }
+  .landing [data-slot="button"] {
+    border-radius: 4px;
+    transition:
+      box-shadow 0.2s var(--ease),
+      translate 0.2s var(--ease),
+      background-color 0.15s var(--ease);
+  }
+  .landing [data-slot="button"][data-variant="outline"] {
+    border: 1.5px solid var(--fg);
+  }
+  @media (hover: hover) {
+    .landing [data-slot="button"]:not([data-variant="ghost"]):hover {
+      box-shadow: 5px 5px 0 0 var(--accent);
+      translate: -2px -2px;
+    }
+  }
+  .landing-grid {
+    background-image:
+      linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 56px 56px;
+    mask-image: radial-gradient(
+      ellipse 80% 70% at 50% 0%,
+      #000 25%,
+      transparent 75%
+    );
   }
   /* Entrance: rise, staggered with --i. */
   .rise {

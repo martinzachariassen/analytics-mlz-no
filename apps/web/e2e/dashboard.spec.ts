@@ -38,6 +38,17 @@ test.describe("signed out", () => {
     await expectAccessible(page)
   })
 
+  test("the landing page switches theme and stays accessible", async ({
+    page,
+  }) => {
+    await page.goto("/")
+    const html = page.locator("html")
+    const before = await html.getAttribute("data-theme")
+    await page.getByRole("button", { name: /Switch to (light|dark) mode/ }).click()
+    await expect(html).not.toHaveAttribute("data-theme", before ?? "")
+    await expectAccessible(page)
+  })
+
   test("the dashboard sends signed-out visitors home", async ({ page }) => {
     await page.goto("/sites")
     await expect(page).toHaveURL(/\/$/)

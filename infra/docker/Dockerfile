@@ -64,8 +64,10 @@ LABEL org.opencontainers.image.title="analytics-mlz-no" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.version="${VERSION}"
 # Time zones are compiled into the binary (time/tzdata), so only certificates and curl (for
-# the health check and the backup upload) are needed.
-RUN apk add --no-cache ca-certificates curl && \
+# the health check and the backup upload) are needed. The upgrade picks up security fixes
+# Alpine has published since the pinned base image was built.
+RUN apk upgrade --no-cache && \
+    apk add --no-cache ca-certificates curl && \
     addgroup -g 10001 analytics && \
     adduser -D -H -u 10001 -G analytics analytics && \
     mkdir -p /data && chown analytics:analytics /data

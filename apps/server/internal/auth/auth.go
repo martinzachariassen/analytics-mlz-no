@@ -157,13 +157,15 @@ func renewal(now time.Time, sess store.Session) time.Time {
 	return renewed
 }
 
-// config tells the dashboard which sign-in options exist.
+// config tells the dashboard which sign-in options exist and where sign-in starts. The
+// dashboard may be served on other hosts too (a tracker alias, the web.app address), but the
+// state cookie must be set on the host the provider redirects back to: PUBLIC_URL.
 func (s *Service) config(w http.ResponseWriter, _ *http.Request) {
 	providers := []string{}
 	if s.Provider != nil {
 		providers = append(providers, s.Provider.Name())
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"providers": providers})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"providers": providers, "public_url": s.PublicURL})
 }
 
 // login starts the OAuth flow. Any existing session is ended first, so a stale cookie is

@@ -178,7 +178,8 @@ function query(s: Partial<Scope>, extra: Params = {}): string {
 const site = (id: string) => `/api/sites/${encodeURIComponent(id)}`
 
 export const api = {
-  authConfig: () => request<{ providers: string[] }>("/api/auth/config"),
+  authConfig: () =>
+    request<{ providers: string[]; public_url: string }>("/api/auth/config"),
   me: () => request<User>("/api/auth/me"),
   logout: () =>
     request<void>("/api/auth/logout", { method: "POST", body: "{}" }),

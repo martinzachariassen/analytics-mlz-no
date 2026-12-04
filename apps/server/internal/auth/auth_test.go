@@ -260,7 +260,8 @@ func TestStateCookieIsNotASession(t *testing.T) {
 func TestConfig(t *testing.T) {
 	h := newHarness(t)
 	w := h.do("GET", "/api/auth/config", nil)
-	if !strings.Contains(w.Body.String(), `"providers":["github"]`) {
+	if !strings.Contains(w.Body.String(), `"providers":["github"]`) ||
+		!strings.Contains(w.Body.String(), `"public_url":"https://stats.example.com"`) {
 		t.Fatalf("config = %s", w.Body)
 	}
 }

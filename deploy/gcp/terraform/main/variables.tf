@@ -1,5 +1,5 @@
 variable "project_id" {
-  description = "GCP project created by infra/terraform/bootstrap."
+  description = "GCP project created by deploy/gcp/terraform/bootstrap."
   type        = string
 }
 
@@ -161,7 +161,7 @@ variable "github_repository" {
 }
 
 variable "offsite_backup_project" {
-  description = "Id of a separate, existing GCP project for an off-site copy of the daily backup (infra/terraform/main/offsite.tf). It protects against losing this project or region: a deleted bucket, a compromised account, an outage. Empty = no off-site copy."
+  description = "Id of a separate, existing GCP project for an off-site copy of the daily backup (deploy/gcp/terraform/main/offsite.tf). It protects against losing this project or region: a deleted bucket, a compromised account, an outage. Empty = no off-site copy."
   type        = string
   default     = ""
   validation {

@@ -24,9 +24,9 @@
 ```sh
 # Pin a version rather than "latest" in production.
 export ANALYTICS_IMAGE=ghcr.io/martinzachariassen/analytics-mlz-no:0.2.0
-docker compose -f infra/docker/docker-compose.yml pull
-docker compose -f infra/docker/docker-compose.yml up -d --no-build
-docker compose -f infra/docker/docker-compose.yml exec analytics analytics version
+docker compose -f deploy/docker/docker-compose.yml pull
+docker compose -f deploy/docker/docker-compose.yml up -d --no-build
+docker compose -f deploy/docker/docker-compose.yml exec analytics analytics version
 ```
 
 ## Binary

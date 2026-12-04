@@ -93,5 +93,5 @@ More in [decisions.md](decisions.md).
 ## Next steps
 
 - [Getting started](getting-started.md): see it running in 10 minutes
-- [Architecture](../ARCHITECTURE.md): where each part lives in the code
+- [Architecture](ARCHITECTURE.md): where each part lives in the code
 - [Privacy](privacy.md): the exact stored fields

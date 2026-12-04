@@ -26,16 +26,16 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: docker
-    directory: /infra/docker
+    directory: /deploy/docker
     schedule:
       interval: weekly
 
   - package-ecosystem: terraform
-    directory: /infra/terraform/main
+    directory: /deploy/gcp/terraform/main
     schedule:
       interval: weekly
 
   - package-ecosystem: terraform
-    directory: /infra/terraform/bootstrap
+    directory: /deploy/gcp/terraform/bootstrap
     schedule:
       interval: weekly

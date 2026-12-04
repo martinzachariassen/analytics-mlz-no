@@ -13,7 +13,7 @@ WEB_URL="http://localhost:$WEB_PORT"
 DEMO_URL="http://localhost:$DEMO_PORT"
 BIN=data/bin/analytics
 
-# The same settings as DEV_ENV in the Makefile. ADDR keeps the API on loopback only.
+# ADDR keeps the API on loopback only.
 export DATABASE_PATH=data/dev.db PUBLIC_URL="$WEB_URL" DEV_LOGIN=1 GITHUB_CLIENT_ID='' GITHUB_CLIENT_SECRET=''
 export ADDR="127.0.0.1:$API_PORT"
 

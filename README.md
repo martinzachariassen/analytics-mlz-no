@@ -32,9 +32,9 @@ setup. Tools (Go, Bun, Node, Terraform, linters) are pinned in `mise.toml`. Next
 ## Host it
 
 ```sh
-cp infra/docker/.env.example infra/docker/.env   # then edit it
-docker compose -f infra/docker/docker-compose.yml up -d --build
-docker compose -f infra/docker/docker-compose.yml exec analytics analytics sites add -domain example.com
+cp deploy/docker/.env.example deploy/docker/.env   # then edit it
+docker compose -f deploy/docker/docker-compose.yml up -d --build
+docker compose -f deploy/docker/docker-compose.yml exec analytics analytics sites add -domain example.com
 ```
 
 Then add the script to your pages:
@@ -52,11 +52,11 @@ Guides: [Self-hosting](docs/guides/self-hosting.md) · [Deploying to Google Clou
 
 | | |
 |---|---|
-| **Learn** | [Getting started](docs/getting-started.md) · [Concepts](docs/concepts.md) · [Architecture](ARCHITECTURE.md) |
+| **Learn** | [Getting started](docs/getting-started.md) · [Concepts](docs/concepts.md) · [Architecture](docs/ARCHITECTURE.md) |
 | **Use** | [Tracking](docs/guides/tracking.md) · [Self-hosting](docs/guides/self-hosting.md) · [Google Cloud](docs/guides/deploy-gcp.md) · [Upgrading](docs/guides/upgrading.md) |
 | **Reference** | [API](docs/reference/api.md) · [Configuration](docs/reference/configuration.md) · [CLI](docs/reference/cli.md) |
 | **Operate** | [Runbook](docs/operations/runbook.md) · [Bots](docs/operations/bots.md) · [Privacy](docs/privacy.md) |
-| **Contribute** | [CONTRIBUTING](CONTRIBUTING.md) · [Development guides](docs/README.md#development) · [Decisions](docs/decisions.md) · [Security](SECURITY.md) |
+| **Contribute** | [CONTRIBUTING](.github/CONTRIBUTING.md) · [Development guides](docs/README.md#development) · [Decisions](docs/decisions.md) · [Security](.github/SECURITY.md) |
 
 IP geolocation by [DB-IP](https://db-ip.com) (CC BY 4.0).
 

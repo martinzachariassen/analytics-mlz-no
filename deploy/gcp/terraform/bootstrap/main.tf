@@ -1,8 +1,8 @@
 # Bootstrap: creates the GCP project, links billing, enables APIs and creates the
-# bucket that stores Terraform state for infra/terraform/main. Its own state starts local and
+# bucket that stores Terraform state for deploy/gcp/terraform/main. Its own state starts local and
 # moves into that bucket afterwards (backend.tf.example, docs/guides/deploy-gcp.md).
 #
-#   cd infra/terraform/bootstrap && terraform init && terraform apply
+#   cd deploy/gcp/terraform/bootstrap && terraform init && terraform apply
 
 terraform {
   required_version = ">= 1.9, < 2.0"
@@ -60,7 +60,7 @@ resource "google_project_service" "this" {
   disable_on_destroy = false
 }
 
-# Terraform state for infra/terraform/main.
+# Terraform state for deploy/gcp/terraform/main.
 resource "google_storage_bucket" "tfstate" {
   project                     = google_project.this.project_id
   name                        = "${var.project_id}-tfstate"

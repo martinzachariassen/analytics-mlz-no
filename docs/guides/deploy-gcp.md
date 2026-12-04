@@ -30,7 +30,7 @@ and Litestream replicates it to a GCS bucket. The reasons are in [decisions.md](
 For personal traffic this stays inside the free tiers. The only steady cost is Litestream's
 Class A operations on GCS: not its uploads, which only happen when the database changes, but the
 lists it runs before each compaction and L0 retention check. With the intervals in
-`infra/docker/litestream.yml` that is well under a dollar a month; Litestream's defaults list about
+`deploy/docker/litestream.yml` that is well under a dollar a month; Litestream's defaults list about
 8 times a minute, around $1.30 a month. The hourly and daily backups add a few cents, and so
 does the optional [off-site copy](#off-site-backup-copy). Each event waits for its upload to the
 replica before it is answered, which adds a fraction of a second of billed request time per event;
@@ -49,10 +49,10 @@ arrive together share one.
 
 ## 1. Bootstrap: project, APIs, state bucket, budget
 
-`infra/terraform/bootstrap` creates the GCP project, links billing, enables the APIs, creates the bucket for Terraform state and sets a monthly budget alert. It uses local state.
+`deploy/gcp/terraform/bootstrap` creates the GCP project, links billing, enables the APIs, creates the bucket for Terraform state and sets a monthly budget alert. It uses local state.
 
 ```sh
-cd infra/terraform/bootstrap
+cd deploy/gcp/terraform/bootstrap
 cat > terraform.tfvars <<'EOF'
 project_id      = "my-analytics"          # globally unique
 billing_account = "012345-6789AB-CDEF01"  # gcloud billing accounts list
@@ -85,7 +85,7 @@ files once `gcloud storage ls gs://<project_id>-tfstate/bootstrap/` shows the st
 ## 2. Main: Cloud Run, database bucket, secret, Firebase Hosting
 
 ```sh
-cd infra/terraform/main
+cd deploy/gcp/terraform/main
 cp terraform.tfvars.example terraform.tfvars   # set project_id, domain, extra_domains (optional), github_client_id, allowed_github_users (each `username:id`, the numeric GitHub id; see [self-hosting](self-hosting.md#3-dashboard-sign-in-github))
 terraform init -backend-config=bucket=<project_id>-tfstate
 terraform apply
@@ -269,7 +269,7 @@ somewhere else:
    gcloud billing projects link <offsite_project_id> --billing-account <billing_account>
    gcloud services enable storage.googleapis.com --project <offsite_project_id>
    ```
-2. Set it in `infra/terraform/main/terraform.tfvars`, with a location other than `region`:
+2. Set it in `deploy/gcp/terraform/main/terraform.tfvars`, with a location other than `region`:
    ```hcl
    offsite_backup_project  = "<offsite_project_id>"
    offsite_backup_location = "europe-west4"
@@ -310,7 +310,7 @@ open the operations dashboard and the log query; all outputs are listed under
 | `PERMISSION_DENIED … CONSUMER_INVALID` right after creating the project | Permissions on the new project are still propagating. Wait a minute and retry. |
 | `go mod download` segfaults during `make deploy` on Apple Silicon | The Go toolchain crashes under amd64 emulation. The Dockerfile cross-compiles on the build platform (`--platform=$BUILDPLATFORM`). Make sure you're on the current Dockerfile. |
 | The Deploy workflow fails with `unauthorized_client` or `Permission 'iam.serviceAccounts.getAccessToken' denied` (often only at the first `gcloud` or `docker push`, since the auth step itself does not mint a token) | The token did not match: the run is not in the `production` environment, not on `main`, or `github_repository` is spelled differently from the repository (owner and name, case included). Check `terraform output github_deploy_variables` against `gh variable list`. IAM changes can also take a few minutes to apply; re-run the failed job. |
-| The Deploy workflow fails at "Dashboard to Firebase Hosting" with a 403 | A missing role on `analytics-deploy`; the error names the permission. Grant it in `infra/terraform/main/deploy.tf` and apply. |
+| The Deploy workflow fails at "Dashboard to Firebase Hosting" with a 403 | A missing role on `analytics-deploy`; the error names the permission. Grant it in `deploy/gcp/terraform/main/deploy.tf` and apply. |
 | `Secret Payload cannot be empty` | stdin wasn't a terminal (e.g. a non-interactive shell). Use the hidden-prompt command above. |
 | Sign-in fails with `redirect_uri` mismatch | The OAuth App's callback URL must be exactly `https://<domain>/api/auth/github/callback`. |
 | `Location 'europe-north1' is not a valid location` creating a Cloud Scheduler job | Cloud Scheduler is not available in every region. The backup schedules use `scheduler_region` (default `europe-west1`) and still trigger the job in `region`. |

@@ -1,7 +1,7 @@
 // Package replica asks the Litestream process next to the server to replicate the database now
 // and waits until the change is in the replica, so an accepted event never lives only on the
 // instance. It talks to Litestream's control socket (POST /sync with wait), which
-// infra/docker/entrypoint.sh enables.
+// deploy/docker/entrypoint.sh enables.
 package replica
 
 import (

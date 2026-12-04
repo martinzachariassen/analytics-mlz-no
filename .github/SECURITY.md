@@ -54,7 +54,7 @@ the server guarantees instead:
   `analytics events purge -site ID -from … -to … [-path …]` on the host.
 - **What ships is what was reviewed.** Base images and the Litestream binary are pinned by digest,
   GitHub Actions by commit. CI scans the image with Trivy (accepted findings are listed with a
-  reason and an expiry in `.trivyignore.yaml`) and runs CodeQL, `govulncheck` and `bun audit`.
+  reason and an expiry in `deploy/docker/.trivyignore.yaml`) and runs CodeQL, `govulncheck` and `bun audit`.
   Releases carry an SBOM and signed build provenance, and Dependabot keeps every ecosystem
   current. `main` only changes through a pull request with signed commits and every check
   green (repository admins can bypass it in an emergency), and only admins create or move

@@ -66,12 +66,12 @@ fi
 
 if want infra; then
   step "Infra: Terraform fmt/validate, shellcheck, hadolint, actionlint"
-  terraform fmt -check -recursive -diff infra/terraform
-  for dir in infra/terraform/main infra/terraform/bootstrap; do
+  terraform fmt -check -recursive -diff deploy/gcp/terraform
+  for dir in deploy/gcp/terraform/main deploy/gcp/terraform/bootstrap; do
     (cd "$dir" && terraform init -backend=false -input=false -lockfile=readonly >/dev/null && terraform validate)
   done
-  shellcheck infra/docker/*.sh scripts/*.sh .githooks/*
-  hadolint --config .hadolint.yaml infra/docker/Dockerfile
+  shellcheck deploy/docker/*.sh scripts/*.sh .githooks/*
+  hadolint --config deploy/docker/.hadolint.yaml deploy/docker/Dockerfile
   actionlint
 fi
 

@@ -20,7 +20,7 @@ Code and docs are ready; these steps need real infrastructure and are not automa
 - [ ] **End-to-end smoke test in production:** GitHub sign-in works, the tracking script on a real
       page produces an event in the dashboard, and the Litestream restore log line appears after a
       redeploy.
-- [ ] `infra/docker/test-restore.sh` and `infra/docker/test-backup.sh` pass against the image you
+- [ ] `deploy/docker/test-restore.sh` and `deploy/docker/test-backup.sh` pass against the image you
       are about to release (CI runs both on every push).
 - [ ] `CHANGELOG.md`: move "Unreleased" under the new version heading with today's date.
 - [ ] `main` is green in CI.

@@ -195,7 +195,7 @@ resource "google_monitoring_alert_policy" "uptime" {
 
 # Litestream writes plain text (slog: `level=INFO msg="..."`) without a Cloud Logging severity,
 # so app_errors never sees it. The phrases come from Litestream's restore code;
-# infra/docker/test-restore.sh checks that an empty start still logs one of them. Replication that
+# deploy/docker/test-restore.sh checks that an empty start still logs one of them. Replication that
 # stalls (permissions, quota) or a cold start that found no backup must still reach someone.
 resource "google_monitoring_alert_policy" "replication" {
   count        = local.alerts

@@ -655,16 +655,16 @@ export function HomePage() {
               <span className="text-fg-muted">
                 # 1. configure: PUBLIC_URL, a GitHub OAuth app, allowed users
               </span>
-              {"\n"}cp infra/docker/.env.example infra/docker/.env{"\n"}
+              {"\n"}cp deploy/docker/.env.example deploy/docker/.env{"\n"}
               <span className="text-fg-muted">
                 # 2. start the server and dashboard
               </span>
-              {"\n"}docker compose -f infra/docker/docker-compose.yml up -d
+              {"\n"}docker compose -f deploy/docker/docker-compose.yml up -d
               --build{"\n"}
               <span className="text-fg-muted">
                 # 3. add a site, then copy its id into the script tag
               </span>
-              {"\n"}docker compose -f infra/docker/docker-compose.yml exec
+              {"\n"}docker compose -f deploy/docker/docker-compose.yml exec
               analytics analytics sites add -domain example.com
             </Code>
             <Cards items={HOSTING} />

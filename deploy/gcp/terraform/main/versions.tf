@@ -1,7 +1,7 @@
 terraform {
   required_version = ">= 1.9, < 2.0"
 
-  # Bucket comes from infra/terraform/bootstrap: terraform init -backend-config=bucket=<state_bucket>
+  # Bucket comes from deploy/gcp/terraform/bootstrap: terraform init -backend-config=bucket=<state_bucket>
   backend "gcs" {
     prefix = "main"
   }

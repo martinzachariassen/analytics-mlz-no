@@ -17,7 +17,7 @@ assume the Google Cloud setup from [deploy-gcp.md](../guides/deploy-gcp.md). For
 ideas apply with `docker compose logs` and the `analytics` CLI.
 
 Placeholders: `<project_id>`, `<region>` (default `europe-north1`) and `<domain>` come from
-`infra/terraform/main/terraform.tfvars`.
+`deploy/gcp/terraform/main/terraform.tfvars`.
 
 ## Where to look
 
@@ -53,7 +53,7 @@ otherwise flood the logs too.
 <summary>Turning on debug logging temporarily</summary>
 
 ```sh
-cd infra/terraform/main
+cd deploy/gcp/terraform/main
 terraform apply -var log_level=debug   # rolls out a new revision
 # ... investigate ...
 terraform apply                         # back to the value in terraform.tfvars
@@ -136,7 +136,7 @@ DATABASE_PATH=<file>.db make run
 
 Litestream keeps hours of point-in-time history; the backup files reach back 90 days. Restore
 points from the last few minutes are one second apart; older ones are 5 minutes apart (the level 1
-compaction interval in `infra/docker/litestream.yml`).
+compaction interval in `deploy/docker/litestream.yml`).
 
 **Symptoms:** the "Litestream reported a problem" alert, a backup run failing with "the replica is
 empty", an instance that refuses to start because the replica is empty (`require_replica = true`),
@@ -169,7 +169,7 @@ To restore production on Cloud Run:
    `gcloud storage ls -r gs://<project_id>-db/analytics-<date>`; once files are listed, stop it
    with Ctrl+C.
 5. **Point the service and the backup job at it.** Set `replica_path = "analytics-<date>"` in
-   `infra/terraform/main/terraform.tfvars` and run `terraform apply`. That rolls out a new
+   `deploy/gcp/terraform/main/terraform.tfvars` and run `terraform apply`. That rolls out a new
    revision that restores from the new path; no image build or deploy is needed.
 6. **Confirm.** Run a backup by hand (below) and check that it writes a file, and that the
    dashboard shows data. Delete the old replica path after a day.
@@ -244,7 +244,7 @@ Do this when someone leaves, a laptop is lost, or a session cookie may have leak
    and their sessions are deleted.
 3. To end sessions without changing the allowlist (for example your own, after a leak), run
    `analytics sessions revoke [-user LOGIN]` where the database file is (Docker:
-   `docker compose -f infra/docker/docker-compose.yml exec analytics analytics sessions revoke`).
+   `docker compose -f deploy/docker/docker-compose.yml exec analytics analytics sessions revoke`).
    On Cloud Run there is no shell next to the database: keep the user off the allowlist until
    they would have made a request (their sessions are deleted then), or sign out in the browser
    to end your own session.
@@ -278,7 +278,7 @@ Sessions also expire by themselves after 7 days without use, and 30 days after s
 
 **Symptoms:** the "Litestream reported a problem" alert, and a log line like this at every
 compaction of the next level (every 5 minutes into level 1, every hour into level 2, every 6 hours
-into level 3; `infra/docker/litestream.yml`), with the same transaction ids every time:
+into level 3; `deploy/docker/litestream.yml`), with the same transaction ids every time:
 
 ```text
 level=ERROR msg="compaction failed" system=store db=analytics.db level=2 error="write ltx file: extract timestamp from LTX header: non-contiguous transaction ids in input files: (…0190,…0191) -> (…0191,…0191)"

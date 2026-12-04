@@ -4,7 +4,7 @@
 # against that replica and checks that the gzipped files it produces, including the off-site copy
 # of the daily one, are databases with every event.
 #
-#   make docker && infra/docker/test-backup.sh
+#   make docker && deploy/docker/test-backup.sh
 #
 # Needs docker, curl, gunzip and sqlite3. Temporary docker volumes are removed on exit.
 set -euo pipefail

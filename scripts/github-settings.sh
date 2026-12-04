@@ -79,7 +79,7 @@ tag_ruleset=$(jq -n --argjson admin "$admin" '{
 }')
 
 # The `production` environment the Deploy workflow runs in: only main may deploy. GCP trusts
-# only tokens from this environment (infra/terraform/main/deploy.tf).
+# only tokens from this environment (deploy/gcp/terraform/main/deploy.tf).
 environment='{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}'
 
 env_state() {

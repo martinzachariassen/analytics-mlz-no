@@ -12,15 +12,15 @@
 | **Understand what this is** | [README](../README.md) → [concepts](concepts.md) | 10 min |
 | **Track my website** | [Tracking your site](guides/tracking.md) | 5 min |
 | **Host it myself** | [Self-hosting](guides/self-hosting.md) or [Deploy to Google Cloud](guides/deploy-gcp.md) → [Runbook](operations/runbook.md) | 1 h |
-| **Take over and operate it** | [Getting started](getting-started.md) → [Concepts](concepts.md) → [Architecture](../ARCHITECTURE.md) → [Runbook](operations/runbook.md) → [Reference](#reference) | 1 day |
-| **Change the code** | [Getting started](getting-started.md) → [Architecture](../ARCHITECTURE.md) → [Development](#development) → [CONTRIBUTING](../CONTRIBUTING.md) | 2 h |
+| **Take over and operate it** | [Getting started](getting-started.md) → [Concepts](concepts.md) → [Architecture](ARCHITECTURE.md) → [Runbook](operations/runbook.md) → [Reference](#reference) | 1 day |
+| **Change the code** | [Getting started](getting-started.md) → [Architecture](ARCHITECTURE.md) → [Development](#development) → [CONTRIBUTING](../.github/CONTRIBUTING.md) | 2 h |
 
 ## All pages
 
 ### Learn
 - [Getting started](getting-started.md): run everything locally and take a tour, in 10 minutes
 - [Concepts](concepts.md): how it works, and what visitor, visit, bounce rate and the daily salt mean
-- [Architecture](../ARCHITECTURE.md): code map, invariants and the path of an event through the system
+- [Architecture](ARCHITECTURE.md): code map, invariants and the path of an event through the system
 
 ### Guides
 - [Tracking your site](guides/tracking.md): the script tag, custom events, options, CSP
@@ -48,13 +48,13 @@
 ### Background
 - [Privacy](privacy.md): exactly what is stored, and what never is
 - [Decisions](decisions.md): architectural decisions, open items and the roadmap
-- [Changelog](../CHANGELOG.md) · [Contributing](../CONTRIBUTING.md) · [Security policy](../SECURITY.md)
+- [Changelog](../CHANGELOG.md) · [Contributing](../.github/CONTRIBUTING.md) · [Security policy](../.github/SECURITY.md)
 
 ## How these docs are written
 
 Every page starts with a **TL;DR**, then the basics, then details. Advanced material is folded
 into collapsible sections. Code paths such as `apps/server/internal/ingest` are named so you can
 check every statement against the code. If you change behaviour, update the page that describes it
-(see [CONTRIBUTING](../CONTRIBUTING.md#documentation)). CI checks that every relative link and
+(see [CONTRIBUTING](../.github/CONTRIBUTING.md#documentation)). CI checks that every relative link and
 anchor resolves, and Go tests check that every environment variable and API dimension is
 documented.

@@ -6,7 +6,7 @@
 > directory, so there are no mocks. Run `go test -race ./apps/server/...` and
 > `cd apps/server && golangci-lint run`.
 
-**Read this if:** you are going to change Go code. Read [ARCHITECTURE.md](../../ARCHITECTURE.md)
+**Read this if:** you are going to change Go code. Read [ARCHITECTURE.md](../ARCHITECTURE.md)
 first for the map and the invariants.
 
 ## The basics
@@ -20,7 +20,7 @@ cd apps/server && golangci-lint run        # lint (config in apps/server/.golang
 
 There is no hot reload. Stop the server with <kbd>Ctrl+C</kbd> and start it again.
 
-Ground rules (each one is explained in [ARCHITECTURE.md](../../ARCHITECTURE.md#invariants)):
+Ground rules (each one is explained in [ARCHITECTURE.md](../ARCHITECTURE.md#invariants)):
 
 - Pure Go, no CGO. Standard library `net/http` routing with method patterns (`"GET /api/sites/{id}"`).
 - Never store an IP address or a raw user agent, and never log them.
@@ -89,13 +89,13 @@ Dimensions are whitelists, so a new one touches several lists on purpose:
 1. Read it in `config.Load` (`internal/config/config.go`). Nothing else may call `os.Getenv`.
    Validate it there, so a bad value stops the server at startup.
 2. Add a row to [reference/configuration.md](../reference/configuration.md), and if it should
-   be set on Cloud Run, a variable in `infra/terraform/main/variables.tf` and an `env` block in
+   be set on Cloud Run, a variable in `deploy/gcp/terraform/main/variables.tf` and an `env` block in
    `run.tf`.
 
 ### Change what the ingest endpoint accepts
 
 The checks in `ingest.Handler.ServeHTTP` run cheapest first, and the order is deliberate (see
-[ARCHITECTURE.md](../../ARCHITECTURE.md#cross-cutting-concerns)). When you add a rejection:
+[ARCHITECTURE.md](../ARCHITECTURE.md#cross-cutting-concerns)). When you add a rejection:
 
 - Return `202` for anything a bot could use to learn what is filtered, and an error status for
   real client mistakes.

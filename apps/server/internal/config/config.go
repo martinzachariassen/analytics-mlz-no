@@ -33,7 +33,7 @@ type Config struct {
 	MaxDatabaseMB int
 	// LitestreamSocket is the control socket of the Litestream process that replicates the
 	// database. When set, an accepted event is answered only once it is in the replica.
-	// infra/docker/entrypoint.sh sets it whenever it runs Litestream.
+	// deploy/docker/entrypoint.sh sets it whenever it runs Litestream.
 	LitestreamSocket string
 
 	// PublicURL is the URL where users open the dashboard, e.g. https://analytics.example.com.

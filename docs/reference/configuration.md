@@ -10,8 +10,8 @@
 ## Environment variables
 
 Read by `apps/server/internal/config/config.go`, except `LITESTREAM_REPLICA_URL` and
-`REQUIRE_REPLICA`, which `infra/docker/entrypoint.sh` reads. For Docker, copy
-`infra/docker/.env.example` to `infra/docker/.env` and edit it; the compose file loads it.
+`REQUIRE_REPLICA`, which `deploy/docker/entrypoint.sh` reads. For Docker, copy
+`deploy/docker/.env.example` to `deploy/docker/.env` and edit it; the compose file loads it.
 
 | Variable | Default | Description |
 |---|---|---|
@@ -37,8 +37,8 @@ Read by `apps/server/internal/config/config.go`, except `LITESTREAM_REPLICA_URL`
 
 ## Terraform variables (Google Cloud)
 
-`infra/terraform/main` passes these to Cloud Run (`infra/terraform/main/run.tf`). Set them in
-`terraform.tfvars`. Defaults are in `infra/terraform/main/variables.tf`.
+`deploy/gcp/terraform/main` passes these to Cloud Run (`deploy/gcp/terraform/main/run.tf`). Set them in
+`terraform.tfvars`. Defaults are in `deploy/gcp/terraform/main/variables.tf`.
 
 | Terraform variable | Environment variable | Terraform default |
 |---|---|---|
@@ -93,15 +93,15 @@ from `terraform output github_deploy_variables`; see the
 
 ## Backup job (`backup.sh`)
 
-`infra/docker/backup.sh` restores the newest state from the Litestream replica, checks it with
+`deploy/docker/backup.sh` restores the newest state from the Litestream replica, checks it with
 `analytics db check` (a damaged database fails the job and is never uploaded) and uploads it as
-a gzipped SQLite file. Terraform runs it as a Cloud Run Job (`infra/terraform/main/backup.tf`).
+a gzipped SQLite file. Terraform runs it as a Cloud Run Job (`deploy/gcp/terraform/main/backup.tf`).
 
 | Variable | Default | Description |
 |---|---|---|
 | `LITESTREAM_REPLICA_URL` | – | Required. The replica to restore from, as for the server |
 | `BACKUP_BUCKET` | – | Bucket to upload to, with the job's service account (from the metadata server). Required unless `BACKUP_DEST_DIR` is set |
-| `BACKUP_DEST_DIR` | – | Writes to this local folder instead of a bucket, for tests (`infra/docker/test-backup.sh`) |
+| `BACKUP_DEST_DIR` | – | Writes to this local folder instead of a bucket, for tests (`deploy/docker/test-backup.sh`) |
 | `OFFSITE_BACKUP_BUCKET` | – | Bucket in another project that also gets every **daily** backup (hourly ones stay in `BACKUP_BUCKET`). Terraform sets it from `offsite_backup_project` |
 | `OFFSITE_BACKUP_DEST_DIR` | – | Local folder for the off-site copy instead of a bucket, for tests |
 | `BACKUP_EXPECT_DATA` | `0` | `1` makes an empty replica an error instead of a skipped backup: once a service has data, an empty replica means it was lost. Terraform sets it from `require_replica` |

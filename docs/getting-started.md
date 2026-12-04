@@ -137,7 +137,7 @@ without `-H Origin` (`400`) to see the filters at work. Why they behave that way
   [reference/api.md](reference/api.md).
 - **The database.** `sqlite3 data/dev.db '.schema events'` shows the one table that holds all
   traffic. There is no IP column and no user agent column.
-- **The code.** [ARCHITECTURE.md](../ARCHITECTURE.md) has the map. A good first read is
+- **The code.** [ARCHITECTURE.md](ARCHITECTURE.md) has the map. A good first read is
   `apps/server/internal/server/server.go` (all routes on one screen), then
   `apps/server/internal/ingest/ingest.go` (what happens to an event).
 
@@ -146,7 +146,7 @@ without `-H Origin` (`400`) to see the filters at work. Why they behave that way
 - **Server:** edit Go code, stop `make dev` with <kbd>Ctrl+C</kbd> and start it again.
 - **Dashboard:** edit `apps/web/src`. Vite reloads the browser.
 - **Tracking script:** edit `apps/tracker/src`, run `make tracker`, and restart.
-- **Before a pull request:** `make verify`, the same checks CI runs. See [CONTRIBUTING.md](../CONTRIBUTING.md).
+- **Before a pull request:** `make verify`, the same checks CI runs. See [CONTRIBUTING.md](../.github/CONTRIBUTING.md).
 
 Start over with fresh data: `make dev-reset && make dev`. After an upgrade that adds seed data,
 this is how you get it.
@@ -154,5 +154,5 @@ this is how you get it.
 ## Next steps
 
 - [Concepts](concepts.md): what every number means
-- [Architecture](../ARCHITECTURE.md): the code map
+- [Architecture](ARCHITECTURE.md): the code map
 - [Self-hosting](guides/self-hosting.md) or [Deploying to Google Cloud](guides/deploy-gcp.md)

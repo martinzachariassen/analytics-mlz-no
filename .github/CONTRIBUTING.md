@@ -5,13 +5,13 @@
 > covers what you changed (see the [table below](#documentation)).
 
 Thanks for helping out! This is a small project, and the goal is to keep it small, privacy-first
-and easy to self-host. Read [docs/decisions.md](docs/decisions.md) before larger changes, and open
+and easy to self-host. Read [docs/decisions.md](../docs/decisions.md) before larger changes, and open
 an issue first if you are unsure whether something fits.
 
 ## Setup
 
 Every tool (Go, Bun, Node, Terraform, golangci-lint, shellcheck, hadolint, actionlint) is
-pinned in [`mise.toml`](mise.toml), so one command installs them all. Docker is optional.
+pinned in [`mise.toml`](../mise.toml), so one command installs them all. Docker is optional.
 
 ```sh
 mise install    # the pinned tools
@@ -20,9 +20,9 @@ make dev        # API :8080, dashboard :5173, demo site :8081, seed data for eve
 make dev-reset  # start over with fresh data
 ```
 
-[docs/getting-started.md](docs/getting-started.md) walks through it, including a tour of the
+[docs/getting-started.md](../docs/getting-started.md) walks through it, including a tour of the
 dashboard. To try real GitHub sign-in locally instead of the dev login, set the variables listed
-in [docs/reference/configuration.md](docs/reference/configuration.md) and run `make run`.
+in [docs/reference/configuration.md](../docs/reference/configuration.md) and run `make run`.
 
 ## Commands
 
@@ -37,15 +37,15 @@ in [docs/reference/configuration.md](docs/reference/configuration.md) and run `m
 | `make format` | Fix formatting (Biome and gofmt) |
 | `make tracker` | Rebuild `apps/server/internal/script/script.js` from `apps/tracker/src` |
 | `make build` | `bin/analytics` with the dashboard embedded (runs `make embed-web`, which builds `apps/web` and copies it into `apps/server/internal/web/static`) |
-| `docker compose -f infra/docker/docker-compose.yml up --build` | Production image locally |
-| `infra/docker/test-restore.sh` | Check Litestream backup and restore |
+| `docker compose -f deploy/docker/docker-compose.yml up --build` | Production image locally |
+| `deploy/docker/test-restore.sh` | Check Litestream backup and restore |
 | `scripts/check-replica.sh <gs://bucket/path>` | Check a Litestream replica for overlapping or missing LTX files (read-only) |
-| `infra/docker/test-backup.sh` | Check the standalone backup script (`backup.sh`) |
+| `deploy/docker/test-backup.sh` | Check the standalone backup script (`backup.sh`) |
 | `go run ./apps/server/cmd/loadtest` | Ingest load test |
 
 ## Checks before you open a pull request
 
-[`scripts/verify.sh`](scripts/verify.sh) is the quality gate. CI runs the same file, one group
+[`scripts/verify.sh`](../scripts/verify.sh) is the quality gate. CI runs the same file, one group
 per job, so green locally means green in CI.
 
 ```sh
@@ -61,8 +61,8 @@ make tracker    # if apps/tracker/src changed; commit script.js
 | `lint` | `biome ci .` and `gofmt -l` |
 | `go` | `go vet`, `go test -race`, `golangci-lint run` |
 | `tracker` | Types, tests, a rebuild that fails if the committed `script.js` is stale, the 1100 B gzip budget |
-| `web` | Types, unit and component tests (vitest), production build, gzip size budgets ([details](docs/development/dashboard.md#the-basics)) |
-| `e2e` | Playwright with axe against the Go server and seeded data: desktop, mobile and the light theme ([details](docs/development/dashboard.md#tests)) |
+| `web` | Types, unit and component tests (vitest), production build, gzip size budgets ([details](../docs/development/dashboard.md#the-basics)) |
+| `e2e` | Playwright with axe against the Go server and seeded data: desktop, mobile and the light theme ([details](../docs/development/dashboard.md#tests)) |
 | `infra` | `terraform fmt`/`validate`, shellcheck, hadolint, actionlint |
 
 Run one or more groups with `./scripts/verify.sh go web`. The pre-commit hook
@@ -71,7 +71,7 @@ Run one or more groups with `./scripts/verify.sh go web`. The pre-commit hook
 
 ## Rules of the codebase
 
-The reasons are in [ARCHITECTURE.md](ARCHITECTURE.md#invariants).
+The reasons are in [ARCHITECTURE.md](../docs/ARCHITECTURE.md#invariants).
 
 - **Privacy:** never store or log IP addresses or raw user agents. Only derived, coarse fields.
 - **Migrations:** add a new numbered file in `apps/server/internal/store/migrations/`. Never edit
@@ -95,7 +95,7 @@ The reasons are in [ARCHITECTURE.md](ARCHITECTURE.md#invariants).
 ## Documentation
 
 Docs are part of the change, in the same pull request. Every page starts with a TL;DR. The
-style is described in [docs/README.md](docs/README.md#how-these-docs-are-written).
+style is described in [docs/README.md](../docs/README.md#how-these-docs-are-written).
 
 > [!IMPORTANT]
 > **Golden rule:** before opening a PR, search the docs for every name you touched (env var,
@@ -105,21 +105,21 @@ style is described in [docs/README.md](docs/README.md#how-these-docs-are-written
 
 | If you change… | Update |
 |---|---|
-| An environment variable or Terraform variable | [docs/reference/configuration.md](docs/reference/configuration.md) |
-| An API endpoint, parameter, response or status code | [docs/reference/api.md](docs/reference/api.md) and `apps/web/src/lib/api.ts` |
-| A CLI command or flag | [docs/reference/cli.md](docs/reference/cli.md) |
-| What is stored or logged | [docs/privacy.md](docs/privacy.md) |
-| Tracker options or behaviour | [docs/guides/tracking.md](docs/guides/tracking.md) |
-| Bot filtering or rate limits | [docs/operations/bots.md](docs/operations/bots.md) |
-| Deployment (`Makefile` deploy targets, `.github/workflows/deploy.yml`, `infra/terraform/main/deploy.tf`), alerts, backups | [docs/guides/deploy-gcp.md](docs/guides/deploy-gcp.md) and [docs/operations/runbook.md](docs/operations/runbook.md) |
-| A package, invariant or data flow | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| Dashboard hosting headers or rewrites (`apps/web/firebase.json`) | `apps/server/internal/web/web.go` to match (`TestMatchesFirebaseHosting`), and [dashboard.md](docs/development/dashboard.md#building-and-hosting) |
-| A colour token, or what a colour is used for | [docs/development/colours.md](docs/development/colours.md) (tables and `palette.svg`) and the tokens copied into `apps/server/internal/devdata/demo/index.html` |
-| A metric's meaning | [docs/concepts.md](docs/concepts.md) and `apps/web/src/lib/metrics.ts` |
-| An architectural decision | [docs/decisions.md](docs/decisions.md) |
-| A fuzz test | The matrix in `.github/workflows/fuzz.yml` and the table in [backend.md](docs/development/backend.md#fuzzing) |
-| A CI job that runs on pull requests, or a GitHub repository setting | `scripts/github-settings.sh` (required checks), then run it; [docs/development/releasing.md](docs/development/releasing.md#repository-settings) |
-| Anything users notice | A line under "Unreleased" in [CHANGELOG.md](CHANGELOG.md) |
+| An environment variable or Terraform variable | [docs/reference/configuration.md](../docs/reference/configuration.md) |
+| An API endpoint, parameter, response or status code | [docs/reference/api.md](../docs/reference/api.md) and `apps/web/src/lib/api.ts` |
+| A CLI command or flag | [docs/reference/cli.md](../docs/reference/cli.md) |
+| What is stored or logged | [docs/privacy.md](../docs/privacy.md) |
+| Tracker options or behaviour | [docs/guides/tracking.md](../docs/guides/tracking.md) |
+| Bot filtering or rate limits | [docs/operations/bots.md](../docs/operations/bots.md) |
+| Deployment (`Makefile` deploy targets, `.github/workflows/deploy.yml`, `deploy/gcp/terraform/main/deploy.tf`), alerts, backups | [docs/guides/deploy-gcp.md](../docs/guides/deploy-gcp.md) and [docs/operations/runbook.md](../docs/operations/runbook.md) |
+| A package, invariant or data flow | [ARCHITECTURE.md](../docs/ARCHITECTURE.md) |
+| Dashboard hosting headers or rewrites (`apps/web/firebase.json`) | `apps/server/internal/web/web.go` to match (`TestMatchesFirebaseHosting`), and [dashboard.md](../docs/development/dashboard.md#building-and-hosting) |
+| A colour token, or what a colour is used for | [docs/development/colours.md](../docs/development/colours.md) (tables and `palette.svg`) and the tokens copied into `apps/server/internal/devdata/demo/index.html` |
+| A metric's meaning | [docs/concepts.md](../docs/concepts.md) and `apps/web/src/lib/metrics.ts` |
+| An architectural decision | [docs/decisions.md](../docs/decisions.md) |
+| A fuzz test | The matrix in `.github/workflows/fuzz.yml` and the table in [backend.md](../docs/development/backend.md#fuzzing) |
+| A CI job that runs on pull requests, or a GitHub repository setting | `scripts/github-settings.sh` (required checks), then run it; [docs/development/releasing.md](../docs/development/releasing.md#repository-settings) |
+| Anything users notice | A line under "Unreleased" in [CHANGELOG.md](../CHANGELOG.md) |
 
 Two kinds of checks catch the most common drift:
 
@@ -140,7 +140,7 @@ Two kinds of checks catch the most common drift:
   as a [Conventional Commit](https://www.conventionalcommits.org/) (`feat(web): …`, `fix: …`).
   Every check must pass on a branch that is up to date with `main`, and every review thread
   must be resolved. The full list is in
-  [releasing.md](docs/development/releasing.md#repository-settings).
+  [releasing.md](../docs/development/releasing.md#repository-settings).
 
 ## Security issues
 
@@ -148,4 +148,4 @@ Do not open a public issue. See [SECURITY.md](SECURITY.md).
 
 ## License
 
-By contributing you agree that your contributions are licensed under the [MIT License](LICENSE).
+By contributing you agree that your contributions are licensed under the [MIT License](../LICENSE).

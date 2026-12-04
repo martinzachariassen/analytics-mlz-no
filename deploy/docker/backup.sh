@@ -12,7 +12,7 @@
 #
 # Uploads to BACKUP_BUCKET with the service account of the Cloud Run Job (metadata server).
 # With OFFSITE_BACKUP_BUCKET set, daily backups also go to that bucket, which lives in another
-# project and region (infra/terraform/main/offsite.tf). For tests, set BACKUP_DEST_DIR (and
+# project and region (deploy/gcp/terraform/main/offsite.tf). For tests, set BACKUP_DEST_DIR (and
 # OFFSITE_BACKUP_DEST_DIR) to write to local folders instead.
 #
 # An empty replica normally means "nothing to back up yet" and exits 0. With

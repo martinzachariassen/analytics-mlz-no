@@ -3,7 +3,7 @@ name: Deploy
 # Deploys main to production once CI has passed on it: the server image to Cloud Run (and the
 # backup job), then the dashboard to Firebase Hosting, through the same Makefile targets as a
 # manual `make deploy`. Credentials come from Workload Identity Federation (no stored key); the
-# Terraform side is infra/terraform/main/deploy.tf. Setup: docs/guides/deploy-gcp.md.
+# Terraform side is deploy/gcp/terraform/main/deploy.tf. Setup: docs/guides/deploy-gcp.md.
 #
 # workflow_run always runs this file as it is on main, and only push events on main get here, so
 # no pull request code ever runs with deploy credentials.

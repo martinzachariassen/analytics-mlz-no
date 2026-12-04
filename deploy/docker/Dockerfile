@@ -1,5 +1,5 @@
 # Build context: repository root.
-#   docker build -f infra/docker/Dockerfile -t analytics-mlz-no .
+#   docker build -f deploy/docker/Dockerfile -t analytics-mlz-no .
 #
 # The dashboard (apps/web) is built here and embedded in the binary, so the image serves it on
 # the same origin as /api. Production still serves it from Firebase Hosting in front.
@@ -75,9 +75,9 @@ COPY --from=build /out/analytics /usr/local/bin/analytics
 COPY --from=litestream /usr/local/bin/litestream /usr/local/bin/litestream
 COPY --from=assets /geoip/dbip-country-lite.mmdb /usr/share/geoip/dbip-country-lite.mmdb
 COPY --from=assets /geoip/VERSION /usr/share/geoip/VERSION
-COPY infra/docker/litestream.yml /etc/litestream.yml
-COPY infra/docker/entrypoint.sh /usr/local/bin/entrypoint.sh
-COPY infra/docker/backup.sh /usr/local/bin/backup.sh
+COPY deploy/docker/litestream.yml /etc/litestream.yml
+COPY deploy/docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY deploy/docker/backup.sh /usr/local/bin/backup.sh
 
 ENV DATABASE_PATH=/data/analytics.db \
     GEOIP_DB_PATH=/usr/share/geoip/dbip-country-lite.mmdb \

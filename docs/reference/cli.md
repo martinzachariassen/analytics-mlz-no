@@ -29,7 +29,7 @@ Every command except `version` reads the same environment variables as the serve
 |---|---|
 | From the repo | `go run ./apps/server/cmd/analytics <command>` |
 | Release binary | `./analytics <command>` |
-| Docker Compose | `docker compose -f infra/docker/docker-compose.yml exec analytics analytics <command>` |
+| Docker Compose | `docker compose -f deploy/docker/docker-compose.yml exec analytics analytics <command>` |
 | Docker image | `docker run --rm -v <volume>:/data ghcr.io/martinzachariassen/analytics-mlz-no <command>` |
 
 In the Docker image, `entrypoint.sh` starts Litestream and the server only for `serve` (or no
@@ -159,7 +159,7 @@ restored.db: ok
 | `-path` | no | Database file to check. Defaults to `DATABASE_PATH` |
 
 It exits non-zero with the problems SQLite reports (or "not an analytics database") when the
-check fails. The backup job (`infra/docker/backup.sh`) runs it on every restored copy before
+check fails. The backup job (`deploy/docker/backup.sh`) runs it on every restored copy before
 uploading it, so a damaged database fails the job and alerts instead of becoming a backup.
 Run it on a backup file before you restore from it; see the
 [runbook](../operations/runbook.md#restore-the-database-from-a-backup).

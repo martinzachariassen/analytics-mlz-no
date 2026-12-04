@@ -8,7 +8,7 @@
 
 This page is a map, not an atlas. It tells you where things live and what must stay true. It
 names files and types instead of linking them, so use your editor's search. For vocabulary
-(visitor, visit, salt), read [docs/concepts.md](docs/concepts.md) first.
+(visitor, visit, salt), read [docs/concepts.md](concepts.md) first.
 
 ## Bird's-eye view
 
@@ -47,7 +47,7 @@ computed at query time from `session_id`. Nothing is pre-aggregated.
 dashboard and rewrites `/api/**` to one Cloud Run instance. The image and release binaries also
 embed the dashboard (`internal/web`) and serve it themselves, with the same routes and headers,
 so a self-hosted install needs nothing in front but TLS. Litestream streams the SQLite file to
-GCS. See [docs/guides/deploy-gcp.md](docs/guides/deploy-gcp.md).
+GCS. See [docs/guides/deploy-gcp.md](guides/deploy-gcp.md).
 
 ### A page view, end to end
 
@@ -76,8 +76,8 @@ either way). On Cloud Run the instance has CPU only while a request is open, so 
 what lets the upload run at once. Litestream's own one-second interval covers everything else.
 
 The IP address exists only inside the request: it keys the rate limiters, resolves to a country
-and goes into the hash. Nothing writes it down. [docs/privacy.md](docs/privacy.md) lists every
-stored field, and [docs/operations/bots.md](docs/operations/bots.md) lists the checks in order.
+and goes into the hash. Nothing writes it down. [docs/privacy.md](privacy.md) lists every
+stored field, and [docs/operations/bots.md](operations/bots.md) lists the checks in order.
 
 ### Where the data lives
 
@@ -102,12 +102,12 @@ flowchart TB
   off-site copy of the daily file (`offsite_backup_project`) defends against losing the whole
   project or region. With `require_replica = true`, an empty replica stops the instance
   and fails the backup job instead of starting fresh. The
-  [runbook](docs/operations/runbook.md) has the restore playbook.
+  [runbook](operations/runbook.md) has the restore playbook.
 - Self-hosters get the same binary and scripts in `docker-compose.yml`, with any Litestream
   target (S3, GCS, a local path) or none.
 
 What the server defends against, and what it does not, is in the
-[threat model](SECURITY.md#threat-model).
+[threat model](../.github/SECURITY.md#threat-model).
 
 ## Codemap
 
@@ -143,20 +143,20 @@ attributes and exposes `window.mlz`. esbuild bundles it into
 
 React 19, Vite, Tailwind v4, shadcn/ui, TanStack Query and React Router. `src/main.tsx` holds the
 routes, `src/lib/api.ts` the typed API client, and `src/lib/use-scope.ts` the URL-held view state.
-See [docs/development/dashboard.md](docs/development/dashboard.md).
+See [docs/development/dashboard.md](development/dashboard.md).
 
 ### Everything else
 
 | Path | What |
 |---|---|
-| `infra/docker` | `Dockerfile` (dashboard build, static binary with it embedded, DB-IP database, Litestream), `entrypoint.sh` (Litestream restore and replicate, `REQUIRE_REPLICA`, `LITESTREAM_SOCKET`), `docker-compose.yml` (hardened; settings from `.env`, template `.env.example`), `backup.sh` (the standalone backup job: `analytics db check`, then upload, daily files also off-site), `test-restore.sh`, `test-backup.sh` |
-| `infra/terraform/bootstrap` | GCP project, APIs, state bucket, budget |
-| `infra/terraform/main` | Cloud Run service and backup job, buckets (the off-site one in `offsite.tf`), Secret Manager, Firebase Hosting, monitoring dashboard and alerts, Workload Identity Federation for the Deploy workflow (`deploy.tf`) |
+| `deploy/docker` | `Dockerfile` (dashboard build, static binary with it embedded, DB-IP database, Litestream), `entrypoint.sh` (Litestream restore and replicate, `REQUIRE_REPLICA`, `LITESTREAM_SOCKET`), `docker-compose.yml` (hardened; settings from `.env`, template `.env.example`), `backup.sh` (the standalone backup job: `analytics db check`, then upload, daily files also off-site), `test-restore.sh`, `test-backup.sh` |
+| `deploy/gcp/terraform/bootstrap` | GCP project, APIs, state bucket, budget |
+| `deploy/gcp/terraform/main` | Cloud Run service and backup job, buckets (the off-site one in `offsite.tf`), Secret Manager, Firebase Hosting, monitoring dashboard and alerts, Workload Identity Federation for the Deploy workflow (`deploy.tf`) |
 | `.github/workflows` | `ci.yml` (one job per `scripts/verify.sh` group, plus docs links, Docker, security) `codeql.yml` (CodeQL for Go, TypeScript and the workflows), `scorecard.yml` (OpenSSF Scorecard), `fuzz.yml` (every fuzz test for five minutes each week), `release.yml` (images with SBOM and provenance attestations, binaries on tag) and `deploy.yml` (deploys `main` to Cloud Run and Firebase Hosting after CI passes, through the `make deploy-*` targets) |
-| `.trivyignore.yaml` | Image-scan findings CI may ignore, each with a reason and an expiry |
+| `deploy/docker/.trivyignore.yaml` | Image-scan findings CI may ignore, each with a reason and an expiry |
 | `scripts/dev.sh` | `make dev`: checks ports, builds once, seeds, starts API, dashboard and demo site, prints what runs where |
 | `scripts/verify.sh` | The quality gate: groups `lint`, `go`, `tracker`, `web`, `e2e`, `infra`. `make verify` and CI run it |
-| `scripts/github-settings.sh` | GitHub repository settings, rulesets and the `production` environment as code (`--check` for drift); see [releasing.md](docs/development/releasing.md#repository-settings) |
+| `scripts/github-settings.sh` | GitHub repository settings, rulesets and the `production` environment as code (`--check` for drift); see [releasing.md](development/releasing.md#repository-settings) |
 | `mise.toml`, `package.json`, `bun.lock`, `biome.json`, `.githooks/` | Pinned tool versions, the Bun workspace (`apps/web`, `apps/tracker`), Biome config, the pre-commit hook |
 
 ## Data model
@@ -260,7 +260,7 @@ midnight. `time/tzdata` is embedded, so minimal hosts work.
 
 ## Where to go next
 
-- [docs/development/backend.md](docs/development/backend.md): add an endpoint, a dimension or a migration
-- [docs/development/dashboard.md](docs/development/dashboard.md): routes, state, components and theming
-- [docs/development/tracker.md](docs/development/tracker.md)
-- [docs/decisions.md](docs/decisions.md): why it is built this way
+- [docs/development/backend.md](development/backend.md): add an endpoint, a dimension or a migration
+- [docs/development/dashboard.md](development/dashboard.md): routes, state, components and theming
+- [docs/development/tracker.md](development/tracker.md)
+- [docs/decisions.md](decisions.md): why it is built this way

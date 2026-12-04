@@ -1,7 +1,7 @@
 # Self-hosting
 
 > **TL;DR** — Start the server with
-> `docker compose -f infra/docker/docker-compose.yml up -d --build`, add a site with
+> `docker compose -f deploy/docker/docker-compose.yml up -d --build`, add a site with
 > `analytics sites add -domain example.com`, and put the script tag on your pages. Data lives in
 > a single SQLite file.
 
@@ -31,23 +31,23 @@ and says so at startup; `make build` embeds it.
 |---|---|
 | **Docker image** (linux/amd64, linux/arm64) | `docker pull ghcr.io/martinzachariassen/analytics-mlz-no:latest`, or pin a version such as `:0.1.0` |
 | **Static binary** (Linux and macOS, amd64 and arm64) | From the [releases page](https://github.com/martinzachariassen/analytics-mlz-no/releases), dashboard included. Verify it with `checksums.txt`. The binary has no GeoIP database: set `GEOIP_DB_PATH` to a DB-IP Lite country `.mmdb` file to record countries |
-| **From source** | `make build` for `bin/analytics` with the dashboard (needs Bun), or `make dev` for a local test environment (see [CONTRIBUTING.md](../../CONTRIBUTING.md)) |
+| **From source** | `make build` for `bin/analytics` with the dashboard (needs Bun), or `make dev` for a local test environment (see [CONTRIBUTING.md](../../.github/CONTRIBUTING.md)) |
 
 ## 2. Start it and add a site
 
 ```sh
-cp infra/docker/.env.example infra/docker/.env   # then edit it
-docker compose -f infra/docker/docker-compose.yml up -d --build
-docker compose -f infra/docker/docker-compose.yml exec analytics analytics sites add -domain example.com
+cp deploy/docker/.env.example deploy/docker/.env   # then edit it
+docker compose -f deploy/docker/docker-compose.yml up -d --build
+docker compose -f deploy/docker/docker-compose.yml exec analytics analytics sites add -domain example.com
 ```
 
-`infra/docker/.env` (git-ignored) holds the settings; every variable is in
+`deploy/docker/.env` (git-ignored) holds the settings; every variable is in
 [configuration.md](../reference/configuration.md). `sites add` prints the site id. To run a
 published release instead of building from source:
 
 ```sh
 ANALYTICS_IMAGE=ghcr.io/martinzachariassen/analytics-mlz-no:0.1.0 \
-  docker compose -f infra/docker/docker-compose.yml up -d --no-build
+  docker compose -f deploy/docker/docker-compose.yml up -d --no-build
 ```
 
 Verify a published image's provenance before you run it:
@@ -83,7 +83,7 @@ A `202` means the event was accepted. Then add the script to your site; see
 2. Find your numeric GitHub account id: `curl -s https://api.github.com/users/<username>`
    (the `id` field).
 3. Set `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `ALLOWED_GITHUB_USERS` (comma-separated,
-   each `username:id`, for example `octocat:583231`) in `infra/docker/.env`, or in your
+   each `username:id`, for example `octocat:583231`) in `deploy/docker/.env`, or in your
    environment.
 
 There are no passwords. The first sign-in of an account only works when its entry names the
@@ -102,7 +102,7 @@ checks on every request.
 ## 4. Behind a reverse proxy
 
 The compose file only listens on localhost, so a reverse proxy is how the server is reached from
-outside. Set `PROXY_HOPS=1` in `infra/docker/.env` when nginx, Caddy or Traefik sits in front of
+outside. Set `PROXY_HOPS=1` in `deploy/docker/.env` when nginx, Caddy or Traefik sits in front of
 the server. Otherwise every visitor looks like the proxy. See [configuration.md](../reference/configuration.md#proxy_hops).
 
 ## 5. Backups
@@ -119,8 +119,8 @@ the server. Otherwise every visitor looks like the proxy. See [configuration.md]
   running server can give an inconsistent copy, because the database runs in WAL mode.
 - Check a backup before you rely on it: `analytics db check -path backup.db` (see the
   [CLI reference](../reference/cli.md#db-check)).
-- `infra/docker/test-restore.sh` checks backup and restore against the local image, and
-  `infra/docker/test-backup.sh` checks the standalone backup script (`backup.sh`), including
+- `deploy/docker/test-restore.sh` checks backup and restore against the local image, and
+  `deploy/docker/test-backup.sh` checks the standalone backup script (`backup.sh`), including
   that every accepted event is in the replica even when the container is killed.
 
 ## Next steps

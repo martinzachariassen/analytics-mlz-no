@@ -66,7 +66,7 @@ Nothing in these checks stores an IP address or a raw user agent. See [privacy.m
   (`apps/web/firebase.json`) and from the server itself (so it also covers the API and the
   tracking script when reached directly).
 - `/.well-known/security.txt` names the private GitHub advisory form from
-  [SECURITY.md](../../SECURITY.md) as the contact. Its `Expires` date has to be renewed at least once
+  [SECURITY.md](../../.github/SECURITY.md) as the contact. Its `Expires` date has to be renewed at least once
   a year; the current value is in `apps/web/public/.well-known/security.txt`.
 
 None of this affects tracking: browsers load `/api/script.js` whatever `robots.txt` says.

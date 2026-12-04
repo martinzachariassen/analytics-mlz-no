@@ -61,7 +61,7 @@ src/
     metrics.ts           METRICS: label, help text, how to read and format each number
     format.ts            numbers, durations, percentages, countries
   routes/
-    home.tsx             sign-in page, "Open demo dashboard"
+    home.tsx             landing page: how counting works, what is stored, limits, FAQ, sign-in
     error-page.tsx       root errorElement: reloads once on a stale chunk, else shows the error
     app-layout.tsx       auth check + sidebar shell
     sites.tsx            site list
@@ -79,7 +79,7 @@ src/
 
 | URL | Component |
 |---|---|
-| `/` | `HomePage` (sign in) |
+| `/` | `HomePage` (landing page and sign in) |
 | `/sites` | `SitesPage` |
 | `/sites/:id` | `SiteLayout` → `OverviewPage` |
 | `/sites/:id/realtime` | `RealtimePage` |

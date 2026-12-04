@@ -12,6 +12,9 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { api } from "@/lib/api"
 
+const REPO = "https://github.com/martinzachariassen/analytics-mlz-no"
+const DOCS = `${REPO}/blob/main/docs`
+
 // Error codes set by the server's OAuth callback (?auth_error=…).
 const AUTH_ERRORS: Record<string, string> = {
   not_allowed:
@@ -22,30 +25,131 @@ const AUTH_ERRORS: Record<string, string> = {
   failed: "Sign-in failed. Please try again.",
 }
 
-const FEATURES = [
+// Each figure must stay true without anyone remembering to update it: the script size is
+// the CI budget (apps/tracker/check-size.mjs), not a measurement.
+const FACTS = [
+  ["< 1.1 KB", "tracking script, gzipped"],
+  ["0", "cookies"],
+  ["1", "Go binary and a SQLite file"],
+  ["MIT", "open source licence"],
+] as const
+
+const FLOW: { title: string; text: ReactNode }[] = [
   {
-    title: "No cookies",
-    text: "Visitors are counted anonymously with a daily rotating hash. Nothing is stored in the browser.",
+    title: "Browser",
+    text: (
+      <>
+        The script sends <InlineCode>POST /api/event</InlineCode> with the site,
+        the page and the referrer's host. No query string, except{" "}
+        <InlineCode>utm_*</InlineCode> tags.
+      </>
+    ),
   },
   {
-    title: "No personal data",
-    text: "IP addresses and user agents are never stored. Only coarse country, browser and device.",
+    title: "Filter",
+    text: "Rate limits, known bots dropped, and the site, URL and Origin must belong together.",
   },
   {
-    title: "Realtime",
-    text: "See who is on your site right now, and how today compares with yesterday.",
+    title: "Reduce, in memory",
+    text: "IP address to country. User agent to browser, OS and device. Both to a daily visitor hash.",
   },
   {
-    title: "Goals and events",
-    text: "Track sign-ups, downloads and outbound links with one HTML attribute.",
+    title: "Store",
+    text: (
+      <>
+        One row in SQLite, without the IP address or the user agent. The browser
+        gets <InlineCode>202 Accepted</InlineCode>.
+      </>
+    ),
+  },
+]
+
+const REQUEST = [
+  ["ip", "203.0.113.42"],
+  ["user-agent", "Mozilla/5.0 (Macintosh; …) Firefox/146.0"],
+  ["url", "/pricing?ref=newsletter"],
+  ["referrer", "https://news.ycombinator.com/item?id=…"],
+] as const
+
+const STORED_ROW = [
+  ["path", "/pricing"],
+  ["referrer", "news.ycombinator.com"],
+  ["country", "NO"],
+  ["browser", "Firefox · macOS · desktop"],
+  ["visitor", "5c1e9a0f7d3b2e61"],
+] as const
+
+const SALTS = [
+  ["Tuesday", "Deleted just after midnight UTC", true],
+  ["Wednesday", "Deleted just after midnight UTC", true],
+  ["Thursday", "In use today, random", false],
+] as const
+
+const COUNTING = [
+  {
+    title: "Not linkable across days",
+    text: "Without yesterday's salt, yesterday's ids cannot be recomputed or tied to today's.",
   },
   {
-    title: "Works with SPAs",
-    text: "Page changes in React, Vue and other single-page apps are picked up automatically.",
+    title: "Not linkable across sites",
+    text: "The site id is part of the hash, so one person has a different id on every site.",
   },
   {
-    title: "Tiny script",
-    text: "About 1 KB gzipped. It won't slow your site down.",
+    title: "The trade-off",
+    text: "Someone who visits on three days counts as three visitors. Uniques over several days are the sum of daily uniques.",
+  },
+]
+
+// Mirrors the table in docs/privacy.md: change both together.
+const STORED = [
+  ["Time", "When the event arrived"],
+  ["Hostname, path", "Of the page. No query string, except utm_* tags"],
+  ["Referrer", "Hostname only, and only from another site"],
+  ["UTM source, medium, campaign", "Read from the page URL"],
+  ["Country", "Two-letter code from a local database. No city or region"],
+  [
+    "Browser, OS, device",
+    "Derived from the user agent, e.g. Firefox, macOS, mobile",
+  ],
+  ["Visitor id", "A one-way hash with a salt deleted every day"],
+  ["Session id", "Random, reused while the visitor stays active (30 minutes)"],
+  [
+    "Event name and properties",
+    "Only what you send with data-mlz-event or mlz.track()",
+  ],
+  ["Outbound links", "Origin and path of the link, nothing after it"],
+] as const
+
+const NEVER_STORED = [
+  "IP addresses, in the database or the server's own logs",
+  "Raw user agents. Only the derived browser, OS and device",
+  "Query strings, fragments and referrer paths",
+]
+
+const QUESTIONS = [
+  {
+    title: "Who is here right now?",
+    text: "Realtime: visitors in the last five minutes, the pages they are on and where they came from.",
+  },
+  {
+    title: "Is this better than last month?",
+    text: "Every number compares with the previous period, or with the same dates last year.",
+  },
+  {
+    title: "Did the launch convert?",
+    text: "Goals on an event or a page (/blog/* matches every post), with conversion rate and its change.",
+  },
+  {
+    title: "Where does this page's traffic come from?",
+    text: "Click any value to filter the whole dashboard by it, or open its detail sheet.",
+  },
+  {
+    title: "Which plan do people pick?",
+    text: "Custom events with properties, from one HTML attribute or mlz.track().",
+  },
+  {
+    title: "Can I take it to a spreadsheet?",
+    text: "Every report exports CSV with the current period, filters and comparison.",
   },
 ]
 
@@ -60,12 +164,86 @@ const STEPS = [
   },
   {
     title: "Watch the numbers",
-    text: "Visitors, pages, sources and events show up within seconds.",
+    text: "Visitors, pages, sources and events show up within seconds. Single-page apps are tracked without extra code.",
+  },
+]
+
+const HOSTING = [
+  {
+    title: "Anywhere Docker runs",
+    text: "A VPS, a home server or Cloud Run. Terraform for Google Cloud is included.",
+  },
+  {
+    title: "Backed up continuously",
+    text: "Litestream copies the SQLite file to object storage and restores it when the database is missing.",
+  },
+  {
+    title: "Your retention",
+    text: "Keep events forever or set RETENTION_DAYS. Purge a site's events from the command line.",
+  },
+]
+
+const LIMITS = [
+  [
+    "Returning visitors across days",
+    "The visitor id resets every day, by design.",
+  ],
+  [
+    "Funnels, session replay, click heatmaps",
+    "Not built. Funnels are on the roadmap, not yet scheduled.",
+  ],
+  [
+    "Sign-in without GitHub, or separate teams",
+    "GitHub sign-in with one allowlist, and every user sees every site. Another identity provider is planned.",
+  ],
+  [
+    "Several server instances",
+    "One instance and one SQLite file: simple to run, not built to scale out.",
+  ],
+  [
+    "A configuration that never changes",
+    "Before 1.0, configuration and schema can still change between minor versions.",
+  ],
+] as const
+
+const FAQ: { q: string; a: ReactNode }[] = [
+  {
+    q: "Do I need a cookie banner?",
+    a: "mlz sets no cookies and stores no personal data, which in most jurisdictions means no consent banner is needed for this kind of measurement. That is not legal advice; check the rules that apply to you.",
+  },
+  {
+    q: "Why not just read my server logs?",
+    a: "Logs count bots, assets and prefetches, and keep full IP addresses. mlz drops known bots, counts page changes in single-page apps, records goals and custom events, and never writes an IP address to disk.",
+  },
+  {
+    q: "Where does the country come from?",
+    a: "A local DB-IP Lite database. The lookup happens on your server, the IP address never leaves it, and only the two-letter country is kept.",
+  },
+  {
+    q: "Can I exclude my own visits?",
+    a: (
+      <>
+        Yes. Run{" "}
+        <InlineCode>localStorage.setItem("mlz_ignore", "true")</InlineCode> in
+        the browser console on your site, and the script sends nothing from that
+        browser.
+      </>
+    ),
+  },
+  {
+    q: "Can I get my data out, or delete it?",
+    a: (
+      <>
+        Every report has a CSV export.{" "}
+        <InlineCode>analytics events purge</InlineCode> deletes events, and{" "}
+        <InlineCode>RETENTION_DAYS</InlineCode> deletes old ones automatically.
+      </>
+    ),
   },
 ]
 
 /**
- * Public home page: what this is, and how to sign in. It renders immediately,
+ * Public home page: what this is, how it counts, and how to sign in. It renders immediately,
  * without waiting for the session check; signed-in visitors go on to their sites.
  */
 export function HomePage() {
@@ -130,6 +308,9 @@ export function HomePage() {
             </a>
           </Button>
         )}
+        <Button asChild size="lg" variant="outline">
+          <a href={REPO}>Self-host it</a>
+        </Button>
       </div>
       {dev && (
         <p className="max-w-[52ch] text-xs leading-relaxed text-fg-muted">
@@ -151,10 +332,29 @@ export function HomePage() {
         <Link to="/">
           <Wordmark />
         </Link>
-        <div className="flex items-center gap-3">
+        <nav aria-label="Main" className="flex items-center gap-5 text-sm">
           {dev && (
             <span className="eyebrow max-sm:hidden">Local development</span>
           )}
+          <a
+            href="#how-it-works"
+            className="text-fg-secondary hover:text-fg max-md:hidden"
+          >
+            How it works
+          </a>
+          <a
+            href="#self-host"
+            className="text-fg-secondary hover:text-fg max-md:hidden"
+          >
+            Self-host
+          </a>
+          <a
+            href={REPO}
+            aria-label="Source code on GitHub"
+            className="text-fg-secondary hover:text-fg [&_svg]:size-5"
+          >
+            <GitHubIcon />
+          </a>
           {(dev || github) && (
             <Button asChild size="sm" variant="outline">
               <a href={dev ? "/api/auth/dev/login" : "/api/auth/github/login"}>
@@ -162,7 +362,7 @@ export function HomePage() {
               </a>
             </Button>
           )}
-        </div>
+        </nav>
       </header>
 
       <main className="flex-1">
@@ -184,47 +384,216 @@ export function HomePage() {
               className="rise max-w-[46ch] text-[17px] leading-relaxed text-fg-secondary"
               style={{ "--i": 2 } as React.CSSProperties}
             >
-              See how many people visit, where they come from and what they
-              read, without cookies and without tracking anyone. Self-hosted, so
-              the data stays yours.
+              Visitors, pages, sources and goals for your sites, counted without
+              cookies and without storing IP addresses. One Go binary and a
+              SQLite file on your own server, so the data stays yours.
             </p>
             <div className="rise" style={{ "--i": 3 } as React.CSSProperties}>
               {signIn}
             </div>
+            <dl
+              className="rise grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-4"
+              style={{ "--i": 4 } as React.CSSProperties}
+            >
+              {FACTS.map(([value, label]) => (
+                <div
+                  key={label}
+                  className="flex flex-col-reverse gap-1 bg-background p-4"
+                >
+                  <dt className="text-xs text-fg-muted">{label}</dt>
+                  <dd className="figure text-[22px] whitespace-nowrap">
+                    {value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
           </div>
-          <div className="rise" style={{ "--i": 4 } as React.CSSProperties}>
+          <div className="rise" style={{ "--i": 5 } as React.CSSProperties}>
             <DashboardPreview />
           </div>
         </section>
 
-        <section className="border-t">
-          <div className="mx-auto grid max-w-[1200px] gap-10 px-4 py-20 sm:px-8 lg:grid-cols-[1fr_2fr]">
-            <SectionTitle
-              eyebrow="What you get"
-              title="Everything you need, nothing you don't"
-            />
-            <ol className="grid gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-2">
-              {FEATURES.map(({ title, text }, i) => (
+        <Section
+          id="how-it-works"
+          eyebrow="How it works"
+          title="What happens to one page view"
+          lede="The IP address and user agent are read once, in memory, to work out a country, a browser and a daily visitor hash. Then they are thrown away. Only one small row reaches the database."
+        >
+          <div className="flex flex-col gap-8">
+            <ol className="grid gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-2 xl:grid-cols-4">
+              {FLOW.map(({ title, text }, i) => (
                 <li
                   key={title}
-                  className="flex flex-col gap-2 bg-background p-6"
+                  className="flex flex-col gap-2 bg-background p-5"
                 >
                   <span className="eyebrow text-accent-deep">
                     {String(i + 1).padStart(2, "0")}
                   </span>
-                  <h3 className="display text-[26px]">{title}</h3>
+                  <h3 className="font-medium">{title}</h3>
                   <p className="text-sm leading-relaxed text-fg-secondary">
                     {text}
                   </p>
                 </li>
               ))}
             </ol>
+            <div className="grid gap-4 md:grid-cols-2">
+              <figure className="flex flex-col gap-2">
+                <figcaption className="text-xs text-fg-muted">
+                  What the server receives (example)
+                </figcaption>
+                <Code>
+                  {REQUEST.map(([k, v]) => (
+                    <span key={k} className="block text-fg-muted line-through">
+                      {k.padEnd(11)} {v}
+                    </span>
+                  ))}
+                </Code>
+              </figure>
+              <figure className="flex flex-col gap-2">
+                <figcaption className="text-xs text-fg-muted">
+                  The row it stores
+                </figcaption>
+                <Code>
+                  {STORED_ROW.map(([k, v]) => (
+                    <span key={k} className="block">
+                      {k.padEnd(9)}{" "}
+                      <span className="text-accent-deep">{v}</span>
+                      {k === "visitor" && (
+                        <span className="text-fg-muted"> rotates daily</span>
+                      )}
+                    </span>
+                  ))}
+                </Code>
+              </figure>
+            </div>
           </div>
-        </section>
+        </Section>
 
-        <section className="border-t">
-          <div className="mx-auto grid max-w-[1200px] gap-10 px-4 py-20 sm:px-8 lg:grid-cols-[1fr_2fr]">
-            <SectionTitle eyebrow="Setup" title="Up and running in a minute" />
+        <Section
+          eyebrow="Counting visitors"
+          title="A visitor id that forgets itself every night"
+          lede="Visitors are counted with a hash instead of a cookie. The salt in it is random, replaced every UTC day, and the old one is deleted."
+        >
+          <div className="flex flex-col gap-6">
+            <Code>
+              visitor_id = <span className="text-accent-deep">SHA-256</span>
+              (daily_salt, site_id, ip, user_agent){"\n"}
+              <span className="text-fg-muted">
+                {"           "}truncated to 63 bits
+              </span>
+            </Code>
+            <ol className="grid gap-2 sm:grid-cols-3" aria-label="Daily salts">
+              {SALTS.map(([day, text, gone]) => (
+                <li
+                  key={day}
+                  className="flex flex-col gap-1 rounded-lg border p-4 text-sm"
+                >
+                  <span
+                    className={`font-mono text-xs ${gone ? "text-fg-muted line-through" : "text-accent-deep"}`}
+                  >
+                    salt {day}
+                  </span>
+                  <span className="text-fg-secondary">{text}</span>
+                </li>
+              ))}
+            </ol>
+            <Cards items={COUNTING} />
+          </div>
+        </Section>
+
+        <Section
+          eyebrow="What is stored"
+          title="Everything the server keeps about a page view"
+          lede={
+            <>
+              This is the whole list. The full version, with the reasons, is in{" "}
+              <a
+                href={`${DOCS}/privacy.md`}
+                className="text-accent-deep underline underline-offset-4"
+              >
+                docs/privacy.md
+              </a>
+              .
+            </>
+          }
+        >
+          <div className="flex flex-col gap-8">
+            <div className="overflow-hidden rounded-lg border">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-surface-2 text-xs text-fg-muted">
+                  <tr>
+                    <th scope="col" className="px-4 py-2.5 font-medium">
+                      Field
+                    </th>
+                    <th scope="col" className="px-4 py-2.5 font-medium">
+                      Stored as
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {STORED.map(([field, how]) => (
+                    <tr key={field} className="border-t align-top">
+                      <th scope="row" className="px-4 py-2.5 font-medium">
+                        {field}
+                      </th>
+                      <td className="px-4 py-2.5 text-fg-secondary">{how}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex flex-col gap-3">
+              <h3 className="font-medium">Never stored</h3>
+              <ul className="grid gap-2 sm:grid-cols-3">
+                {NEVER_STORED.map((text) => (
+                  <li
+                    key={text}
+                    className="rounded-lg border p-4 text-sm text-fg-secondary"
+                  >
+                    {text}
+                  </li>
+                ))}
+              </ul>
+              <p className="max-w-[70ch] text-xs leading-relaxed text-fg-muted">
+                A reverse proxy or hosting platform may log IP addresses in its
+                own access logs, outside the application's control. Check or
+                turn those off if you want no IP addresses anywhere.
+              </p>
+            </div>
+          </div>
+        </Section>
+
+        <Section
+          eyebrow="The dashboard"
+          title="Questions it answers"
+          lede="Period, comparison and filters live in the URL, so any view can be bookmarked or shared with anyone else who can sign in. ⌘K and keyboard shortcuts cover the common actions."
+        >
+          <Cards items={QUESTIONS} columns="sm:grid-cols-2 xl:grid-cols-3" />
+        </Section>
+
+        <Section
+          id="self-host"
+          eyebrow="Setup"
+          title="Running on your server in three commands"
+        >
+          <div className="flex flex-col gap-10">
+            <Code>
+              <span className="text-fg-muted">
+                # 1. configure: PUBLIC_URL, a GitHub OAuth app, allowed users
+              </span>
+              {"\n"}cp infra/docker/.env.example infra/docker/.env{"\n"}
+              <span className="text-fg-muted">
+                # 2. start the server and dashboard
+              </span>
+              {"\n"}docker compose -f infra/docker/docker-compose.yml up -d
+              --build{"\n"}
+              <span className="text-fg-muted">
+                # 3. add a site, then copy its id into the script tag
+              </span>
+              {"\n"}docker compose -f infra/docker/docker-compose.yml exec
+              analytics analytics sites add -domain example.com
+            </Code>
+            <Cards items={HOSTING} />
             <div className="grid gap-10 md:grid-cols-2">
               <ol className="flex flex-col">
                 {STEPS.map((st, i) => (
@@ -258,7 +627,49 @@ export function HomePage() {
               </div>
             </div>
           </div>
-        </section>
+        </Section>
+
+        <Section eyebrow="Limits" title="When it is not the right tool">
+          <div className="overflow-hidden rounded-lg border">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-surface-2 text-xs text-fg-muted">
+                <tr>
+                  <th scope="col" className="px-4 py-2.5 font-medium">
+                    You need
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 font-medium">
+                    Why mlz won't do it
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {LIMITS.map(([need, why]) => (
+                  <tr key={need} className="border-t align-top">
+                    <th scope="row" className="px-4 py-2.5 font-medium">
+                      {need}
+                    </th>
+                    <td className="px-4 py-2.5 text-fg-secondary">{why}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Section>
+
+        <Section eyebrow="FAQ" title="Questions people ask first">
+          <div className="flex flex-col">
+            {FAQ.map(({ q, a }) => (
+              <details key={q} className="group border-b py-4 first:pt-0">
+                <summary className="cursor-pointer font-medium marker:text-fg-muted">
+                  {q}
+                </summary>
+                <p className="mt-2 max-w-[70ch] text-sm leading-relaxed text-fg-secondary">
+                  {a}
+                </p>
+              </details>
+            ))}
+          </div>
+        </Section>
 
         <section className="border-t">
           <div className="mx-auto flex max-w-[1200px] flex-col items-start gap-5 px-4 py-20 sm:px-8">
@@ -267,20 +678,44 @@ export function HomePage() {
               One small Go binary and a SQLite file.{" "}
               <span className="text-fg-muted">Nothing shared with anyone.</span>
             </p>
-            <p className="max-w-[56ch] text-fg-secondary">
-              Backed up continuously. It runs for close to nothing on Cloud Run,
-              a VPS or a Raspberry Pi.
-            </p>
+            <div className="flex flex-wrap gap-3">
+              <Button asChild size="lg">
+                <a href={REPO}>
+                  <GitHubIcon />
+                  Get it on GitHub
+                </a>
+              </Button>
+              <Button asChild size="lg" variant="outline">
+                <a href={`${DOCS}/README.md`}>Read the docs</a>
+              </Button>
+            </div>
           </div>
         </section>
       </main>
 
       <footer className="border-t">
-        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-2 px-4 py-6 text-[11px] text-fg-muted sm:px-8">
+        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-6 text-[11px] text-fg-muted sm:px-8">
           <span>
             mlz<span className="text-accent-deep">.</span> analytics —
             self-hosted, open source
           </span>
+          <nav aria-label="Footer" className="flex flex-wrap gap-x-4 gap-y-1">
+            <a href={`${DOCS}/README.md`} className="hover:text-fg">
+              Docs
+            </a>
+            <a href={`${DOCS}/privacy.md`} className="hover:text-fg">
+              Privacy
+            </a>
+            <a
+              href={`${REPO}/blob/main/CHANGELOG.md`}
+              className="hover:text-fg"
+            >
+              Changelog
+            </a>
+            <a href={REPO} className="hover:text-fg">
+              GitHub
+            </a>
+          </nav>
           <span>IP geolocation by DB-IP (CC BY 4.0)</span>
         </div>
       </footer>
@@ -288,14 +723,57 @@ export function HomePage() {
   )
 }
 
-function SectionTitle({ eyebrow, title }: { eyebrow: string; title: string }) {
+function Section({
+  id,
+  eyebrow,
+  title,
+  lede,
+  children,
+}: {
+  id?: string
+  eyebrow: string
+  title: string
+  lede?: ReactNode
+  children: ReactNode
+}) {
   return (
-    <div className="flex flex-col gap-3">
-      <p className="eyebrow">{eyebrow}</p>
-      <h2 className="display max-w-[14ch] text-[40px] text-balance sm:text-[48px]">
-        {title}
-      </h2>
-    </div>
+    <section id={id} className="scroll-mt-6 border-t">
+      <div className="mx-auto grid max-w-[1200px] gap-10 px-4 py-20 sm:px-8 lg:grid-cols-[1fr_2fr]">
+        <div className="flex flex-col gap-4">
+          <p className="eyebrow">{eyebrow}</p>
+          <h2 className="display max-w-[14ch] text-[40px] text-balance sm:text-[48px]">
+            {title}
+          </h2>
+          {lede && (
+            <p className="max-w-[46ch] leading-relaxed text-fg-secondary">
+              {lede}
+            </p>
+          )}
+        </div>
+        {children}
+      </div>
+    </section>
+  )
+}
+
+function Cards({
+  items,
+  columns = "sm:grid-cols-3",
+}: {
+  items: { title: string; text: string }[]
+  columns?: string
+}) {
+  return (
+    <ul
+      className={`grid gap-px self-start overflow-hidden rounded-lg border bg-border ${columns}`}
+    >
+      {items.map(({ title, text }) => (
+        <li key={title} className="flex flex-col gap-2 bg-background p-5">
+          <h3 className="font-medium">{title}</h3>
+          <p className="text-sm leading-relaxed text-fg-secondary">{text}</p>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -305,6 +783,14 @@ function Code({ children }: { children: ReactNode }) {
     <pre className="rounded-lg border bg-surface-2 p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere text-fg">
       <code>{children}</code>
     </pre>
+  )
+}
+
+function InlineCode({ children }: { children: ReactNode }) {
+  return (
+    <code className="rounded-sm bg-surface-2 px-1 py-0.5 font-mono text-[0.9em] wrap-anywhere">
+      {children}
+    </code>
   )
 }
 

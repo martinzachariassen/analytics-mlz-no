@@ -284,6 +284,13 @@ The budgets leave about 10% headroom, so growth is a decision rather than drift.
 libraries in lazy chunks (the charts and the map already are). If a budget has to grow, raise it
 in `check-size.mjs` and say why in the pull request.
 
+**Screenshots.** The README's screenshots and the repository's social preview are generated, so
+they can follow the UI. After a visible change, run `bun run screenshots` in `apps/web`
+([`scripts/screenshots.ts`](../apps/web/scripts/screenshots.ts)). It builds the binary, seeds a
+throwaway database with a year of demo traffic, and writes the PNGs to
+[`.github/assets`](../.github/assets). Upload `social-preview.png` by hand under the repository's
+**Settings, Social preview**; GitHub has no API for it.
+
 ### Colours
 
 ![The palette in light and dark mode](images/palette.svg)

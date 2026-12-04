@@ -75,9 +75,8 @@ export function AppSidebar({
 }) {
   const { id } = useParams()
   const { pathname } = useLocation()
-  const sc = useScope()
   const base = `/sites/${id}`
-  const sub = id ? pathname.slice(base.length).replace(/^\//, "") : null
+  const currentView = id ? pathname.slice(base.length).replace(/^\//, "") : null
 
   return (
     <Sidebar collapsible="icon">
@@ -100,34 +99,7 @@ export function AppSidebar({
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        {id && (
-          <SidebarGroup>
-            <SidebarGroupLabel>Analytics</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {VIEWS.map((v) => (
-                  <SidebarMenuItem key={v.path}>
-                    <SidebarMenuButton
-                      asChild
-                      isActive={sub === v.path}
-                      tooltip={v.label}
-                    >
-                      <Link
-                        to={`${base}${v.path ? `/${v.path}` : ""}${sc.search}`}
-                      >
-                        <v.icon />
-                        <span>{v.label}</span>
-                      </Link>
-                    </SidebarMenuButton>
-                    {v.path === "realtime" && (
-                      <LiveBadge siteId={id} onPage={sub === "realtime"} />
-                    )}
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        )}
+        {id && <SiteViews siteId={id} currentView={currentView} />}
         <SidebarGroup className="mt-auto">
           <SidebarGroupContent>
             <SidebarMenu>
@@ -147,7 +119,7 @@ export function AppSidebar({
                 <SidebarMenuItem>
                   <SidebarMenuButton
                     asChild
-                    isActive={sub === "settings"}
+                    isActive={currentView === "settings"}
                     tooltip="Site settings"
                   >
                     <Link to={`${base}/settings`}>
@@ -169,20 +141,60 @@ export function AppSidebar({
   )
 }
 
+function SiteViews({
+  siteId,
+  currentView,
+}: {
+  siteId: string
+  currentView: string | null
+}) {
+  const sc = useScope()
+  const base = `/sites/${siteId}`
+  return (
+    <SidebarGroup>
+      <SidebarGroupLabel>Analytics</SidebarGroupLabel>
+      <SidebarGroupContent>
+        <SidebarMenu>
+          {VIEWS.map((view) => {
+            const path = view.path ? `${base}/${view.path}` : base
+            return (
+              <SidebarMenuItem key={view.path}>
+                <SidebarMenuButton
+                  asChild
+                  isActive={currentView === view.path}
+                  tooltip={view.label}
+                >
+                  <Link to={`${path}${sc.search}`}>
+                    <view.icon />
+                    <span>{view.label}</span>
+                  </Link>
+                </SidebarMenuButton>
+                {view.path === "realtime" && (
+                  <LiveBadge
+                    siteId={siteId}
+                    onPage={currentView === "realtime"}
+                  />
+                )}
+              </SidebarMenuItem>
+            )
+          })}
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
+  )
+}
+
+const LIVE_DOT = "size-1.5 animate-pulse rounded-full bg-positive"
+const IDLE_DOT = "size-1.5 rounded-full bg-fg-muted/40"
+
 function LiveBadge({ siteId, onPage }: { siteId: string; onPage: boolean }) {
   // On the Realtime page the badge reads the page's own query instead of polling again.
-  const rt = useRealtime(siteId, onPage)
-  const n = rt.data?.visitors ?? 0
+  const realtime = useRealtime(siteId, onPage)
+  const visitors = realtime.data?.visitors ?? 0
   return (
     <SidebarMenuBadge className="gap-1.5 text-fg-muted">
-      <span
-        className={
-          n > 0
-            ? "size-1.5 animate-pulse rounded-full bg-positive"
-            : "size-1.5 rounded-full bg-fg-muted/40"
-        }
-      />
-      <span className="tnum">{n}</span>
+      <span className={visitors > 0 ? LIVE_DOT : IDLE_DOT} />
+      <span className="tnum">{visitors}</span>
     </SidebarMenuBadge>
   )
 }
@@ -193,9 +205,12 @@ function SitePicker() {
   const navigate = useNavigate()
   const sc = useScope()
   const sites = useSites()
-  const site = sites.data?.find((s) => s.id === id)
-  // Keep the current view when switching site.
-  const sub = id ? pathname.slice(`/sites/${id}`.length) : ""
+  const site = sites.data?.find((option) => option.id === id)
+  // Keep the current view when switching site, except settings, which belong to one site.
+  const viewPath = id ? pathname.slice(`/sites/${id}`.length) : ""
+  const keptPath = viewPath === "/settings" ? "" : viewPath
+  const switchTo = (siteId: string) =>
+    navigate(`/sites/${siteId}${keptPath}${sc.search}`)
 
   return (
     <DropdownMenu>
@@ -222,18 +237,14 @@ function SitePicker() {
         <DropdownMenuLabel className="text-xs text-fg-muted">
           Sites
         </DropdownMenuLabel>
-        {sites.data?.map((s) => (
+        {sites.data?.map((option) => (
           <DropdownMenuItem
-            key={s.id}
-            onSelect={() =>
-              navigate(
-                `/sites/${s.id}${sub === "/settings" ? "" : sub}${sc.search}`
-              )
-            }
+            key={option.id}
+            onSelect={() => switchTo(option.id)}
             className="flex-col items-start gap-0"
           >
-            <span className="font-medium">{s.name}</span>
-            <span className="text-xs text-fg-muted">{s.domain}</span>
+            <span className="font-medium">{option.name}</span>
+            <span className="text-xs text-fg-muted">{option.domain}</span>
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />

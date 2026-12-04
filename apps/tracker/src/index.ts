@@ -16,16 +16,16 @@ declare global {
 }
 
 const script = document.currentScript as HTMLScriptElement | null;
-const ds = script?.dataset;
+const dataset = script?.dataset;
 
 // An inline script without data-api has no origin to post to, and must not throw into the page.
-if (ds?.site && (ds.api || script!.src) && !window.mlz) {
+if (dataset?.site && (dataset.api || script!.src) && !window.mlz) {
   window.mlz = init({
-    site: ds.site,
-    endpoint: ds.api || new URL("/api/event", script!.src).href,
-    auto: ds.auto !== "false",
-    hash: ds.hash === "true",
-    allowLocalhost: ds.allowLocalhost === "true",
-    respectDnt: ds.respectDnt === "true",
+    site: dataset.site,
+    endpoint: dataset.api || new URL("/api/event", script!.src).href,
+    auto: dataset.auto !== "false",
+    hash: dataset.hash === "true",
+    allowLocalhost: dataset.allowLocalhost === "true",
+    respectDnt: dataset.respectDnt === "true",
   });
 }

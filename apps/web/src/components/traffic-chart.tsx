@@ -15,7 +15,7 @@ import {
   ChartTooltip,
 } from "@/components/ui/chart"
 import { Skeleton } from "@/components/ui/skeleton"
-import type { Interval, Stats } from "@/lib/api"
+import type { Bucket, Interval, Stats } from "@/lib/api"
 import { change, formatSignedPercent } from "@/lib/format"
 import type { Metric } from "@/lib/metrics"
 import { cn } from "@/lib/utils"
@@ -33,6 +33,8 @@ export const TOOLTIP_FORMAT: Record<Interval, string> = {
   month: "MMMM yyyy",
 }
 const DAY_MS = 86_400_000
+/** Changes smaller than half a percent round to 0 % and are not shown in the tooltip. */
+const MIN_SHOWN_CHANGE = 0.005
 
 /**
  * When each bucket ends: where the next one starts, and for the last one the end of the
@@ -43,9 +45,9 @@ const DAY_MS = 86_400_000
 export function bucketEnds(
   stats: Pick<Stats, "timeseries" | "period">
 ): number[] {
-  const starts = stats.timeseries.map((b) => Date.parse(b.t))
-  const last = stats.timeseries.at(-1)?.t
-  const offset = last?.match(/(Z|[+-]\d\d:\d\d)$/)?.[1] ?? "Z"
+  const starts = stats.timeseries.map((bucket) => Date.parse(bucket.t))
+  const lastStart = stats.timeseries.at(-1)?.t
+  const offset = lastStart?.match(/(Z|[+-]\d\d:\d\d)$/)?.[1] ?? "Z"
   const periodEnd = Date.parse(`${stats.period.to}T00:00:00${offset}`) + DAY_MS
   return starts.map((_, i) => starts[i + 1] ?? periodEnd)
 }
@@ -56,16 +58,25 @@ export function chartSummary(stats: Stats, metric: Metric): string {
   const value = metric.value(stats.summary)
   let text = `${metric.label}: ${metric.format(value)}`
   if (stats.compare) {
-    const d = change(value, metric.value(stats.previous))
-    if (d !== null) text += `, ${formatSignedPercent(d)} vs the comparison`
+    const delta = change(value, metric.value(stats.previous))
+    if (delta !== null)
+      text += `, ${formatSignedPercent(delta)} vs the comparison`
   }
-  const peak = stats.timeseries.reduce<Stats["timeseries"][number] | null>(
-    (best, b) => (!best || metric.value(b) > metric.value(best) ? b : best),
-    null
-  )
-  if (peak && stats.timeseries.length > 1)
-    text += `. Highest ${format(Date.parse(peak.t), TOOLTIP_FORMAT[interval])}: ${metric.format(metric.value(peak))}`
+  const peak = highestBucket(stats.timeseries, metric)
+  if (peak && stats.timeseries.length > 1) {
+    const when = format(Date.parse(peak.t), TOOLTIP_FORMAT[interval])
+    text += `. Highest ${when}: ${metric.format(metric.value(peak))}`
+  }
   return `${text}.`
+}
+
+/** The first bucket with the highest value. */
+function highestBucket(buckets: Bucket[], metric: Metric): Bucket | null {
+  let best: Bucket | null = null
+  for (const bucket of buckets) {
+    if (!best || metric.value(bucket) > metric.value(best)) best = bucket
+  }
+  return best
 }
 
 export const AXIS_TICK = {
@@ -92,6 +103,60 @@ type Point = {
 }
 
 /**
+ * One point per bucket. The unfinished bucket and the one before it also get a `tail`, so it is
+ * drawn as a dashed line instead of part of the area.
+ */
+function chartPoints(
+  stats: Stats,
+  metric: Metric,
+  now: number
+): { points: Point[]; partialTime?: number } {
+  const ends = bucketEnds(stats)
+  const previousSeries = stats.previous_timeseries
+  // A lone point has no line to continue, so it is drawn as a dot instead of a tail.
+  const single = stats.timeseries.length === 1
+  const points: Point[] = stats.timeseries.map((bucket, i) => {
+    const time = new Date(bucket.t).getTime()
+    const previous = previousSeries?.[i]
+    const value = time > now ? null : metric.value(bucket)
+    const partial = time <= now && now < ends[i]!
+    return {
+      time,
+      prevTime: previous ? new Date(previous.t).getTime() : undefined,
+      value,
+      current: partial && !single ? null : value,
+      previous: previous ? metric.value(previous) : undefined,
+      partial,
+    }
+  })
+
+  const partialIndex = points.findIndex((point) => point.partial)
+  if (partialIndex < 0) return { points }
+
+  points[partialIndex]!.tail = points[partialIndex]!.value ?? undefined
+  if (partialIndex > 0) {
+    points[partialIndex - 1]!.tail =
+      points[partialIndex - 1]!.value ?? undefined
+  }
+  if (single) return { points }
+  return { points, partialTime: points[partialIndex]!.time }
+}
+
+function QuietChart({ className }: { className: string }) {
+  return (
+    <div
+      className={cn(
+        "flex flex-col items-center justify-center gap-1 text-center",
+        className
+      )}
+    >
+      <p className="text-sm font-medium text-fg-secondary">Quiet so far</p>
+      <p className="text-xs text-fg-muted">No visits in this period yet.</p>
+    </div>
+  )
+}
+
+/**
  * The main time series: an area for the period, a dashed line for the
  * comparison period (aligned bucket by bucket), and the unfinished bucket
  * drawn as a dotted tail so it doesn't look like a sudden drop.
@@ -111,50 +176,19 @@ export function TrafficChart({
   /** Smaller, for the detail sheet. */
   compact?: boolean
 }) {
-  const interval = stats?.period.interval ?? "day"
-  const prevSeries = stats?.previous_timeseries
-
-  const ends = stats ? bucketEnds(stats) : []
-  // A lone point has no line to continue, so it is drawn as a dot instead of a tail.
-  const single = stats?.timeseries.length === 1
-  const data: Point[] =
-    stats?.timeseries.map((b, i) => {
-      const time = new Date(b.t).getTime()
-      const prev = prevSeries?.[i]
-      const value = time > now ? null : metric.value(b)
-      const partial = time <= now && now < ends[i]!
-      return {
-        time,
-        prevTime: prev ? new Date(prev.t).getTime() : undefined,
-        value,
-        current: partial && !single ? null : value,
-        previous: prev ? metric.value(prev) : undefined,
-        partial,
-      }
-    }) ?? []
-  const p = data.findIndex((d) => d.partial)
-  if (p >= 0) {
-    data[p]!.tail = data[p]!.value ?? undefined
-    if (p > 0) data[p - 1]!.tail = data[p - 1]!.value ?? undefined
-  }
-  const partialTime = p >= 0 && data.length > 1 ? data[p]!.time : undefined
   const height = compact ? "h-44" : "h-72"
-
   if (!stats) return <Skeleton className={cn(height, className)} />
-  const total = stats.timeseries.reduce((n, b) => n + b.pageviews, 0)
-  if (total === 0)
-    return (
-      <div
-        className={cn(
-          "flex flex-col items-center justify-center gap-1 text-center",
-          height,
-          className
-        )}
-      >
-        <p className="text-sm font-medium text-fg-secondary">Quiet so far</p>
-        <p className="text-xs text-fg-muted">No visits in this period yet.</p>
-      </div>
-    )
+
+  const pageviews = stats.timeseries.reduce(
+    (sum, bucket) => sum + bucket.pageviews,
+    0
+  )
+  if (pageviews === 0) return <QuietChart className={cn(height, className)} />
+
+  const interval = stats.period.interval
+  const hasComparison = Boolean(stats.previous_timeseries)
+  const single = stats.timeseries.length === 1
+  const { points, partialTime } = chartPoints(stats, metric, now)
 
   return (
     <>
@@ -163,7 +197,7 @@ export function TrafficChart({
         config={config}
         className={cn("aspect-auto w-full", height, className)}
       >
-        <ComposedChart data={data} margin={{ left: 0, right: 8, top: 8 }}>
+        <ComposedChart data={points} margin={{ left: 0, right: 8, top: 8 }}>
           <defs>
             <linearGradient id="fill-current" x1="0" y1="0" x2="0" y2="1">
               <stop
@@ -210,12 +244,14 @@ export function TrafficChart({
           <ChartTooltip
             cursor={{ stroke: "var(--fg-muted)", strokeWidth: 1 }}
             content={({ active, payload }) => {
-              const pt = payload?.[0]?.payload as Point | undefined
-              if (!active || !pt) return null
-              return <ChartTip point={pt} interval={interval} metric={metric} />
+              const point = payload?.[0]?.payload as Point | undefined
+              if (!active || !point) return null
+              return (
+                <ChartTip point={point} interval={interval} metric={metric} />
+              )
             }}
           />
-          {prevSeries && (
+          {hasComparison && (
             <Line
               dataKey="previous"
               type="monotone"
@@ -342,6 +378,8 @@ function ChartTip({
       ? change(point.value, point.previous)
       : null
   const good = delta !== null && (metric.lowerIsBetter ? delta < 0 : delta > 0)
+  const shownDelta =
+    delta !== null && Math.abs(delta) >= MIN_SHOWN_CHANGE ? delta : null
   return (
     <TipBox>
       <p className="font-medium text-fg">
@@ -361,14 +399,14 @@ function ChartTip({
           dashed
         />
       )}
-      {delta !== null && Math.abs(delta) >= 0.005 && (
+      {shownDelta !== null && (
         <p
           className={cn(
             "tnum border-t pt-1.5",
             good ? "text-positive" : "text-negative"
           )}
         >
-          {formatSignedPercent(delta)}{" "}
+          {formatSignedPercent(shownDelta)}{" "}
           <span className="text-fg-muted">vs comparison</span>
         </p>
       )}

@@ -8,13 +8,14 @@ import {
   type Site,
 } from "@/lib/api"
 
-/** The signed-in user. */
 export function useMe() {
   return useQuery({ queryKey: ["me"], queryFn: api.me })
 }
 
 /** How often the realtime numbers refresh. */
 export const REALTIME_POLL_MS = 10_000
+/** How often the sidebar's live-visitor count refreshes when the Realtime page is not open. */
+const REALTIME_COUNT_POLL_MS = 15_000
 
 /**
  * Live visitors, shared by the sidebar badge and the Realtime page so one poll serves both.
@@ -24,7 +25,7 @@ export function useRealtime(siteId: string, detail = false) {
   return useQuery({
     queryKey: ["realtime", siteId, detail ? "detail" : "count"],
     queryFn: () => api.realtime(siteId, detail),
-    refetchInterval: detail ? REALTIME_POLL_MS : 15_000,
+    refetchInterval: detail ? REALTIME_POLL_MS : REALTIME_COUNT_POLL_MS,
   })
 }
 
@@ -35,15 +36,14 @@ export const IDLE_POLL_MS = 60_000
 const FAST_POLL_FOR_MS = 60 * 60_000
 
 /**
- * How often to re-fetch a site so onboarding moves on by itself when its first event is
- * stored: every 5 s for the first hour after it was added, then every minute, so a site
- * that was never installed does not keep every open tab busy. False once it has data.
+ * How often to re-fetch a site so onboarding moves on by itself when its first event is stored.
+ * It slows down after an hour so a site that was never installed does not keep every tab busy.
  */
 export function waitingPoll(site: Site, now = Date.now()): number | false {
   if (site.first_event_at !== null) return false
-  return now - Date.parse(site.created_at) < FAST_POLL_FOR_MS
-    ? WAITING_POLL_MS
-    : IDLE_POLL_MS
+  const waitedMs = now - Date.parse(site.created_at)
+  if (waitedMs < FAST_POLL_FOR_MS) return WAITING_POLL_MS
+  return IDLE_POLL_MS
 }
 
 /**
@@ -54,8 +54,8 @@ export function useSite(siteId: string, { live = false } = {}) {
   return useQuery({
     queryKey: ["site", siteId],
     queryFn: () => api.site(siteId),
-    refetchInterval: (q) => {
-      const site = q.state.data
+    refetchInterval: (query) => {
+      const site = query.state.data
       if (!site) return false
       return waitingPoll(site) || (live ? IDLE_POLL_MS : false)
     },
@@ -67,21 +67,19 @@ export function useSites() {
   return useQuery({
     queryKey: ["sites"],
     queryFn: api.sites,
-    refetchInterval: (q) => {
-      const polls = (q.state.data ?? [])
-        .map((s) => waitingPoll(s))
+    refetchInterval: (query) => {
+      const polls = (query.state.data ?? [])
+        .map((site) => waitingPoll(site))
         .filter((ms) => ms !== false)
-      return polls.length > 0 ? Math.min(...polls) : false
+      if (polls.length === 0) return false
+      return Math.min(...polls)
     },
   })
 }
 
 /**
- * Like keepPreviousData, but only while the query still shows the same thing: a new period or
- * filter keeps the old numbers on screen until the new ones arrive, while a new site, tab or
- * event starts empty, so old rows never appear (and can be clicked) under a new heading.
- * `view` is the part of the key that names what is shown, without the scope. Spread the result
- * into the query's options.
+ * Like keepPreviousData, but only while `view` (the key without the scope) stays the same: a new
+ * site, tab or event starts empty, so old rows never appear, clickable, under a new heading.
  */
 export function keepPreviousFor(view: QueryKey) {
   const id = hashKey(view)
@@ -134,12 +132,12 @@ export type BreakdownOpts = {
 }
 
 /** A longer list (a new limit) of the same rows keeps the shorter one on screen meanwhile. */
-const breakdownView = (siteId: string, dim: Dimension, o: BreakdownOpts) => [
+const breakdownView = (siteId: string, dim: Dimension, opts: BreakdownOpts) => [
   siteId,
   dim,
-  o.event ?? "",
-  o.key ?? "",
-  o.metrics ?? "",
+  opts.event ?? "",
+  opts.key ?? "",
+  opts.metrics ?? "",
 ]
 
 export function useBreakdown(

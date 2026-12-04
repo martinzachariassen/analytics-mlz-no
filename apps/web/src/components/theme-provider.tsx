@@ -40,9 +40,7 @@ function readStored(key: string): string | null {
 function writeStored(key: string, value: string) {
   try {
     localStorage.setItem(key, value)
-  } catch {
-    // ignore
-  }
+  } catch {}
 }
 
 const ThemeProviderContext = React.createContext<

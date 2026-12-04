@@ -44,7 +44,7 @@ func TestSeed(t *testing.T) {
 }
 
 // TestSeedCoverage checks the data that makes each dashboard feature testable locally
-// (docs/development/seed-data.md).
+// (docs/development.md, "The demo data").
 func TestSeedCoverage(t *testing.T) {
 	ctx := context.Background()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "coverage.db"))

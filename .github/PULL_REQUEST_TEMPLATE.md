@@ -8,6 +8,6 @@
 - [ ] Tests added or updated for behaviour changes
 - [ ] `make tracker` run and `script.js` committed, if `apps/tracker/src` changed
 - [ ] New migration added (never edited an existing one), if the schema changed
-- [ ] Docs updated in this PR (which page? see "Documentation" in `CONTRIBUTING.md`)
+- [ ] Docs updated in this PR (which page? see "A change lands with its doc" in `CONTRIBUTING.md`)
 - [ ] `CHANGELOG.md` ("Unreleased") updated for user-visible changes
 - [ ] No IP addresses or raw user agents are stored

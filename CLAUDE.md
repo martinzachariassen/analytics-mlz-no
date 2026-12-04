@@ -12,13 +12,13 @@ repeat it here.
 | Path | Holds | Explained in |
 |---|---|---|
 | `apps/server/cmd/analytics` | the binary: `serve`, `sites`, `events`, `sessions`, `db`, `seed`, `version` | [CLI](docs/reference/cli.md) |
-| `apps/server/internal/` | one package per job: `ingest`, `store`, `api`, `auth`, `config`, `server`, ... | [architecture](docs/ARCHITECTURE.md) |
-| `apps/server/internal/store/migrations` | numbered SQL migrations, embedded | [architecture](docs/ARCHITECTURE.md) |
-| `apps/tracker` | the tracking script, built into `apps/server/internal/script/script.js` | [tracker](docs/development/tracker.md) |
-| `apps/web` | the dashboard: React, Vite, Tailwind, shadcn/ui | [dashboard](docs/development/dashboard.md) |
-| `deploy/docker` | image, compose file, Litestream config, backup and restore tests | [self-hosting](docs/guides/self-hosting.md) |
-| `deploy/gcp/terraform` | the Google Cloud setup behind mlz.no | [deploy to GCP](docs/guides/deploy-gcp.md) |
-| `scripts/` | `dev.sh`, `verify.sh`, `github-settings.sh`, `check-replica.sh` | [development](.github/CONTRIBUTING.md) |
+| `apps/server/internal/` | one package per job: `ingest`, `store`, `api`, `auth`, `config`, `server`, ... | [how it works](docs/how-it-works.md#the-go-packages) |
+| `apps/server/internal/store/migrations` | numbered SQL migrations, embedded | [data model](docs/how-it-works.md#the-data-model) |
+| `apps/tracker` | the tracking script, built into `apps/server/internal/script/script.js` | [tracker](docs/development.md#working-on-the-tracker) |
+| `apps/web` | the dashboard: React, Vite, Tailwind, shadcn/ui | [dashboard](docs/development.md#working-on-the-dashboard) |
+| `deploy/docker` | image, compose file, Litestream config, backup and restore tests | [self-hosting](docs/self-hosting.md) |
+| `deploy/gcp/terraform` | the Google Cloud setup behind mlz.no | [deploy/gcp](deploy/gcp/README.md) |
+| `scripts/` | `dev.sh`, `verify.sh`, `github-settings.sh`, `check-replica.sh` | [development](docs/development.md) |
 
 ## Commands
 

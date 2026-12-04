@@ -5,7 +5,7 @@
 # Known trade-off: during a deploy the new instance restores while the old one still
 # serves, so events from those few seconds can be lost. A burst of requests on a cold start can
 # also briefly start a second instance despite the cap; two writers leave overlapping files in the
-# replica (scripts/check-replica.sh). See docs/operations/runbook.md.
+# replica (scripts/check-replica.sh). See deploy/gcp/README.md, "Litestream compaction fails".
 resource "google_cloud_run_v2_service" "this" {
   name                = var.service_name
   location            = var.region

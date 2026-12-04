@@ -1,45 +1,76 @@
 # CLI reference
 
-> **TL;DR** — One binary, `analytics`. With no arguments it runs the server. The other
-> subcommands work on the database file in `DATABASE_PATH`: `sites add -domain example.com`
-> creates a site and prints its id, `sites list` shows all sites, `events purge` deletes spam,
-> `sessions revoke` signs dashboard users out, `db check` verifies a database file, `seed` fills
-> demo data, and `version` prints the build.
+The server is one program, `analytics`. This page lists everything it can do from a command
+line: start the server, add a site, delete spam, sign people out, check a database file and
+fill a development database with demo data.
 
-**Read this if:** you run the server yourself, or need to add a site or clean up data from a shell.
+It is for whoever runs the server and has a shell next to its database file. The code is in
+[`apps/server/cmd/analytics`](../../apps/server/cmd/analytics).
+
+On this page:
+
+- [Overview](#overview)
+- [How to run it](#how-to-run-it)
+- [Running next to the server](#running-next-to-the-server)
+- [`serve`](#serve)
+- [`sites add`](#sites-add)
+- [`sites list`](#sites-list)
+- [`events purge`](#events-purge)
+- [`sessions revoke`](#sessions-revoke)
+- [`db check`](#db-check)
+- [`seed`](#seed)
+- [`version`](#version)
+- [Help, errors and exit codes](#help-errors-and-exit-codes)
+
+## Overview
 
 | Command | What it does |
 |---|---|
-| `analytics` or `analytics serve` | Runs the HTTP server |
-| `analytics sites add -domain D [-name N]` | Creates a site and prints its id |
+| `analytics` or `analytics serve` | Runs the web server |
+| `analytics sites add -domain DOMAIN [-name NAME]` | Adds a site and prints its id |
 | `analytics sites list` | Lists all sites |
-| `analytics events purge -site ID -from T -to T [-path P]` | Deletes events in a time window |
+| `analytics events purge -site ID -from TIME -to TIME [-path PATH]` | Deletes a site's events in a time window |
 | `analytics sessions revoke [-user LOGIN]` | Signs one dashboard user, or everyone, out everywhere |
-| `analytics db check [-path FILE]` | Verifies that a database file is sound, without changing it |
-| `analytics seed [-days N] [-scale X] [-reset] [-live [-demo ADDR]]` | Creates the four demo sites with synthetic traffic |
-| `analytics version` | Prints the version, without reading any configuration |
+| `analytics db check [-path FILE]` | Checks that a database file is sound, without changing it |
+| `analytics seed [-days N] [-scale X] [-reset] [-live [-demo ADDR]]` | Fills a development database with demo sites |
+| `analytics version` | Prints the version |
 
 Every command except `version` reads the same environment variables as the server (see
-[configuration.md](configuration.md)). The one that matters for admin commands is
-`DATABASE_PATH`, which defaults to `data/analytics.db` relative to the working directory.
+[configuration](configuration.md)) and stops if one of them is invalid. For the admin commands
+the one that matters is `DATABASE_PATH`, the database file, which defaults to
+`data/analytics.db` in the current folder.
 
 ## How to run it
 
 | Where | How |
 |---|---|
-| From the repo | `go run ./apps/server/cmd/analytics <command>` |
-| Release binary | `./analytics <command>` |
+| From a clone of the repository | `go run ./apps/server/cmd/analytics <command>`, from the repository root |
+| A built binary | `analytics <command>` |
 | Docker Compose | `docker compose -f deploy/docker/docker-compose.yml exec analytics analytics <command>` |
-| Docker image | `docker run --rm -v <volume>:/data ghcr.io/martinzachariassen/analytics-mlz-no <command>` |
 
-In the Docker image, `entrypoint.sh` starts Litestream and the server only for `serve` (or no
-arguments). Any other subcommand runs directly against `/data/analytics.db`.
+In the Docker image, the start script runs Litestream and the server only for `serve` or no
+command. Any other command runs `analytics` directly, against `/data/analytics.db`.
 
-> [!NOTE]
-> Admin commands open the SQLite file directly, so they must run where the file is. That is safe
-> while the server is running (SQLite in WAL mode handles both). On Cloud Run there is no shell
-> next to the file, so use the API instead: the dashboard's **Settings** page to add sites, and
-> `POST /api/sites/{id}/purge` to delete spam (see [api.md](api.md)).
+## Running next to the server
+
+All commands open the same SQLite file as the server, so they must run on the machine (or in the
+container) that holds it. They can run while the server is running:
+
+- The database is in WAL mode, so readers never block the writer and the writer never blocks
+  readers.
+- A command that writes waits up to 5 seconds for the server to finish its own write, then
+  fails with a "database is locked" error. `events purge` deletes in batches of 5000 rows, so it
+  never holds the lock for long and incoming events keep arriving.
+- Changes go into the same file, so Litestream copies them to the replica like any other.
+
+Two cautions:
+
+- Opening the database applies any migrations the binary has and the database lacks. Run the
+  same version as the server, or a newer command changes the schema under an older server.
+  `db check` is the exception: it never writes.
+- On a host without a shell next to the database, such as Cloud Run, use the dashboard or the
+  [API](api.md) instead: **Settings** adds sites and
+  [`POST /api/sites/{id}/purge`](api.md#deleting-events) deletes spam.
 
 ## `serve`
 
@@ -47,77 +78,104 @@ arguments). Any other subcommand runs directly against `/data/analytics.db`.
 analytics serve
 ```
 
-Opens (and migrates) the database, starts the maintenance loop (at startup, every hour and just after UTC midnight: rotates the daily salt, deletes expired sessions and, if `RETENTION_DAYS` is set, old events), and listens on `ADDR` or `PORT`. On `SIGINT` or `SIGTERM` it stops accepting requests
-and waits up to 5 seconds for running ones, which leaves Litestream time for a final sync on
-Cloud Run. With `LITESTREAM_SOCKET` set (the Docker image does it when it runs Litestream), each
-stored event is answered only once it is in the replica; see
-[configuration.md](configuration.md#environment-variables).
+Runs the web server. It is also what `analytics` does with no command. It opens the database
+(creating it and its folder if needed) and applies migrations, opens the country database, and
+listens on `ADDR` or `PORT`. In the background it runs maintenance at startup, every hour and just
+after midnight UTC: it replaces the daily visitor salt, deletes expired dashboard sessions and,
+with `RETENTION_DAYS` set, deletes old events.
 
-The startup log tells you what is enabled. Look for these lines:
+On `SIGINT` (<kbd>Ctrl+C</kbd>) or `SIGTERM` it stops taking new requests and gives running
+ones 5 seconds to finish. Cloud Run allows 10 seconds after `SIGTERM`, and the rest is left for
+Litestream's last upload. A second signal stops it at once. `serve` takes no flags: settings
+come from the environment, and `analytics serve -h` or any other argument is an error.
 
-| Log line | Means |
+It logs JSON lines. These startup lines tell you what is turned on:
+
+| Message | Means |
 |---|---|
-| `listening` | Started. Includes `version`, `addr`, `db` and `log_level` |
-| `github sign-in enabled` | OAuth configured. Shows the allowed users and the callback URL to register with GitHub |
-| `GITHUB_CLIENT_ID not set; dashboard sign-in is disabled` | Tracking works, but nobody can sign in |
-| `GEOIP_DB_PATH not set; country will not be recorded` | No country data. The Docker image ships a database, so this is normal only for `go run` |
-| `DEV_LOGIN=1: …` | Local development mode. Never in production |
+| `listening` | Started. Shows `version`, `addr`, `db`, `log_level` and the settings in use |
+| `github sign-in enabled` | Sign-in is on. Shows the allowed users and the callback URL to register with GitHub |
+| `GITHUB_CLIENT_ID not set; dashboard sign-in is disabled` | Tracking works, but nobody can open the dashboard |
+| `GEOIP_DB_PATH not set; country will not be recorded` | No country database. The Docker image ships one, so you see this only when running the binary yourself |
+| `dashboard not built into this binary; …` | This binary serves the API only. Build with `make build` or use the Docker image to get the dashboard too |
+| `DEV_LOGIN=1: everyone who opens the dashboard is signed in as "dev"; …` | Development mode. Never in production |
 
 ## `sites add`
+
+Adds a site to track and prints the id that goes in the script tag (see
+[tracking](../tracking.md#add-the-script)).
 
 ```sh
 analytics sites add -domain example.com -name "My blog"
 ```
-```
+
+```text
 Created site "My blog" (example.com)
-Site ID: k3f9c1a2bq7x
+Site ID: k3f9c7a2bq4x
 ```
 
 | Flag | Required | Meaning |
 |---|---|---|
-| `-domain` | yes | The domain you track. Scheme, path, port and a leading `www.` are stripped, internationalised names are stored in punycode, and subdomains are accepted automatically. It must contain a dot (`localhost` and `*.localhost` excepted), so `no` cannot match every `.no` site. Each domain can only be added once |
-| `-name` | no | Display name. Defaults to the domain. Trimmed to 100 characters |
+| `-domain` | yes | The domain to track. Events from its subdomains count too |
+| `-name` | no | A display name. Defaults to the domain |
 
-The id is 12 random characters. Put it in the script tag (see [tracking.md](../guides/tracking.md)).
+The domain is cleaned as in the API: the scheme, path, port and a leading `www.` are removed and
+international names are stored in punycode. It must contain a dot (`localhost` and names ending in
+`.localhost` excepted), and each domain can be added once. The rules are listed under
+[sites](api.md#sites) in the API reference. The id is 12 random letters and digits.
+
+| Error | Cause |
+|---|---|
+| `error: domain is required` | No `-domain` |
+| `error: domain must be a hostname such as example.com` | Not a valid host name, or no dot |
+| `error: a site with this domain already exists` | Added before |
 
 ## `sites list`
 
 ```sh
 analytics sites list
 ```
-```
-ID          NAME       DOMAIN        CREATED
-k3f9c1a2bq7x  My blog     example.com   2026-11-04
+
+```text
+ID            NAME     DOMAIN       CREATED
+k3f9c7a2bq4x  My blog  example.com  2026-12-04
 ```
 
-Deleting or renaming a site is done in the dashboard (**Settings**) or through the API.
+Renaming and deleting sites is done in the dashboard (**Settings**) or through the
+[API](api.md#sites).
 
 ## `events purge`
 
-Deletes events for one site in a time window, for example after a spam burst.
+Deletes one site's events in a time window, for example after a burst of spam.
 
 ```sh
-# Everything on 3 November (UTC)
-analytics events purge -site k3f9c1a2bq7x -from 2026-11-03 -to 2026-11-04
+# Everything on 3 November 2026 (UTC)
+analytics events purge -site k3f9c7a2bq4x -from 2026-11-03 -to 2026-11-04
 
-# Only one path, in a one-hour window
-analytics events purge -site k3f9c1a2bq7x -from 2026-11-03T14:00:00Z -to 2026-11-03T15:00:00Z -path /wp-login.php
+# One path, in a one-hour window
+analytics events purge -site k3f9c7a2bq4x -from 2026-11-03T14:00:00Z -to 2026-11-03T15:00:00Z -path /wp-login.php
 ```
-```
+
+```text
 Deleted 1234 events.
 ```
 
 | Flag | Required | Meaning |
 |---|---|---|
-| `-site` | yes | Site id |
-| `-from` | yes | Start, **inclusive**. `YYYY-MM-DD` (midnight UTC) or RFC 3339 |
-| `-to` | yes | End, **exclusive**. Same formats. Must be after `-from` |
-| `-path` | no | Only delete events with exactly this path |
+| `-site` | yes | The site id |
+| `-from` | yes | Start, **inclusive**: `YYYY-MM-DD` (midnight UTC) or an RFC 3339 time |
+| `-to` | yes | End, **exclusive**, in the same formats. Must be after `-from` |
+| `-path` | no | Only events with exactly this path |
+
+| Error | Cause |
+|---|---|
+| `error: -from: parsing time …` | A date or time in neither format |
+| `error: -site is required and -from must be before -to` | Missing site, or a window that is empty or reversed |
+| `error: site "…": not found` | No site with this id |
 
 > [!WARNING]
-> There is no undo except restoring a backup. Check the window in the dashboard first (filter by
-> the path and set the same dates). The full procedure is in the
-> [runbook](../operations/runbook.md).
+> There is no undo except restoring a backup. Check the window in the dashboard first, with the
+> same dates and a filter on the path.
 
 ## `sessions revoke`
 
@@ -127,101 +185,95 @@ Signs dashboard users out everywhere by deleting their sessions.
 analytics sessions revoke -user octocat   # one user
 analytics sessions revoke                 # everyone
 ```
-```
+
+```text
 Revoked 3 sessions.
 ```
 
 | Flag | Required | Meaning |
 |---|---|---|
-| `-user` | no | GitHub login whose sessions to delete. Without it, every session is deleted |
+| `-user` | no | The GitHub username whose sessions to delete. Without it, every session is deleted |
 
-You rarely need it: removing a username from `ALLOWED_GITHUB_USERS` already signs that user out
-at their next request. Use it when a laptop is lost or a session cookie may have leaked. Like the
-other admin commands it needs the database file, so on Cloud Run remove the user from the
-allowlist instead.
+You rarely need it: removing a user from `ALLOWED_GITHUB_USERS` already signs them out at their
+next request. Use it when a laptop is lost or a session cookie may have leaked.
 
 ## `db check`
 
-Verifies a database file: SQLite's `quick_check` finds no damage, and the analytics schema is
-there. It never creates the file, runs no migrations and writes nothing, so it is safe on a
-backup, a restored copy or the live database.
+Checks that a file is a sound analytics database: SQLite's `quick_check` finds no damage, and
+the schema has been created. It never creates the file, applies no migrations and writes
+nothing, so it is safe on the live database, a backup or a restored copy.
 
 ```sh
-analytics db check                          # the file in DATABASE_PATH
-analytics db check -path restored.db        # any other file
+analytics db check                      # the file in DATABASE_PATH
+analytics db check -path restored.db    # any other file
 ```
-```
+
+```text
 restored.db: ok
 ```
 
 | Flag | Required | Meaning |
 |---|---|---|
-| `-path` | no | Database file to check. Defaults to `DATABASE_PATH` |
+| `-path` | no | The file to check. Defaults to `DATABASE_PATH` |
 
-It exits non-zero with the problems SQLite reports (or "not an analytics database") when the
-check fails. The backup job (`deploy/docker/backup.sh`) runs it on every restored copy before
-uploading it, so a damaged database fails the job and alerts instead of becoming a backup.
-Run it on a backup file before you restore from it; see the
-[runbook](../operations/runbook.md#restore-the-database-from-a-backup).
+When the check fails it prints `error: <file>: <problem>` and exits with `1`. The problem is what
+SQLite reports, `not an analytics database`, or that the file does not exist. The backup job
+([`deploy/docker/backup.sh`](../../deploy/docker/backup.sh)) runs it on every restored copy before
+upload, so a damaged database fails the job instead of becoming a backup. Run it on a backup file
+before you restore from it.
 
 ## `seed`
 
+Fills a database with four demo sites and synthetic traffic, so the dashboard has something to
+show while you work on it. `make dev` runs it for you. Which demo site shows which dashboard
+feature is described on the [development](../development.md#the-demo-data) page.
+
 ```sh
-analytics seed            # used by make dev
-DEV_LOGIN=1 analytics seed -reset     # regenerate the demo data
-analytics seed -days 90 -scale 0.2
+analytics seed                          # create the demo sites if they are missing
+analytics seed -days 90 -scale 0.2      # less history, less traffic
+DEV_LOGIN=1 analytics seed -reset       # delete the demo sites and create them again
 ```
 
-Creates four demo sites and fills them with synthetic traffic from `internal/devdata`. Together
-they touch every dashboard feature; [seed-data.md](../development/seed-data.md) lists which data
-shows which feature.
-
-| Site | Domain | Data |
-|---|---|---|
-| Fjord Labs Blog (demo) | `localhost` | Long tails of pages and referrers, three hostnames, UTM campaigns, events with zero to two properties, a few visits split by the session timeout. Goals: `newsletter-signup`, `contact-submit`, `/contact`, `/pricing/enterprise` (never reached). A spam burst on admin paths three days ago, for `events purge` |
-| Fjord Labs Docs (demo) | `docs.localhost` | Developer traffic, a `search` event with many values. Goals: `copy-code`, `/docs/*`, `/docs/*/install` |
-| Old Portfolio (demo) | `old.localhost` | Traffic that stops 45 days ago |
-| Side Project (demo) | `side.localhost` | No events, so the dashboard shows onboarding |
-
-A demo site that already exists is left alone unless you pass `-reset`, which deletes it and
-its events first. An older name is updated, though.
-
-With `-live` it then keeps going until <kbd>Ctrl+C</kbd>: new visits arrive at the rate the
-seeded traffic has for the current hour, at least one a minute per site (not Old Portfolio or
-Side Project), and each event is written when its time comes, so **Realtime** always has visitors. `make dev` runs it as its own
-process next to the server.
-
-With `-demo ADDR` as well, it serves the demo site on that address until it stops: a page with
-one card per tracker feature that loads `/api/script.js` from `:8080` on the same host and sends
-real events to "Fjord Labs Blog (demo)". Every path returns the page, so its client-side routes
-survive a reload, and a URL without `?site=` is redirected to one with the blog's id. `make dev`
-uses `-demo 127.0.0.1:8081`.
+```text
+Seeded Fjord Labs Blog (demo) (c8k866tvfm5b, localhost) with 168 events over 3 days in 0.0s.
+Created Side Project (demo) (rynfnk4ya9cu, side.localhost) without events, to show a site waiting for its first one.
+```
 
 | Flag | Default | Meaning |
 |---|---|---|
 | `-days` | `730` | Days of history |
 | `-scale` | `1` | Multiplies the amount of traffic |
-| `-reset` | off | Delete and recreate the demo sites. Refused unless `DEV_LOGIN=1`, so it cannot wipe a production database by accident |
-| `-live` | off | After seeding, keep sending synthetic visits as they happen until interrupted |
-| `-demo` | off | With `-live`, also serve the demo site on this address, such as `127.0.0.1:8081` |
+| `-reset` | off | Deletes the demo sites and their events first, then creates them again. Refused unless `DEV_LOGIN=1`, which the server only allows on localhost, so it cannot wipe a production database by accident |
+| `-live` | off | After seeding, keeps adding visits as they happen until you press <kbd>Ctrl+C</kbd>, so the **Realtime** view has visitors |
+| `-demo` | none | With `-live`, also serves a demo page on this address, such as `127.0.0.1:8081`, that loads the real tracking script and sends events to the first demo site. Refused without `-live` |
 
-Only use it on a development database. `make dev` runs it with `DATABASE_PATH=data/dev.db`.
+The demo sites are found by domain (`localhost`, `docs.localhost`, `old.localhost`,
+`side.localhost`). A demo site that already exists keeps its data unless you pass `-reset`, and
+the command says so. Other sites in the database are never touched. Use it only on a development
+database: `make dev` uses `data/dev.db`.
 
 ## `version`
 
 ```sh
-analytics version   # also -version and --version
+analytics version      # also -version and --version
 ```
 
-Prints `analytics <version>`. It works without any environment, so it is safe in health scripts.
+```text
+analytics v0.1.0
+```
 
-## Exit codes
+A release prints its tag, such as `v0.1.0`. A local build prints `dev-` and the first seven characters of the
+commit, or `dev` without one. It reads no settings, so it works with any environment.
 
-`0` on success. On an error the command prints `error: …` to stderr and exits with `1`.
-Unknown flags print the usage of that subcommand and exit with `2`.
+## Help, errors and exit codes
 
-## Next steps
+There is no `help` command. `-h` after a command that takes flags (`sites add`, `events purge`,
+`sessions revoke`, `db check`, `seed`) prints its flags with their descriptions and defaults. A
+command with a missing or unknown subcommand prints its usage line, such as
+`error: usage: analytics sites add|list`.
 
-- [Configuration](configuration.md): every environment variable
-- [API reference](api.md): the same operations over HTTP
-- [Runbook](../operations/runbook.md): when to use `events purge`
+| Exit code | When |
+|---|---|
+| `0` | Success, or `-h` |
+| `1` | An error, printed to standard error as `error: <message>`, including an invalid setting or an unknown command |
+| `2` | An unknown flag; the command's flags are printed too |

@@ -27,7 +27,7 @@ This starts the API (:8080), the dashboard (<http://localhost:5173>) and a demo 
 (<http://localhost:8081>) with two years of synthetic traffic for every feature, and prints what
 runs where. Sign-in is one click, with no
 setup. Tools (Go, Bun, Node, Terraform, linters) are pinned in `mise.toml`. Next:
-[Getting started](docs/getting-started.md).
+[Development](docs/development.md).
 
 ## Host it
 
@@ -43,20 +43,19 @@ Then add the script to your pages:
 <script defer src="https://analytics.example.com/api/script.js" data-site="SITE_ID"></script>
 ```
 
-Guides: [Self-hosting](docs/guides/self-hosting.md) · [Deploying to Google Cloud](docs/guides/deploy-gcp.md) ·
-[Tracking your site](docs/guides/tracking.md)
+Guides: [Self-hosting](docs/self-hosting.md) · [Deploying to Google Cloud](deploy/gcp/README.md) ·
+[Tracking your site](docs/tracking.md)
 
 ## Documentation
 
-**Start at [docs/](docs/README.md)**, which has reading paths for users, operators and contributors.
+**Start at [docs/](docs/README.md).**
 
 | | |
 |---|---|
-| **Learn** | [Getting started](docs/getting-started.md) · [Concepts](docs/concepts.md) · [Architecture](docs/ARCHITECTURE.md) |
-| **Use** | [Tracking](docs/guides/tracking.md) · [Self-hosting](docs/guides/self-hosting.md) · [Google Cloud](docs/guides/deploy-gcp.md) · [Upgrading](docs/guides/upgrading.md) |
+| **Learn** | [How it works](docs/how-it-works.md) · [Privacy](docs/privacy.md) |
+| **Use** | [Tracking](docs/tracking.md) · [Self-hosting](docs/self-hosting.md) · [Google Cloud](deploy/gcp/README.md) |
 | **Reference** | [API](docs/reference/api.md) · [Configuration](docs/reference/configuration.md) · [CLI](docs/reference/cli.md) |
-| **Operate** | [Runbook](docs/operations/runbook.md) · [Bots](docs/operations/bots.md) · [Privacy](docs/privacy.md) |
-| **Contribute** | [CONTRIBUTING](.github/CONTRIBUTING.md) · [Development guides](docs/README.md#development) · [Decisions](docs/decisions.md) · [Security](.github/SECURITY.md) |
+| **Contribute** | [CONTRIBUTING](.github/CONTRIBUTING.md) · [Development](docs/development.md) · [Security](.github/SECURITY.md) |
 
 IP geolocation by [DB-IP](https://db-ip.com) (CC BY 4.0).
 

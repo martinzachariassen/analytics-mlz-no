@@ -12,7 +12,7 @@
 /* Design tokens, dark first. The UI is greyscale (mlz.no's hue 265); colour
    means data. The one accent, mlz violet, is the main data colour and the
    brand, so it also marks focus, selection and the wordmark, never other UI
-   states. Roles and rules: docs/development/colours.md. shadcn/ui components
+   states. Roles and rules: docs/development.md, "Colours". shadcn/ui components
    read the names in @theme; note that shadcn's "accent" is a neutral hover
    tint, the violet is `violet` (fills) and `accent-deep` (text, lines). */
 @theme inline {
@@ -90,7 +90,7 @@
   --positive: oklch(0.48 0.13 152);
   --negative: oklch(0.52 0.15 25);
   /* Categorical series: violet, gold, teal, coral, sky. Fixed order, validated
-     for colour vision deficiency on white (docs/development/colours.md). Gold
+     for colour vision deficiency on white (docs/development.md, "Colours"). Gold
      is under 3:1 on white, so charts with it carry a legend and a table. */
   --series-1: var(--accent);
   --series-2: #dca443;

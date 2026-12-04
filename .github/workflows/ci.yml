@@ -44,7 +44,7 @@ jobs:
           persist-credentials: false
       - name: Install the pinned tools (mise)
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-      - name: Vet, test with the race detector and build the server
+      - name: Vet, test with the race detector, golangci-lint
         run: ./scripts/verify.sh go
 
   docs:
@@ -76,7 +76,7 @@ jobs:
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
       - name: Install JavaScript packages
         run: bun install --frozen-lockfile
-      - name: Types, tests, committed script.js is fresh, 1 KB gzip budget
+      - name: Types, tests, committed script.js is fresh, 1100 B gzip budget
         run: ./scripts/verify.sh tracker
 
   web:

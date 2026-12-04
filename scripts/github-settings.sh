@@ -5,7 +5,7 @@
 #   scripts/github-settings.sh           apply
 #   scripts/github-settings.sh --check   only compare; exit 1 on drift
 #
-# Needs `gh` signed in as a repository admin. See docs/development/releasing.md.
+# Needs `gh` signed in as a repository admin. See docs/development.md, "Repository settings".
 set -euo pipefail
 
 repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)

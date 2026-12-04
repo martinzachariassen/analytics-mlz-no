@@ -137,7 +137,7 @@ row() { printf '  %s%-10s%s %-38s %s\n' "$bold" "$1" "$reset" "$2" "$3"; }
   printf '  %sSites%s\n' "$bold" "$reset"
   "$BIN" sites list | sed "s/^/             /"
   row Logs "below, prefixed api, web, live" ""
-  row Stop "Ctrl+C" "fresh data: make dev-reset, feature tour: docs/development/seed-data.md"
+  row Stop "Ctrl+C" "fresh data: make dev-reset, feature tour: docs/development.md"
   printf '%s%s%s\n\n' "$bold" "${line:0:80}" "$reset"
 }
 

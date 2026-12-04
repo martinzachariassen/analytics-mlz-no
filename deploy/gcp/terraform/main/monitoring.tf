@@ -51,7 +51,7 @@ resource "google_monitoring_alert_policy" "memory" {
 
   notification_channels = [google_monitoring_notification_channel.email[0].id]
   documentation {
-    content = "The database may be growing from a flood of events. Check the dashboard for spikes, purge spam with POST /api/sites/{id}/purge, see SECURITY.md."
+    content = "The database may be growing from a flood of events. Check the dashboard for spikes, purge spam with POST /api/sites/{id}/purge. Runbook: deploy/gcp/README.md, 'A flood of events'."
   }
 }
 
@@ -77,7 +77,7 @@ resource "google_monitoring_alert_policy" "shedding" {
 
   notification_channels = [google_monitoring_notification_channel.email[0].id]
   documentation {
-    content = "The server is rejecting events: over INGEST_RATE_LIMIT, write queue full or database over MAX_DATABASE_MB (check the logs). Likely a flood; see SECURITY.md."
+    content = "The server is rejecting events: over INGEST_RATE_LIMIT, write queue full or database over MAX_DATABASE_MB (check the logs). Likely a flood. Runbook: deploy/gcp/README.md, 'A flood of events'."
   }
 }
 
@@ -218,7 +218,7 @@ resource "google_monitoring_alert_policy" "replication" {
 
   notification_channels = [google_monitoring_notification_channel.email[0].id]
   documentation {
-    content = "Litestream logged an error, or an instance started without finding a backup in the replica (gs://${google_storage_bucket.db.name}/${var.replica_path}). If the service has data, an empty replica means it was lost: stop deploying, and follow 'Restore the database from a backup' in docs/operations/runbook.md before the standalone backups age out. 'compaction failed ... non-contiguous transaction ids' means two instances replicated at once: run scripts/check-replica.sh gs://${google_storage_bucket.db.name}/${var.replica_path} and follow 'Litestream compaction fails' in the runbook."
+    content = "Litestream logged an error, or an instance started without finding a backup in the replica (gs://${google_storage_bucket.db.name}/${var.replica_path}). If the service has data, an empty replica means it was lost: stop deploying, and follow 'Restore the database from a backup' in deploy/gcp/README.md before the standalone backups age out. 'compaction failed ... non-contiguous transaction ids' means two instances replicated at once: run scripts/check-replica.sh gs://${google_storage_bucket.db.name}/${var.replica_path} and follow 'Litestream compaction fails' in the runbook."
   }
 }
 

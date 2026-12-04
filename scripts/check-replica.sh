@@ -8,7 +8,7 @@
 # Two instances replicating at the same time (Cloud Run can briefly run more than
 # max_instance_count) write the same transaction ids twice, so a level gets overlapping files.
 # Litestream then logs "compaction failed ... non-contiguous transaction ids" on every
-# compaction of the next level. See docs/operations/runbook.md, "Litestream compaction fails".
+# compaction of the next level. See deploy/gcp/README.md, "Litestream compaction fails".
 #
 # Exit status: 0 when every level is contiguous, 1 when it found an overlap or a gap.
 set -euo pipefail

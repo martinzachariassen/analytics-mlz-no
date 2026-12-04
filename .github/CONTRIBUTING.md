@@ -1,151 +1,66 @@
 # Contributing
 
-> **TL;DR** — Run `make dev` to get everything running with demo data. Before a pull request, run
-> `make verify` (the same checks CI runs). Keep changes small and privacy-first, and update the docs page that
-> covers what you changed (see the [table below](#documentation)).
+Thank you for helping. This page says what kind of change fits the project and what a pull
+request needs before it can be merged. The details of the development setup are in
+[development](../docs/development.md).
 
-Thanks for helping out! This is a small project, and the goal is to keep it small, privacy-first
-and easy to self-host. Read [docs/decisions.md](../docs/decisions.md) before larger changes, and open
-an issue first if you are unsure whether something fits.
+## What fits
+
+The project aims to stay small: cookie-free, one binary, one SQLite file, easy to host yourself.
+Bug fixes, documentation, accessibility, performance and privacy improvements are always
+welcome. Some features are left out on purpose, such as anything that needs a cookie or stores
+more about a visitor; [how it works](../docs/how-it-works.md#out-of-scope-and-why) lists them under "Out of scope",
+with the reasons.
+
+Before a larger change, open an issue first, so we can agree on the approach before you spend
+time on it.
 
 ## Setup
 
-Every tool (Go, Bun, Node, Terraform, golangci-lint, shellcheck, hadolint, actionlint) is
-pinned in [`mise.toml`](../mise.toml), so one command installs them all. Docker is optional.
-
 ```sh
-mise install    # the pinned tools
-bun install     # JavaScript packages (workspaces apps/web and apps/tracker); also wires up the pre-commit hook
-make dev        # API :8080, dashboard :5173, demo site :8081, seed data for every feature, one-click sign-in; prints what runs where
-make dev-reset  # start over with fresh data
+mise install && bun install   # pinned tools and packages, plus the pre-commit hook
+make dev                      # API, dashboard and a demo site with seeded data
+make verify                   # every check CI runs
 ```
 
-[docs/getting-started.md](../docs/getting-started.md) walks through it, including a tour of the
-dashboard. To try real GitHub sign-in locally instead of the dev login, set the variables listed
-in [docs/reference/configuration.md](../docs/reference/configuration.md) and run `make run`.
+Everything else, from the demo data to the release process, is in
+[development](../docs/development.md).
 
-## Commands
+## What a pull request needs
 
-| Command | What it does |
+- `make verify` passes. It runs the same script as CI.
+- The title is a [Conventional Commit](https://www.conventionalcommits.org/), such as
+  `fix(ingest): ...` or `feat(web): ...`. Pull requests are squash-merged, so the title becomes
+  the commit on `main`.
+- The [pull request template](PULL_REQUEST_TEMPLATE.md) is filled in.
+- The code follows the rules in [CLAUDE.md](../CLAUDE.md): the invariants, readable code and
+  comments.
+- Tests cover any change in behaviour.
+
+## A change lands with its doc
+
+Update the page that describes what you changed, in the same pull request.
+
+| If you change | Update |
 |---|---|
-| `make dev` | API, dashboard and demo site with seeded data |
-| `make run` | Server only, on :8080, data in `./data` |
-| `make dev-web` | Dashboard only, on :5173 (proxies `/api` to :8080) |
-| `make verify` | The full quality gate, `scripts/verify.sh`: lint, go, tracker, web, e2e, infra |
-| `make test` | Go (vet, race tests, golangci-lint), tracker and dashboard checks |
-| `make lint` | Biome (format + lint), gofmt and golangci-lint |
-| `make format` | Fix formatting (Biome and gofmt) |
-| `make tracker` | Rebuild `apps/server/internal/script/script.js` from `apps/tracker/src` |
-| `make build` | `bin/analytics` with the dashboard embedded (runs `make embed-web`, which builds `apps/web` and copies it into `apps/server/internal/web/static`) |
-| `docker compose -f deploy/docker/docker-compose.yml up --build` | Production image locally |
-| `deploy/docker/test-restore.sh` | Check Litestream backup and restore |
-| `scripts/check-replica.sh <gs://bucket/path>` | Check a Litestream replica for overlapping or missing LTX files (read-only) |
-| `deploy/docker/test-backup.sh` | Check the standalone backup script (`backup.sh`) |
-| `go run ./apps/server/cmd/loadtest` | Ingest load test |
+| An environment variable | [configuration](../docs/reference/configuration.md) |
+| An API endpoint, parameter or response | [API](../docs/reference/api.md) |
+| A CLI command or flag | [CLI](../docs/reference/cli.md) |
+| What is stored or logged | [privacy](../docs/privacy.md) |
+| The tracking script's options or behaviour | [tracking](../docs/tracking.md) |
+| How counting, limits or sign-in work | [how it works](../docs/how-it-works.md) |
+| The Docker image, Compose file or backups | [self-hosting](../docs/self-hosting.md) |
+| Terraform, the deploy workflow or alerts | [GCP deployment](../deploy/gcp/README.md) |
+| The checks, tooling or demo data | [development](../docs/development.md) |
+| Anything a user would notice | A line under "Unreleased" in [CHANGELOG.md](../CHANGELOG.md) |
 
-## Checks before you open a pull request
+Go tests fail when an environment variable or an API dimension is missing from the reference
+pages, and the `Docs links` check fails on a broken link or anchor.
 
-[`scripts/verify.sh`](../scripts/verify.sh) is the quality gate. CI runs the same file, one group
-per job, so green locally means green in CI.
+## Security problems
 
-```sh
-make verify     # everything: lint, go, tracker, web, e2e, infra
-make test       # go, tracker and web only
-make lint       # Biome (format + lint) and gofmt, then golangci-lint
-make format     # fix formatting
-make tracker    # if apps/tracker/src changed; commit script.js
-```
+Do not open a public issue. Follow [SECURITY.md](SECURITY.md).
 
-| Group | Checks |
-|---|---|
-| `lint` | `biome ci .` and `gofmt -l` |
-| `go` | `go vet`, `go test -race`, `golangci-lint run` |
-| `tracker` | Types, tests, a rebuild that fails if the committed `script.js` is stale, the 1100 B gzip budget |
-| `web` | Types, unit and component tests (vitest), production build, gzip size budgets ([details](../docs/development/dashboard.md#the-basics)) |
-| `e2e` | Playwright with axe against the Go server and seeded data: desktop, mobile and the light theme ([details](../docs/development/dashboard.md#tests)) |
-| `infra` | `terraform fmt`/`validate`, shellcheck, hadolint, actionlint |
+## Code of conduct
 
-Run one or more groups with `./scripts/verify.sh go web`. The pre-commit hook
-(`.githooks/pre-commit`, installed by `bun install`) runs `bun run lint`; don't bypass it with
-`--no-verify`. CI also runs `govulncheck`, `bun audit`, a docs link check and a Docker build.
-
-## Rules of the codebase
-
-The reasons are in [ARCHITECTURE.md](../docs/ARCHITECTURE.md#invariants).
-
-- **Privacy:** never store or log IP addresses or raw user agents. Only derived, coarse fields.
-- **Migrations:** add a new numbered file in `apps/server/internal/store/migrations/`. Never edit
-  one that has been released.
-- **SQL:** dimensions are whitelists (`store.Dimensions`, `store.FilterDims`). Never interpolate
-  user input.
-- **Auth:** OAuth only. Dashboard routes are registered through `API.Register` (or the auth
-  mux), which wraps them in the router's cross-origin check, the CSRF protection. Endpoints
-  with a body also use `httpx.ReadJSON`, which requires `application/json`.
-- **Session cookie** must be named `__session` (the only cookie Firebase Hosting forwards).
-- **Go:** pure Go, no CGO, standard library routing. Configuration is read only in `internal/config`.
-- **Dashboard:** components in `apps/web/src/components/ui/` are generated by shadcn
-  (`cd apps/web && bunx shadcn@latest add <name>`). Restyle them through `src/index.css` instead
-  of editing them. Biome does not format or lint that folder.
-- **Formatting and linting:** Biome for TypeScript (`biome.json`), gofmt and golangci-lint for Go.
-  No comments unless they explain a non-obvious *why*.
-- **Embedded tracker:** `apps/server/internal/script/script.js` is built from `apps/tracker/`. Do
-  not edit it by hand.
-- Code, comments and docs are in English.
-
-## Documentation
-
-Docs are part of the change, in the same pull request. Every page starts with a TL;DR. The
-style is described in [docs/README.md](../docs/README.md#how-these-docs-are-written).
-
-> [!IMPORTANT]
-> **Golden rule:** before opening a PR, search the docs for every name you touched (env var,
-> flag, endpoint, command, file path) and update every hit. When you remove or replace
-> something, rewrite the affected pages so they stay as complete as before. Never leave a
-> page thinner or out of date. A PR that changes behaviour without matching docs is not done.
-
-| If you change… | Update |
-|---|---|
-| An environment variable or Terraform variable | [docs/reference/configuration.md](../docs/reference/configuration.md) |
-| An API endpoint, parameter, response or status code | [docs/reference/api.md](../docs/reference/api.md) and `apps/web/src/lib/api.ts` |
-| A CLI command or flag | [docs/reference/cli.md](../docs/reference/cli.md) |
-| What is stored or logged | [docs/privacy.md](../docs/privacy.md) |
-| Tracker options or behaviour | [docs/guides/tracking.md](../docs/guides/tracking.md) |
-| Bot filtering or rate limits | [docs/operations/bots.md](../docs/operations/bots.md) |
-| Deployment (`Makefile` deploy targets, `.github/workflows/deploy.yml`, `deploy/gcp/terraform/main/deploy.tf`), alerts, backups | [docs/guides/deploy-gcp.md](../docs/guides/deploy-gcp.md) and [docs/operations/runbook.md](../docs/operations/runbook.md) |
-| A package, invariant or data flow | [ARCHITECTURE.md](../docs/ARCHITECTURE.md) |
-| Dashboard hosting headers or rewrites (`apps/web/firebase.json`) | `apps/server/internal/web/web.go` to match (`TestMatchesFirebaseHosting`), and [dashboard.md](../docs/development/dashboard.md#building-and-hosting) |
-| A colour token, or what a colour is used for | [docs/development/colours.md](../docs/development/colours.md) (tables and `palette.svg`) and the tokens copied into `apps/server/internal/devdata/demo/index.html` |
-| A metric's meaning | [docs/concepts.md](../docs/concepts.md) and `apps/web/src/lib/metrics.ts` |
-| An architectural decision | [docs/decisions.md](../docs/decisions.md) |
-| A fuzz test | The matrix in `.github/workflows/fuzz.yml` and the table in [backend.md](../docs/development/backend.md#fuzzing) |
-| A CI job that runs on pull requests, or a GitHub repository setting | `scripts/github-settings.sh` (required checks), then run it; [docs/development/releasing.md](../docs/development/releasing.md#repository-settings) |
-| Anything users notice | A line under "Unreleased" in [CHANGELOG.md](../CHANGELOG.md) |
-
-Two kinds of checks catch the most common drift:
-
-- **Links.** The `Docs links` CI job runs [lychee](https://lychee.cli.rs) offline on every Markdown
-  file, so a renamed page or heading fails the build. Run it locally with
-  `lychee --offline --include-fragments '**/*.md'`.
-- **Reference tables.** `TestEveryVariableIsDocumented` (`internal/config`) fails when an
-  environment variable is missing from `configuration.md`, and `TestDimensionsAreDocumented`
-  (`internal/store`) when a dimension or filter operator is missing from `api.md`. Both run in
-  `make test`.
-
-## Pull requests
-
-- Keep them focused, one concern per pull request.
-- Add or update tests for behaviour changes.
-- Fill in the checklist in the pull request template.
-- Pull requests are squash-merged and the title becomes the commit on `main`, so write the title
-  as a [Conventional Commit](https://www.conventionalcommits.org/) (`feat(web): …`, `fix: …`).
-  Every check must pass on a branch that is up to date with `main`, and every review thread
-  must be resolved. The full list is in
-  [releasing.md](../docs/development/releasing.md#repository-settings).
-
-## Security issues
-
-Do not open a public issue. See [SECURITY.md](SECURITY.md).
-
-## License
-
-By contributing you agree that your contributions are licensed under the [MIT License](../LICENSE).
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).

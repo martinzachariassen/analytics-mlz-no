@@ -179,7 +179,9 @@ environment in the repository that only `main` may deploy to
 ([`scripts/github-settings.sh`](../../scripts/github-settings.sh) does it for this repository).
 Then set the repository variables that [`deploy.yml`](../../.github/workflows/deploy.yml) reads:
 `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_SERVICE`, `GCP_WORKLOAD_IDENTITY_PROVIDER` and
-`GCP_DEPLOY_SERVICE_ACCOUNT`, all from `terraform output github_deploy_variables`. No secrets are needed. Optionally set
+`GCP_DEPLOY_SERVICE_ACCOUNT`, all from `terraform output github_deploy_variables`. No secrets are needed. A
+renamed service or another region also needs the `/api/**` rewrite in `apps/web/firebase.json`
+changed, as in step 8, or the dashboard's API calls go to the old service. Optionally set
 `TRACKER_ORIGIN` (such as `https://t.example.com`) to make the dashboard's "Tracking code" page
 hand out a short host from `extra_domains`.
 

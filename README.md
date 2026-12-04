@@ -3,7 +3,7 @@
 # analytics-mlz-no
 
 **Cookie-free web analytics you can host yourself.**<br>
-One Go binary, one SQLite file, a 1 KB tracking script and a dashboard worth opening.
+One Go binary, one SQLite file, a 1.1 KB tracking script and a dashboard worth opening.
 
 [![CI](https://github.com/martinzachariassen/analytics-mlz-no/actions/workflows/ci.yml/badge.svg)](https://github.com/martinzachariassen/analytics-mlz-no/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/martinzachariassen/analytics-mlz-no/badge)](https://scorecard.dev/viewer/?uri=github.com/martinzachariassen/analytics-mlz-no)
@@ -39,8 +39,8 @@ Google. The privacy-friendly alternatives I could host myself all needed a datab
 of them two, for what is a modest amount of data.
 
 So this is the smallest thing I could build that answers the question well: one program and one
-file. It counts visitors with a hash that changes every day instead of a cookie, keeps a copy of
-the database in cloud storage every second so nothing is lost, and gives you a dashboard that is
+file. It counts visitors with a hash that changes every day instead of a cookie, can keep a copy
+of the database in cloud storage every second so nothing is lost, and gives you a dashboard that is
 quick to read.
 
 ## How it works
@@ -49,18 +49,19 @@ quick to read.
 flowchart LR
   V["Visitor's browser<br/>loads your page"] -->|"page view, no cookie"| S["analytics server<br/>one Go binary"]
   S -->|"one row per page view"| D[("SQLite file")]
-  D -->|"copied every second"| B["Backup in<br/>cloud storage"]
+  D -->|"copied every second<br/>(when you set a bucket)"| B["Backup in<br/>cloud storage"]
   Y["You"] -->|"sign in with GitHub"| S
 ```
 
 1. **Your page loads a small script.** It sends the page's address and where the visitor came
    from. It sets no cookie and stores nothing in the browser.
 2. **The server turns it into a visitor count without knowing who it is.** It mixes the visitor's
-   IP address and browser with a secret that is replaced every midnight, keeps only the
+   IP address and browser with a secret that is replaced every midnight (UTC), keeps only the
    resulting number, and throws the address away. The same person counts once a day; after
    midnight, nobody can tell that yesterday's number and today's were the same person.
-3. **Everything lands in one SQLite file.** [Litestream](https://litestream.io) copies it to
-   cloud storage every second, and the server waits for that copy before it says "got it".
+3. **Everything lands in one SQLite file.** Point [Litestream](https://litestream.io) at a
+   bucket and it copies the file to cloud storage every second; the server then waits for that
+   copy before it says "got it".
 4. **You read it in the dashboard,** signed in with GitHub.
 
 The whole story, with diagrams of every step, is in [how it works](docs/how-it-works.md).
@@ -123,7 +124,7 @@ Terraform.
 - **Breakdowns** by page, entry and exit page, referrer, UTM campaign, country, browser, OS and
   device. Click any row to see it on its own or filter the whole dashboard by it.
 - **Realtime,** custom events, outbound links, and goals with conversion rates.
-- **Single-page apps** work out of the box, hash routers included.
+- **Single-page apps** work out of the box; hash routers with `data-hash="true"`.
 - **CSV export** of the tables and the main chart, keyboard shortcuts, and light and dark themes.
 
 ## Privacy at a glance
@@ -173,7 +174,7 @@ machine more, not by adding machines.
 
 To count a visitor once, the server must recognise the same person on their second page view.
 Instead of handing them a cookie, it makes a number from their IP address, browser and a secret
-salt, and keeps only the number. The salt is replaced every midnight and the old one deleted.
+salt, and keeps only the number. The salt is replaced every midnight (UTC) and the old one deleted.
 
 ```mermaid
 flowchart LR
@@ -191,7 +192,8 @@ people.
 
 ### An answer means it is saved
 
-The server says "got it" (`202`) only after Litestream has copied the event to cloud storage. On
+With a bucket configured, the server says "got it" (`202`) only after Litestream has copied the
+event to cloud storage. On
 Cloud Run an instance can be stopped at any moment, and an event that only reached its disk would
 be lost with it.
 
@@ -220,7 +222,7 @@ Litestream catch up.
 |---|---|---|---|
 | Raw events, computed when you look | Pre-summed tables | Any filter combination works, and a new goal also counts the past | Queries slow down as events pile up |
 | One write connection, four readers | A pool of writers | A slow dashboard query never blocks an incoming event | Writes queue, so there is a limit on waiting writes |
-| Bots and floods get a silent `202` | An error | A prober cannot tell what got through, so it cannot tune itself | A misconfigured client gets no error either; the logs say why |
+| Bots get a silent `202` (an empty "OK") | An error | A bot cannot tell that it was spotted, so it cannot tune itself | A misconfigured client gets no error either; the logs say why |
 | The dashboard inside the binary | A separate web server | `docker compose up` gives a working system on one origin, with no CORS | A dashboard change means a new server build |
 | GitHub sign-in only | Passwords | No passwords to store, reset or leak | You need a GitHub account |
 | Go's standard library for routing and CSRF | A web framework | Nothing extra to update or audit | Some plumbing is written by hand |
@@ -231,14 +233,14 @@ The long version of each is under [design choices](docs/how-it-works.md#design-c
 
 | Part | Choice | Why |
 |---|---|---|
-| Server | Go, standard library routing | One small binary with nothing to update or audit beyond the standard library |
+| Server | Go, standard library routing | One small binary with five direct dependencies, so there is little to update or audit |
 | Database | SQLite ([`modernc.org/sqlite`](https://gitlab.com/cznic/sqlite), pure Go) | One file, no database server, no credentials; the binary builds anywhere without a C compiler |
 | Backup | [Litestream](https://litestream.io) | Copies the database to object storage every second, so a lost server does not lose data |
-| Tracking script | TypeScript, no dependencies | About 1 KB gzipped, so it costs your visitors almost nothing; CI fails above 1100 bytes |
+| Tracking script | TypeScript, no dependencies | About 1.1 KB gzipped, so it costs your visitors almost nothing; CI fails above 1100 bytes |
 | Dashboard | React, Vite, Tailwind, [shadcn/ui](https://ui.shadcn.com), Recharts | Fast to build and pleasant to read; served by the same binary, so there is one origin |
 | Sign-in | GitHub OAuth | No passwords to store, reset or leak |
 | Countries | [DB-IP Lite](https://db-ip.com), a local file | No IP address ever leaves the server |
-| Tooling | mise, Bun, Biome, golangci-lint, Playwright with axe | Pinned tools, one command (`make verify`) that runs exactly what CI runs |
+| Tooling | mise, Bun, Biome, golangci-lint, Playwright with axe | Pinned tools, one command (`make verify`) that runs CI's code checks locally |
 
 ## How it got here
 

@@ -25,7 +25,7 @@ repeat it here.
 ```sh
 mise install && bun install   # first time: pinned tools, JS packages, pre-commit hook
 make dev                      # API :8080, dashboard :5173, demo site :8081, seeded data
-make verify                   # the quality gate, exactly what CI runs
+make verify                   # the quality gate: CI's code checks, locally
 make test                     # Go, tracker and dashboard tests
 make lint / make format       # Biome, gofmt, golangci-lint
 make tracker                  # rebuild script.js after changing apps/tracker/src

@@ -367,7 +367,7 @@ How it is protected, in [`internal/auth`](../apps/server/internal/auth/auth.go):
   id, so nobody can take over a renamed or released username.
 - **Sessions.** The token is 32 random bytes in an `HttpOnly`, `SameSite=Lax` cookie, `Secure`
   when `PUBLIC_URL` is `https`. Only its SHA-256 hash is stored. A session lasts 7 days without
-  use, is extended after a day of use, and ends 30 days after sign-in whatever happens.
+  use, is extended at most once a day while in use, and ends 30 days after sign-in whatever happens.
 - **Checked on every request.** Removing someone from the allowlist signs them out at once on
   every device. `analytics sessions revoke` does the same from the command line.
 - **One cookie name.** The cookie is called `__session` because Firebase Hosting forwards no
@@ -449,8 +449,9 @@ front as a CDN.
 **GitHub sign-in only.** No passwords to store, reset or leak. The cost: you need a GitHub
 account. The `auth.Provider` interface leaves room for OIDC later.
 
-**Silent `202` for bots and floods.** A prober gets the same answer whether its event was stored
-or not, so it cannot tune itself to get through. The cost: a misconfigured client gets no error
+**Silent `202` for bots.** A bot, or one visitor sending too much, gets the same answer whether
+its event was stored or not, so it cannot tune itself to get through. Floods from one address
+still get `429` and an overloaded server `503`. The cost: a misconfigured client gets no error
 either; the logs at `DEBUG` show why.
 
 ## Out of scope (and why)

@@ -259,8 +259,8 @@ file starts a fresh replica instead of being mixed with the old one's later hist
 ### Test the restore
 
 A backup you have not restored is a hope. Two scripts prove that backup and restore work against
-your image, using throwaway Docker volumes and a `file://` replica. They need `docker`, `curl`
-and `sqlite3`:
+your image, using throwaway Docker volumes and a `file://` replica. They need `docker`, `curl`,
+`gunzip` and `sqlite3`:
 
 ```sh
 make docker

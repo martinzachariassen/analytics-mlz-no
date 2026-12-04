@@ -22,8 +22,9 @@ On this page:
 ## First-time setup
 
 Every tool is pinned in [`mise.toml`](../mise.toml): Go, Bun, Node, Terraform, golangci-lint,
-shellcheck, hadolint and actionlint. Pinning them means your machine, CI and the release build
-all use the same versions, so "green locally" means "green in CI".
+shellcheck, hadolint and actionlint. Pinning them means your machine, CI and the release
+binaries use the same versions, so "green locally" means "green in CI". The Docker image pins its
+own base images by digest, so its Bun can be a little ahead.
 
 ```sh
 mise install    # the pinned tools

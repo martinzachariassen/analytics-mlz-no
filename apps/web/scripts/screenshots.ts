@@ -31,21 +31,28 @@ type Theme = "dark" | "light"
 
 async function main() {
   run("make", ["build"])
+  if (await serverAnswers()) {
+    throw new Error(`something already answers on ${ORIGIN}; stop it first`)
+  }
 
   const dataDir = mkdtempSync(join(tmpdir(), "analytics-screenshots-"))
-  const env = serverEnv(join(dataDir, "screenshots.db"))
-  run(BINARY, ["seed", "-reset", "-days", DAYS_OF_HISTORY], env)
-
-  const server = spawn(BINARY, ["serve"], { env, stdio: "ignore" })
-  const browser = await chromium.launch()
+  let server: ChildProcess | undefined
+  let browser: Browser | undefined
   try {
-    await waitForServer()
+    const env = serverEnv(join(dataDir, "screenshots.db"))
+    run(BINARY, ["seed", "-reset", "-days", DAYS_OF_HISTORY], env)
+    server = spawn(BINARY, ["serve"], { env, stdio: "inherit" })
+    await waitForServer(server)
+
+    browser = await chromium.launch()
     await shootTheme(browser, "dark")
     await shootTheme(browser, "light")
     await shootSocialPreview(browser)
   } finally {
-    await browser.close()
-    stop(server)
+    await browser?.close()
+    if (server) {
+      await stop(server)
+    }
     rmSync(dataDir, { recursive: true, force: true })
   }
 }
@@ -54,11 +61,12 @@ function serverEnv(databasePath: string): NodeJS.ProcessEnv {
   return {
     ...process.env,
     DATABASE_PATH: databasePath,
-    PORT: String(PORT),
+    ADDR: `127.0.0.1:${PORT}`,
     PUBLIC_URL: ORIGIN,
     DEV_LOGIN: "1",
     GITHUB_CLIENT_ID: "",
     GITHUB_CLIENT_SECRET: "",
+    LOG_LEVEL: "warn",
   }
 }
 
@@ -69,18 +77,30 @@ function run(command: string, args: string[], env = process.env) {
   }
 }
 
-function stop(server: ChildProcess) {
+/** Stops the server and waits until it has closed its database. */
+async function stop(server: ChildProcess) {
+  if (server.exitCode !== null) {
+    return
+  }
+  const exited = new Promise((resolve) => server.once("exit", resolve))
   server.kill("SIGTERM")
+  await exited
 }
 
-async function waitForServer() {
+async function serverAnswers(): Promise<boolean> {
+  return fetch(`${ORIGIN}/healthz`).then(
+    (response) => response.ok,
+    () => false
+  )
+}
+
+async function waitForServer(server: ChildProcess) {
   const deadline = Date.now() + SERVER_START_TIMEOUT_MS
   while (Date.now() < deadline) {
-    const healthy = await fetch(`${ORIGIN}/healthz`).then(
-      (response) => response.ok,
-      () => false
-    )
-    if (healthy) {
+    if (server.exitCode !== null) {
+      throw new Error(`the server stopped with exit code ${server.exitCode}`)
+    }
+    if (await serverAnswers()) {
       return
     }
     await new Promise((resolve) => setTimeout(resolve, 200))
@@ -137,7 +157,9 @@ async function save(page: Page, name: string) {
 
 /** A 1280×640 card for links to the repository: the name, one line, and the dashboard. */
 async function shootSocialPreview(browser: Browser) {
-  const overview = readFileSync(join(OUT, "overview-dark.png")).toString("base64")
+  const overview = readFileSync(join(OUT, "overview-dark.png")).toString(
+    "base64"
+  )
   const page = await browser.newPage({ viewport: SOCIAL })
   await page.setContent(socialPreviewHtml(overview))
   await page.screenshot({ path: join(OUT, "social-preview.png") })

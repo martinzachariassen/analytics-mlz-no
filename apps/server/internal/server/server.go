@@ -227,6 +227,7 @@ func fallback(mux *http.ServeMux, dashboard http.Handler) http.Handler {
 // is the visitor's IP address when no proxy is in front.
 func recoverPanics(log *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tracked := &startedWriter{ResponseWriter: w}
 		defer func() {
 			recovered := recover()
 			if recovered == nil {
@@ -242,10 +243,46 @@ func recoverPanics(log *slog.Logger, next http.Handler) http.Handler {
 				"panic", fmt.Sprint(recovered),
 				"stack", string(debug.Stack()),
 			)
+			// Once part of the response is out, a 500 would be glued onto it. Aborting the
+			// connection tells the client that the response is incomplete.
+			if tracked.started {
+				panic(http.ErrAbortHandler)
+			}
+			discardBodyHeaders(w.Header())
 			httpx.Error(w, http.StatusInternalServerError, "internal error")
 		}()
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(tracked, r)
 	})
+}
+
+// discardBodyHeaders removes headers that described the body the handler meant to send, so they
+// do not travel with the error that replaces it.
+func discardBodyHeaders(header http.Header) {
+	header.Del("Content-Encoding")
+	header.Del("Content-Disposition")
+	header.Del("Content-Length")
+	header.Del("ETag")
+}
+
+// startedWriter notes whether a handler has begun its response.
+type startedWriter struct {
+	http.ResponseWriter
+	started bool
+}
+
+func (w *startedWriter) WriteHeader(status int) {
+	w.started = true
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *startedWriter) Write(body []byte) (int, error) {
+	w.started = true
+	return w.ResponseWriter.Write(body)
+}
+
+// Unwrap lets http.ResponseController reach the underlying writer.
+func (w *startedWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
 }
 
 // headerOnly records a response's status and headers and discards its body.

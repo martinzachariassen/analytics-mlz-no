@@ -269,8 +269,9 @@ commit, or `dev` without one. It reads no settings, so it works with any environ
 
 There is no `help` command. `-h` after a command that takes flags (`sites add`, `events purge`,
 `sessions revoke`, `db check`, `seed`) prints its flags with their descriptions and defaults. A
-command with a missing or unknown subcommand prints its usage line, such as
-`error: usage: analytics sites add|list`.
+command with a missing subcommand prints its usage line, such as
+`error: usage: analytics sites add|list`; an unknown one prints an error naming it, such as
+`error: unknown sites command "x"`.
 
 | Exit code | When |
 |---|---|

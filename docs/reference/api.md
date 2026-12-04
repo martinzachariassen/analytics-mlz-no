@@ -67,8 +67,8 @@ server sets when you sign in. It is `HttpOnly`, `SameSite=Lax`, and `Secure` whe
 is `https`. The cookie has this name because Firebase Hosting, which sits in front of the
 reference deployment, forwards no other cookie.
 
-A session lasts 7 days without use. A request more than a day into a session extends it to 7
-days from that request and sends a new cookie, but never past 30 days after the sign-in, so a
+A session lasts 7 days without use. A request at least a day after the session was last extended
+extends it to 7 days from that request and sends a new cookie, but never past 30 days after the sign-in, so a
 leaked cookie cannot be kept alive for ever. The allowlist (`ALLOWED_GITHUB_USERS`, see
 [configuration](configuration.md#sign-in)) is checked on every request: a user who has been
 removed gets `401` and all their sessions are deleted.

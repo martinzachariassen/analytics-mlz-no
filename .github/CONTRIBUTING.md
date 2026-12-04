@@ -20,7 +20,7 @@ time on it.
 ```sh
 mise install && bun install   # pinned tools and packages, plus the pre-commit hook
 make dev                      # API, dashboard and a demo site with seeded data
-make verify                   # every check CI runs
+make verify                   # CI's code checks, locally
 ```
 
 Everything else, from the demo data to the release process, is in

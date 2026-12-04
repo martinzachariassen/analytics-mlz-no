@@ -8,7 +8,7 @@ const STORED = [
   ["Time", "When the event arrived"],
   [
     "Hostname, path",
-    "Of the page, lowercased, without www. No query string or anchor; a #/route only for hash routers",
+    "Of the page: the hostname lowercased, without www. No query string or anchor; a #/route only for hash routers",
   ],
   ["Referrer", "Hostname only, and only from another site"],
   [

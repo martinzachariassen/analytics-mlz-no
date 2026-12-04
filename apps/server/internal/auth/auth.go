@@ -1,11 +1,9 @@
-// Package auth implements dashboard sign-in through an OAuth identity provider
-// (GitHub for now) and server-side sessions stored in a cookie.
+// Package auth implements dashboard sign-in through an OAuth identity provider (GitHub for now)
+// and server-side sessions stored in a cookie.
 //
-// There are no passwords: a user may sign in if their provider username is on
-// the allowlist. An entry is "login" or "login:id". The first sign-in of an account
-// needs the id, so a username that is free or was released cannot be claimed by name
-// alone. The username is then bound to the provider's stable account id, so a
-// re-registered username cannot take over the account.
+// There are no passwords: a provider username on the allowlist may sign in. An entry is "login"
+// or "login:id", and the first sign-in needs the id, so a free or released username cannot be
+// claimed by name alone; the login is then bound to the provider's stable account id.
 package auth
 
 import (
@@ -23,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/config"
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/httpx"
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/store"
 )
@@ -44,6 +43,9 @@ const (
 	// stateTTL is how long the user has to complete the provider's sign-in page.
 	stateTTL    = 10 * time.Minute
 	statePrefix = "oauth."
+	// stateParts is the number of dot-separated fields after statePrefix: state, verifier, issued.
+	stateParts = 3
+	tokenBytes = 32
 )
 
 // Identity is a user as reported by a provider.
@@ -92,19 +94,20 @@ func (s *Service) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/auth/config", s.config)
 	mux.HandleFunc("POST /api/auth/logout", s.logout)
 	mux.Handle("GET /api/auth/me", s.Require(http.HandlerFunc(s.me)))
-	if s.Provider != nil {
-		name := s.Provider.Name()
-		mux.HandleFunc("GET /api/auth/"+name+"/login", s.loopback(s.login))
-		mux.HandleFunc("GET /api/auth/"+name+"/callback", s.loopback(s.callback))
+	if s.Provider == nil {
+		return
 	}
+	name := s.Provider.Name()
+	mux.HandleFunc("GET /api/auth/"+name+"/login", s.loopback(s.login))
+	mux.HandleFunc("GET /api/auth/"+name+"/callback", s.loopback(s.callback))
 }
 
 type contextKey struct{}
 
 // UserFrom returns the authenticated user set by Require.
 func UserFrom(ctx context.Context) (store.User, bool) {
-	u, ok := ctx.Value(contextKey{}).(store.User)
-	return u, ok
+	user, ok := ctx.Value(contextKey{}).(store.User)
+	return user, ok
 }
 
 // Require rejects requests without a valid session with 401. The allowlist is checked on
@@ -112,14 +115,14 @@ func UserFrom(ctx context.Context) (store.User, bool) {
 // deleted. Sessions older than SessionRenewAfter are extended, but never past SessionMaxAge.
 func (s *Service) Require(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		c, err := r.Cookie(CookieName)
-		if err != nil || c.Value == "" || strings.HasPrefix(c.Value, statePrefix) {
+		token, ok := sessionToken(r)
+		if !ok {
 			httpx.Error(w, http.StatusUnauthorized, "not signed in")
 			return
 		}
 		now := s.now()
-		hash := hashToken(c.Value)
-		u, sess, err := s.Store.UserBySession(r.Context(), hash, now)
+		hash := hashToken(token)
+		user, session, err := s.Store.UserBySession(r.Context(), hash, now)
 		if errors.Is(err, store.ErrNotFound) {
 			httpx.Error(w, http.StatusUnauthorized, "not signed in")
 			return
@@ -129,20 +132,34 @@ func (s *Service) Require(next http.Handler) http.Handler {
 			httpx.Error(w, http.StatusInternalServerError, "internal error")
 			return
 		}
-		if ok, _ := s.permit(u.Login, u.ProviderID); !ok {
-			s.Log.Warn("session revoked: user no longer on allowlist", "login", u.Login)
-			_ = s.Store.DeleteUserSessions(r.Context(), u.ID)
-			http.SetCookie(w, s.cookie("", time.Unix(0, 0)))
-			httpx.Error(w, http.StatusUnauthorized, "not signed in")
+		allowed, _ := s.permit(user.Login, user.ProviderID)
+		if !allowed {
+			s.revoke(w, r, user)
 			return
 		}
-		if renewed := renewal(now, sess); renewed.After(sess.Expires) {
-			if err := s.Store.ExtendSession(r.Context(), hash, renewed); err == nil {
-				http.SetCookie(w, s.cookie(c.Value, renewed))
-			}
-		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), contextKey{}, u)))
+		s.renew(w, r, token, hash, now, session)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), contextKey{}, user)))
 	})
+}
+
+// revoke signs out a user who is no longer on the allowlist, on every device.
+func (s *Service) revoke(w http.ResponseWriter, r *http.Request, user store.User) {
+	s.Log.Warn("session revoked: user no longer on allowlist", "login", user.Login)
+	_ = s.Store.DeleteUserSessions(r.Context(), user.ID)
+	http.SetCookie(w, s.cookie("", time.Unix(0, 0)))
+	httpx.Error(w, http.StatusUnauthorized, "not signed in")
+}
+
+// renew extends the session and its cookie when renewal says it is due.
+func (s *Service) renew(w http.ResponseWriter, r *http.Request, token string, hash []byte, now time.Time, session store.Session) {
+	renewed := renewal(now, session)
+	if !renewed.After(session.Expires) {
+		return
+	}
+	if err := s.Store.ExtendSession(r.Context(), hash, renewed); err != nil {
+		return
+	}
+	http.SetCookie(w, s.cookie(token, renewed))
 }
 
 // renewal returns the expiry a request at now should give the session: a full SessionTTL from
@@ -153,8 +170,9 @@ func renewal(now time.Time, sess store.Session) time.Time {
 		return sess.Expires
 	}
 	renewed := now.Add(SessionTTL)
-	if limit := sess.Created.Add(SessionMaxAge); renewed.After(limit) {
-		renewed = limit
+	limit := sess.Created.Add(SessionMaxAge)
+	if renewed.After(limit) {
+		return limit
 	}
 	return renewed
 }
@@ -171,18 +189,18 @@ func (s *Service) config(w http.ResponseWriter, _ *http.Request) {
 }
 
 // login starts the OAuth flow. Any existing session is ended first, so a stale cookie is
-// never left pointing at a live session row. The state cookie replaces the session cookie,
-// so a link from another site that carries a session goes to the dashboard instead: it must
-// not be able to sign the user out.
+// never left pointing at a live session row. A cross-site link that arrives with a session
+// goes to the dashboard instead, because replacing the cookie would sign the user out.
 func (s *Service) login(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(CookieName); err == nil && isSessionValue(c.Value) {
+	if token, ok := sessionToken(r); ok {
 		if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
 			http.Redirect(w, r, s.PublicURL+"/", http.StatusFound)
 			return
 		}
-		_ = s.Store.DeleteSession(r.Context(), hashToken(c.Value))
+		_ = s.Store.DeleteSession(r.Context(), hashToken(token))
 	}
-	state, verifier := newToken(), newToken()
+	state := newToken()
+	verifier := newToken()
 	issued := strconv.FormatInt(s.now().Unix(), 10)
 	http.SetCookie(w, s.cookie(statePrefix+state+"."+verifier+"."+issued, s.now().Add(stateTTL)))
 	http.Redirect(w, r, s.Provider.AuthCodeURL(state, s.redirectURI(), pkceChallenge(verifier)), http.StatusFound)
@@ -198,64 +216,75 @@ const (
 )
 
 func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	c, err := r.Cookie(CookieName)
+	query := r.URL.Query()
+	cookie, err := r.Cookie(CookieName)
 	if err != nil {
 		s.fail(w, r, errState)
 		return
 	}
-	verifier, ok := s.checkState(c.Value, q.Get("state"))
+	verifier, ok := s.checkState(cookie.Value, query.Get("state"))
 	if !ok {
 		s.fail(w, r, errState)
 		return
 	}
-	if q.Get("error") != "" || q.Get("code") == "" {
+	code := query.Get("code")
+	if query.Get("error") != "" || code == "" {
 		s.fail(w, r, errDenied)
 		return
 	}
-
-	ctx := r.Context()
-	id, err := s.Provider.Identify(ctx, q.Get("code"), s.redirectURI(), verifier)
+	identity, err := s.Provider.Identify(r.Context(), code, s.redirectURI(), verifier)
 	if err != nil {
 		s.Log.Error("oauth identify", "provider", s.Provider.Name(), "err", err)
 		s.fail(w, r, errFailed)
 		return
 	}
-	ok, pinned := s.permit(id.Login, id.ID)
-	if !ok {
-		s.Log.Warn("sign-in rejected: not on allowlist", "provider", s.Provider.Name(), "login", id.Login)
-		s.fail(w, r, errNotAllowed)
+	user, failure := s.admit(r.Context(), identity)
+	if failure != "" {
+		s.fail(w, r, failure)
 		return
 	}
-	u, err := s.Store.LoginUser(ctx, s.Provider.Name(), id.ID, id.Login, pinned, s.now())
+	s.startSession(w, r, user)
+}
+
+// admit checks identity against the allowlist and loads or creates its user. On refusal it
+// returns the error code for the dashboard.
+func (s *Service) admit(ctx context.Context, identity Identity) (store.User, string) {
+	allowed, pinned := s.permit(identity.Login, identity.ID)
+	if !allowed {
+		s.Log.Warn("sign-in rejected: not on allowlist", "provider", s.Provider.Name(), "login", identity.Login)
+		return store.User{}, errNotAllowed
+	}
+	user, err := s.Store.LoginUser(ctx, s.Provider.Name(), identity.ID, identity.Login, pinned, s.now())
 	if errors.Is(err, store.ErrNotBound) {
 		s.Log.Warn("sign-in rejected: first sign-in needs the account id in the allowlist",
-			"provider", s.Provider.Name(), "login", id.Login, "entry", id.Login+":"+id.ID)
-		s.fail(w, r, errNotAllowed)
-		return
+			"provider", s.Provider.Name(), "login", identity.Login, "entry", identity.Login+":"+identity.ID)
+		return store.User{}, errNotAllowed
 	}
 	if errors.Is(err, store.ErrIdentityConflict) {
-		s.Log.Warn("sign-in rejected: identity conflict", "provider", s.Provider.Name(), "login", id.Login)
-		s.fail(w, r, errConflict)
-		return
+		s.Log.Warn("sign-in rejected: identity conflict", "provider", s.Provider.Name(), "login", identity.Login)
+		return store.User{}, errConflict
 	}
 	if err != nil {
 		s.Log.Error("login user", "err", err)
-		s.fail(w, r, errFailed)
-		return
+		return store.User{}, errFailed
 	}
+	return user, ""
+}
 
+// startSession creates a session for user, sets its cookie and sends the browser to the dashboard.
+func (s *Service) startSession(w http.ResponseWriter, r *http.Request, user store.User) {
+	ctx := r.Context()
 	token := newToken()
 	now := s.now()
 	expires := now.Add(SessionTTL)
-	if err := s.Store.CreateSession(ctx, hashToken(token), u.ID, now, expires); err != nil {
+	if err := s.Store.CreateSession(ctx, hashToken(token), user.ID, now, expires); err != nil {
 		s.Log.Error("create session", "err", err)
 		s.fail(w, r, errFailed)
 		return
 	}
 	_ = s.Store.DeleteExpiredSessions(ctx, s.now())
 
-	s.Log.Info("signed in", "provider", s.Provider.Name(), "login", u.Login)
+	s.Log.Info("signed in", "provider", s.Provider.Name(), "login", user.Login)
 	http.SetCookie(w, s.cookie(token, expires))
 	http.Redirect(w, r, s.PublicURL+"/", http.StatusFound)
 }
@@ -267,23 +296,25 @@ func (s *Service) checkState(cookie, state string) (string, bool) {
 		return "", false
 	}
 	parts := strings.Split(strings.TrimPrefix(cookie, statePrefix), ".")
-	if len(parts) != 3 {
+	if len(parts) != stateParts {
 		return "", false
 	}
+	cookieState := parts[0]
+	verifier := parts[1]
 	issued, err := strconv.ParseInt(parts[2], 10, 64)
 	if err != nil || s.now().Sub(time.Unix(issued, 0)) > stateTTL {
 		return "", false
 	}
-	if subtle.ConstantTimeCompare([]byte(parts[0]), []byte(state)) != 1 {
+	if subtle.ConstantTimeCompare([]byte(cookieState), []byte(state)) != 1 {
 		return "", false
 	}
-	return parts[1], true
+	return verifier, true
 }
 
 // fail sends the browser back to the dashboard with an error code. Only a state cookie is
 // cleared: a cross-site link to the callback must not sign out an existing session.
 func (s *Service) fail(w http.ResponseWriter, r *http.Request, code string) {
-	if c, err := r.Cookie(CookieName); err != nil || !isSessionValue(c.Value) {
+	if _, ok := sessionToken(r); !ok {
 		http.SetCookie(w, s.cookie("", time.Unix(0, 0)))
 	}
 	http.Redirect(w, r, s.PublicURL+"/?auth_error="+url.QueryEscape(code), http.StatusFound)
@@ -291,8 +322,8 @@ func (s *Service) fail(w http.ResponseWriter, r *http.Request, code string) {
 
 // logout ends the session. The router's cross-origin check keeps other sites from posting here.
 func (s *Service) logout(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(CookieName); err == nil && isSessionValue(c.Value) {
-		_ = s.Store.DeleteSession(r.Context(), hashToken(c.Value))
+	if token, ok := sessionToken(r); ok {
+		_ = s.Store.DeleteSession(r.Context(), hashToken(token))
 	}
 	http.SetCookie(w, s.cookie("", time.Unix(0, 0)))
 	w.WriteHeader(http.StatusNoContent)
@@ -304,22 +335,25 @@ type userResponse struct {
 }
 
 func (s *Service) me(w http.ResponseWriter, r *http.Request) {
-	u, _ := UserFrom(r.Context())
-	httpx.WriteJSON(w, http.StatusOK, userResponse{Login: u.Login, Provider: u.Provider})
+	user, _ := UserFrom(r.Context())
+	httpx.WriteJSON(w, http.StatusOK, userResponse{Login: user.Login, Provider: user.Provider})
 }
 
 // permit reports whether the account may sign in, and whether the entry that allows it
 // names the account id (pinned). Only a pinned entry may create a user.
 func (s *Service) permit(login, providerID string) (allowed, pinned bool) {
 	for _, entry := range s.Allowed {
-		name, id, hasID := strings.Cut(entry, ":")
-		if !strings.EqualFold(name, login) || (hasID && id != providerID) {
+		entryLogin, entryID, hasID := config.SplitAllowEntry(entry)
+		if !strings.EqualFold(entryLogin, login) {
 			continue
 		}
-		if hasID {
+		if !hasID {
+			allowed = true
+			continue
+		}
+		if entryID == providerID {
 			return true, true
 		}
-		allowed = true
 	}
 	return allowed, false
 }
@@ -331,12 +365,20 @@ func (s *Service) loopback(next http.HandlerFunc) http.HandlerFunc {
 		return next
 	}
 	return func(w http.ResponseWriter, r *http.Request) {
-		if ap, err := netip.ParseAddrPort(r.RemoteAddr); err != nil || !ap.Addr().Unmap().IsLoopback() {
+		if !isLoopback(r.RemoteAddr) {
 			httpx.Error(w, http.StatusForbidden, "development sign-in is only available from this machine")
 			return
 		}
 		next(w, r)
 	}
+}
+
+func isLoopback(remoteAddr string) bool {
+	addrPort, err := netip.ParseAddrPort(remoteAddr)
+	if err != nil {
+		return false
+	}
+	return addrPort.Addr().Unmap().IsLoopback()
 }
 
 func (s *Service) redirectURI() string {
@@ -363,12 +405,22 @@ func (s *Service) now() time.Time {
 	return time.Now()
 }
 
+// sessionToken returns the session token in the request's cookie, if it holds one rather than
+// OAuth state.
+func sessionToken(r *http.Request) (string, bool) {
+	cookie, err := r.Cookie(CookieName)
+	if err != nil || !isSessionValue(cookie.Value) {
+		return "", false
+	}
+	return cookie.Value, true
+}
+
 func isSessionValue(v string) bool {
 	return v != "" && !strings.HasPrefix(v, statePrefix)
 }
 
 func newToken() string {
-	b := make([]byte, 32)
+	b := make([]byte, tokenBytes)
 	_, _ = rand.Read(b)
 	return base64.RawURLEncoding.EncodeToString(b)
 }

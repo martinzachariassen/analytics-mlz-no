@@ -42,16 +42,17 @@ func New(socket, dbPath string, timeout time.Duration, log *slog.Logger) (*Synce
 	if err != nil {
 		return nil, err
 	}
-	var d net.Dialer
+	var dialer net.Dialer
+	transport := &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return dialer.DialContext(ctx, "unix", socket)
+		},
+	}
 	return &Syncer{
 		dbPath:  abs,
 		timeout: timeout,
 		log:     log,
-		client: &http.Client{Transport: &http.Transport{
-			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-				return d.DialContext(ctx, "unix", socket)
-			},
-		}},
+		client:  &http.Client{Transport: transport},
 	}, nil
 }
 
@@ -107,6 +108,9 @@ func (s *Syncer) report(err error) {
 	s.failing = err != nil
 }
 
+// maxResponseBytes bounds what is read from Litestream's answer.
+const maxResponseBytes = 4 << 10
+
 type syncRequest struct {
 	Path    string `json:"path"`
 	Wait    bool   `json:"wait"`
@@ -121,7 +125,8 @@ func (s *Syncer) sync(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
 
-	body, err := json.Marshal(syncRequest{Path: s.dbPath, Wait: true, Timeout: max(1, int(s.timeout/time.Second))})
+	timeoutSeconds := max(1, int(s.timeout/time.Second))
+	body, err := json.Marshal(syncRequest{Path: s.dbPath, Wait: true, Timeout: timeoutSeconds})
 	if err != nil {
 		return err
 	}
@@ -136,19 +141,19 @@ func (s *Syncer) sync(ctx context.Context) error {
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
 	if err != nil {
 		return err
 	}
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("litestream sync: %s: %s", resp.Status, bytes.TrimSpace(raw))
 	}
-	var r syncResponse
-	if err := json.Unmarshal(raw, &r); err != nil {
+	var answer syncResponse
+	if err := json.Unmarshal(raw, &answer); err != nil {
 		return fmt.Errorf("litestream sync: %w", err)
 	}
-	if r.Status != "synced" && r.Status != "no_change" {
-		return fmt.Errorf("litestream sync: status %q", r.Status)
+	if answer.Status != "synced" && answer.Status != "no_change" {
+		return fmt.Errorf("litestream sync: status %q", answer.Status)
 	}
 	return nil
 }

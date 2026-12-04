@@ -40,14 +40,15 @@ func (h *Hasher) ID(ctx context.Context, siteID, ip, userAgent string) (int64, e
 	if err != nil {
 		return 0, err
 	}
-	sum := sha256.New()
-	sum.Write(salt)
+	hash := sha256.New()
+	hash.Write(salt)
 	for _, part := range []string{siteID, ip, userAgent} {
-		sum.Write([]byte(part))
-		sum.Write([]byte{0})
+		hash.Write([]byte(part))
+		hash.Write([]byte{0})
 	}
-	b := sum.Sum(nil)
-	return int64(binary.BigEndian.Uint64(b[:8]) >> 1), nil
+	sum := hash.Sum(nil)
+	// The top bit is dropped so the id is a non-negative int64.
+	return int64(binary.BigEndian.Uint64(sum[:8]) >> 1), nil
 }
 
 func (h *Hasher) currentSalt(ctx context.Context) ([]byte, error) {
@@ -62,6 +63,7 @@ func (h *Hasher) currentSalt(ctx context.Context) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	h.day, h.salt = day, salt
+	h.day = day
+	h.salt = salt
 	return salt, nil
 }

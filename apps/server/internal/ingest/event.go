@@ -103,7 +103,6 @@ func (h *Handler) findSite(ctx context.Context, siteID string) (store.Site, erro
 	return site, nil
 }
 
-// pageOnSite parses the page URL and checks that it is on the site's domain.
 func pageOnSite(rawURL string, site store.Site) (*url.URL, string, error) {
 	pageURL, err := url.Parse(rawURL)
 	if err != nil || pageURL.Host == "" {

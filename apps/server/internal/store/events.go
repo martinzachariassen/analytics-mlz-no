@@ -12,6 +12,9 @@ import (
 // SessionTimeout is the inactivity window after which a visitor starts a new session.
 const SessionTimeout = 30 * time.Minute
 
+// saltLen is the size of a daily salt in bytes.
+const saltLen = 32
+
 // Event is a single tracked page view or custom event.
 type Event struct {
 	SiteID       string
@@ -43,16 +46,8 @@ func (s *Store) InsertEvent(ctx context.Context, e Event) error {
 
 	ts := e.Time.UnixMilli()
 
-	var sessionID int64
-	err = tx.QueryRowContext(ctx,
-		`SELECT session_id FROM events
-		 WHERE site_id = ? AND visitor_id = ? AND ts >= ?
-		 ORDER BY ts DESC LIMIT 1`,
-		e.SiteID, e.VisitorID, ts-SessionTimeout.Milliseconds()).Scan(&sessionID)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		sessionID = randomInt63()
-	case err != nil:
+	sessionID, err := sessionFor(ctx, tx, e.SiteID, e.VisitorID, ts)
+	if err != nil {
 		return err
 	}
 
@@ -73,41 +68,58 @@ func (s *Store) InsertEvent(ctx context.Context, e Event) error {
 		if err != nil {
 			return err
 		}
-		for k, v := range e.Props {
-			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO event_props (event_id, key, value) VALUES (?, ?, ?)`,
-				eventID, k, v); err != nil {
-				return err
-			}
+		err = insertProps(ctx, tx, eventID, e.Props)
+		if err != nil {
+			return err
 		}
 	}
 
 	return tx.Commit()
 }
 
-// DeleteEventsBefore removes events older than t in batches and returns the number deleted.
-func (s *Store) DeleteEventsBefore(ctx context.Context, t time.Time) (int64, error) {
-	var total int64
-	for {
-		res, err := s.db.ExecContext(ctx,
-			`DELETE FROM events WHERE id IN (SELECT id FROM events WHERE ts < ? LIMIT 5000)`,
-			t.UnixMilli())
+// sessionFor returns the visitor's session that was active within SessionTimeout before ts,
+// or a new random session id.
+func sessionFor(ctx context.Context, tx *sql.Tx, siteID string, visitorID int64, ts int64) (int64, error) {
+	var sessionID int64
+	err := tx.QueryRowContext(ctx,
+		`SELECT session_id FROM events
+		 WHERE site_id = ? AND visitor_id = ? AND ts >= ?
+		 ORDER BY ts DESC LIMIT 1`,
+		siteID, visitorID, ts-SessionTimeout.Milliseconds()).Scan(&sessionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return randomInt63(), nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return sessionID, nil
+}
+
+func insertProps(ctx context.Context, tx *sql.Tx, eventID int64, props map[string]string) error {
+	for key, value := range props {
+		_, err := tx.ExecContext(ctx,
+			`INSERT INTO event_props (event_id, key, value) VALUES (?, ?, ?)`,
+			eventID, key, value)
 		if err != nil {
-			return total, err
-		}
-		n, _ := res.RowsAffected()
-		total += n
-		if n == 0 {
-			return total, nil
+			return err
 		}
 	}
+	return nil
+}
+
+// DeleteEventsBefore removes events older than t in batches and returns the number deleted.
+func (s *Store) DeleteEventsBefore(ctx context.Context, t time.Time) (int64, error) {
+	return s.deleteInBatches(ctx,
+		`DELETE FROM events WHERE id IN (SELECT id FROM events WHERE ts < ? LIMIT 5000)`,
+		t.UnixMilli())
 }
 
 // PurgeFilter selects events to delete with PurgeEvents. Path is optional (exact match).
 type PurgeFilter struct {
-	SiteID   string
-	From, To time.Time // half-open: From <= ts < To
-	Path     string
+	SiteID string
+	From   time.Time // inclusive
+	To     time.Time // exclusive
+	Path   string
 }
 
 // PurgeEvents deletes the events matching f in batches and returns the number deleted.
@@ -120,16 +132,23 @@ func (s *Store) PurgeEvents(ctx context.Context, f PurgeFilter) (int64, error) {
 		where += ` AND path = ?`
 		args = append(args, f.Path)
 	}
+
+	query := `DELETE FROM events WHERE id IN (SELECT id FROM events WHERE ` + where + ` LIMIT 5000)`
+	return s.deleteInBatches(ctx, query, args...)
+}
+
+// deleteInBatches repeats a DELETE that removes one batch until it deletes nothing, and
+// returns the number deleted.
+func (s *Store) deleteInBatches(ctx context.Context, query string, args ...any) (int64, error) {
 	var total int64
 	for {
-		res, err := s.db.ExecContext(ctx,
-			`DELETE FROM events WHERE id IN (SELECT id FROM events WHERE `+where+` LIMIT 5000)`, args...)
+		res, err := s.db.ExecContext(ctx, query, args...)
 		if err != nil {
 			return total, err
 		}
-		n, _ := res.RowsAffected()
-		total += n
-		if n == 0 {
+		deleted, _ := res.RowsAffected()
+		total += deleted
+		if deleted == 0 {
 			return total, nil
 		}
 	}
@@ -144,25 +163,29 @@ func (s *Store) SaltForDay(ctx context.Context, day string) ([]byte, error) {
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	fresh := make([]byte, 32)
+	fresh := make([]byte, saltLen)
 	_, _ = rand.Read(fresh)
-	if _, err := tx.ExecContext(ctx,
-		`INSERT OR IGNORE INTO salts (day, salt) VALUES (?, ?)`, day, fresh); err != nil {
+
+	_, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO salts (day, salt) VALUES (?, ?)`, day, fresh)
+	if err != nil {
 		return nil, err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM salts WHERE day <> ?`, day); err != nil {
+
+	_, err = tx.ExecContext(ctx, `DELETE FROM salts WHERE day <> ?`, day)
+	if err != nil {
 		return nil, err
 	}
+
 	var salt []byte
-	if err := tx.QueryRowContext(ctx,
-		`SELECT salt FROM salts WHERE day = ?`, day).Scan(&salt); err != nil {
+	err = tx.QueryRowContext(ctx, `SELECT salt FROM salts WHERE day = ?`, day).Scan(&salt)
+	if err != nil {
 		return nil, err
 	}
 	return salt, tx.Commit()
 }
 
 func randomInt63() int64 {
-	var b [8]byte
-	_, _ = rand.Read(b[:])
-	return int64(binary.BigEndian.Uint64(b[:]) >> 1)
+	var randomBytes [8]byte
+	_, _ = rand.Read(randomBytes[:])
+	return int64(binary.BigEndian.Uint64(randomBytes[:]) >> 1)
 }

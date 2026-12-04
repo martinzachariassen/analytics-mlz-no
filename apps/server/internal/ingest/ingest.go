@@ -312,7 +312,6 @@ func originHostname(origin string) string {
 	return parsed.Hostname()
 }
 
-// forLog cleans and shortens client-supplied text before it goes into a log line.
 func forLog(value string) string {
 	return text.Truncate(text.Clean(value), maxLogField)
 }

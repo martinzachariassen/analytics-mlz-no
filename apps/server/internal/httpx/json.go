@@ -34,15 +34,17 @@ const MaxJSONBody = 64 << 10
 // check: cross-site HTML forms cannot send that content type, and cross-origin fetch
 // triggers a CORS preflight that the API never approves.
 func ReadJSON(w http.ResponseWriter, r *http.Request, v any) error {
-	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt != "application/json" {
+	mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if mediaType != "application/json" {
 		return errNotJSON
 	}
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, MaxJSONBody))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, MaxJSONBody))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(v); err != nil {
 		return err
 	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+	_, err := decoder.Token()
+	if !errors.Is(err, io.EOF) {
 		return errors.New("unexpected data after JSON body")
 	}
 	return nil

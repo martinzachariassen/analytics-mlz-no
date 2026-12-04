@@ -17,8 +17,13 @@ type goalJSON struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-func goalToJSON(g store.Goal) goalJSON {
-	return goalJSON{ID: g.ID, Kind: g.Kind, Value: g.Value, CreatedAt: g.CreatedAt}
+func goalToJSON(goal store.Goal) goalJSON {
+	return goalJSON{
+		ID:        goal.ID,
+		Kind:      goal.Kind,
+		Value:     goal.Value,
+		CreatedAt: goal.CreatedAt,
+	}
 }
 
 type goalRequest struct {
@@ -37,15 +42,16 @@ func (a *API) listGoals(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := make([]goalJSON, len(goals))
-	for i, g := range goals {
-		out[i] = goalToJSON(g)
+	for i, goal := range goals {
+		out[i] = goalToJSON(goal)
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
 }
 
 func (a *API) createGoal(w http.ResponseWriter, r *http.Request) {
 	var req goalRequest
-	if err := httpx.ReadJSON(w, r, &req); err != nil {
+	err := httpx.ReadJSON(w, r, &req)
+	if err != nil {
 		httpx.Error(w, http.StatusBadRequest, "invalid request")
 		return
 	}
@@ -53,7 +59,8 @@ func (a *API) createGoal(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	g, err := a.Store.CreateGoal(r.Context(), site.ID, req.Kind, req.Value)
+
+	goal, err := a.Store.CreateGoal(r.Context(), site.ID, req.Kind, req.Value)
 	switch {
 	case errors.Is(err, store.ErrGoalExists):
 		httpx.Error(w, http.StatusConflict, err.Error())
@@ -65,8 +72,8 @@ func (a *API) createGoal(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, "create goal", err)
 		return
 	}
-	a.audit(r, "goal created", "site", site.ID, "goal", g.ID, "kind", g.Kind, "value", g.Value)
-	httpx.WriteJSON(w, http.StatusCreated, goalToJSON(g))
+	a.audit(r, "goal created", "site", site.ID, "goal", goal.ID, "kind", goal.Kind, "value", goal.Value)
+	httpx.WriteJSON(w, http.StatusCreated, goalToJSON(goal))
 }
 
 func (a *API) deleteGoal(w http.ResponseWriter, r *http.Request) {
@@ -79,6 +86,7 @@ func (a *API) deleteGoal(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "goal not found")
 		return
 	}
+
 	err = a.Store.DeleteGoal(r.Context(), site.ID, id)
 	if errors.Is(err, store.ErrNotFound) {
 		httpx.Error(w, http.StatusNotFound, "goal not found")
@@ -111,11 +119,11 @@ type goalStatJSON struct {
 	PreviousConversionRate float64 `json:"previous_conversion_rate"`
 }
 
-func rate(n, of int64) float64 {
-	if of == 0 {
+func rate(converted, visitors int64) float64 {
+	if visitors == 0 {
 		return 0
 	}
-	return float64(n) / float64(of)
+	return float64(converted) / float64(visitors)
 }
 
 // goalStats reports conversions for every goal of the site, for the same period, filter
@@ -135,35 +143,48 @@ func (a *API) goalStats(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, "list goals", err)
 		return
 	}
-	cmp := q.comparison(q.compare)
-	out := goalStatsResponse{Period: q.json(), Goals: make([]goalStatJSON, len(goals))}
+
+	compared := q.comparison(q.compare)
+	out := goalStatsResponse{
+		Period: q.json(),
+		Goals:  make([]goalStatJSON, len(goals)),
+	}
 	if q.compare != "" {
-		pj := cmp.json()
-		out.Compare = &pj
+		comparedPeriod := compared.json()
+		out.Compare = &comparedPeriod
 	}
 	// Without goals there is nothing to divide, so skip both scans of the range.
 	if len(goals) == 0 {
 		httpx.WriteJSON(w, http.StatusOK, out)
 		return
 	}
-	cur, err := a.Store.GoalStats(ctx, site.ID, q.timeRange(), q.filters, goals)
+
+	current, err := a.Store.GoalStats(ctx, site.ID, q.timeRange(), q.filters, goals)
 	if err != nil {
 		a.internal(w, "goal stats", err)
 		return
 	}
-	prev, err := a.Store.GoalStats(ctx, site.ID, cmp.timeRange(), q.filters, goals)
+	previous, err := a.Store.GoalStats(ctx, site.ID, compared.timeRange(), q.filters, goals)
 	if err != nil {
 		a.internal(w, "previous goal stats", err)
 		return
 	}
-	out.Visitors, out.PreviousVisitors = cur.Visitors, prev.Visitors
-	for i, g := range cur.Goals {
-		p := prev.Goals[i]
-		out.Goals[i] = goalStatJSON{
-			goalJSON: goalToJSON(g.Goal), Visitors: g.Visitors, Completions: g.Completions,
-			ConversionRate:   rate(g.Visitors, cur.Visitors),
-			PreviousVisitors: p.Visitors, PreviousConversionRate: rate(p.Visitors, prev.Visitors),
-		}
+
+	out.Visitors = current.Visitors
+	out.PreviousVisitors = previous.Visitors
+	for i, result := range current.Goals {
+		out.Goals[i] = goalStat(result, current.Visitors, previous.Goals[i], previous.Visitors)
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+func goalStat(current store.GoalResult, visitors int64, previous store.GoalResult, previousVisitors int64) goalStatJSON {
+	return goalStatJSON{
+		goalJSON:               goalToJSON(current.Goal),
+		Visitors:               current.Visitors,
+		Completions:            current.Completions,
+		ConversionRate:         rate(current.Visitors, visitors),
+		PreviousVisitors:       previous.Visitors,
+		PreviousConversionRate: rate(previous.Visitors, previousVisitors),
+	}
 }

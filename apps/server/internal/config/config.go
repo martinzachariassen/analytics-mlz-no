@@ -71,8 +71,22 @@ func (c Config) LogValue() slog.Value {
 	)
 }
 
+// defaultIngestRateLimit is INGEST_RATE_LIMIT when it is not set, in requests per second.
+const defaultIngestRateLimit = 200
+
 // Load reads configuration from the environment.
 func Load() (Config, error) {
+	c, err := read()
+	if err != nil {
+		return c, err
+	}
+	if err := c.validate(); err != nil {
+		return c, err
+	}
+	return c, nil
+}
+
+func read() (Config, error) {
 	c := Config{
 		Addr:               env("ADDR", ":"+env("PORT", "8080")),
 		DatabasePath:       env("DATABASE_PATH", "data/analytics.db"),
@@ -85,59 +99,77 @@ func Load() (Config, error) {
 		LitestreamSocket:   os.Getenv("LITESTREAM_SOCKET"),
 	}
 	var err error
-	if c.LogLevel, err = logLevel(env("LOG_LEVEL", "info")); err != nil {
+	c.LogLevel, err = parseLogLevel(env("LOG_LEVEL", "info"))
+	if err != nil {
 		return c, err
 	}
-	if c.ProxyHops, err = envInt("PROXY_HOPS", 0); err != nil {
+	c.ProxyHops, err = envInt("PROXY_HOPS", 0)
+	if err != nil {
 		return c, err
 	}
-	if c.RetentionDays, err = envInt("RETENTION_DAYS", 0); err != nil {
+	c.RetentionDays, err = envInt("RETENTION_DAYS", 0)
+	if err != nil {
 		return c, err
 	}
-	if c.IngestRate, err = envInt("INGEST_RATE_LIMIT", 200); err != nil {
+	c.IngestRate, err = envInt("INGEST_RATE_LIMIT", defaultIngestRateLimit)
+	if err != nil {
 		return c, err
 	}
-	if c.MaxDatabaseMB, err = envInt("MAX_DATABASE_MB", 0); err != nil {
+	c.MaxDatabaseMB, err = envInt("MAX_DATABASE_MB", 0)
+	if err != nil {
 		return c, err
 	}
+	return c, nil
+}
+
+func (c Config) validate() error {
 	if err := validatePublicURL(c.PublicURL); err != nil {
-		return c, err
+		return err
 	}
 	if (c.GitHubClientID == "") != (c.GitHubClientSecret == "") {
-		return c, errors.New("GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET must be set together")
+		return errors.New("GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET must be set together")
 	}
 	if c.GitHubEnabled() && len(c.AllowedGitHubUsers) == 0 {
-		return c, errors.New("ALLOWED_GITHUB_USERS must list at least one GitHub username")
+		return errors.New("ALLOWED_GITHUB_USERS must list at least one GitHub username")
 	}
 	for _, entry := range c.AllowedGitHubUsers {
 		if err := validateAllowedUser(entry); err != nil {
-			return c, err
+			return err
 		}
 	}
 	// Sessions over plain HTTP would be sent without the Secure flag; only localhost is exempt.
 	if c.GitHubEnabled() && strings.HasPrefix(c.PublicURL, "http://") && !isLocalhost(c.PublicURL) {
-		return c, fmt.Errorf("PUBLIC_URL must use https when sign-in is enabled, got %q", c.PublicURL)
+		return fmt.Errorf("PUBLIC_URL must use https when sign-in is enabled, got %q", c.PublicURL)
 	}
-	if c.DevLogin {
-		if !isLocalhost(c.PublicURL) {
-			return c, fmt.Errorf("DEV_LOGIN=1 requires PUBLIC_URL on localhost, got %q", c.PublicURL)
-		}
-		if c.GitHubEnabled() {
-			return c, errors.New("DEV_LOGIN=1 cannot be combined with GitHub sign-in")
-		}
+	if !c.DevLogin {
+		return nil
 	}
-	return c, nil
+	if !isLocalhost(c.PublicURL) {
+		return fmt.Errorf("DEV_LOGIN=1 requires PUBLIC_URL on localhost, got %q", c.PublicURL)
+	}
+	if c.GitHubEnabled() {
+		return errors.New("DEV_LOGIN=1 cannot be combined with GitHub sign-in")
+	}
+	return nil
 }
 
 // validateAllowedUser accepts "login" or "login:id" with a GitHub account id in the form GitHub
 // returns it (decimal, no leading zeros), so an entry can never silently fail to match.
 func validateAllowedUser(entry string) error {
-	name, id, hasID := strings.Cut(entry, ":")
-	n, err := strconv.ParseUint(id, 10, 63)
-	if name == "" || (hasID && (err != nil || n == 0 || strconv.FormatUint(n, 10) != id)) {
+	login, id, hasID := SplitAllowEntry(entry)
+	if login == "" || (hasID && !isCanonicalID(id)) {
 		return fmt.Errorf("ALLOWED_GITHUB_USERS entry %q must be a username or username:numeric-id", entry)
 	}
 	return nil
+}
+
+// isCanonicalID reports whether id is a positive decimal int64 without leading zeros or a sign.
+func isCanonicalID(id string) bool {
+	n, err := strconv.ParseUint(id, 10, 63)
+	if err != nil || n == 0 {
+		return false
+	}
+	return strconv.FormatUint(n, 10) == id
 }
 
 // validatePublicURL requires an absolute origin with no path, query or fragment.
@@ -165,24 +197,26 @@ func isLocalhost(rawURL string) bool {
 	return false
 }
 
-func splitList(s string) []string {
-	var out []string
-	for _, p := range strings.Split(s, ",") {
-		if p = strings.TrimSpace(p); p != "" {
-			out = append(out, p)
+func splitList(list string) []string {
+	var items []string
+	for _, item := range strings.Split(list, ",") {
+		item = strings.TrimSpace(item)
+		if item != "" {
+			items = append(items, item)
 		}
 	}
-	return out
+	return items
 }
 
-func env(key, def string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
+func env(key, fallback string) string {
+	value := os.Getenv(key)
+	if value == "" {
+		return fallback
 	}
-	return def
+	return value
 }
 
-func logLevel(v string) (slog.Level, error) {
+func parseLogLevel(v string) (slog.Level, error) {
 	switch strings.ToLower(strings.TrimSpace(v)) {
 	case "debug":
 		return slog.LevelDebug, nil
@@ -196,14 +230,19 @@ func logLevel(v string) (slog.Level, error) {
 	return 0, fmt.Errorf("LOG_LEVEL must be debug, info, warn or error, got %q", v)
 }
 
-func envInt(key string, def int) (int, error) {
+func envInt(key string, fallback int) (int, error) {
 	v := os.Getenv(key)
 	if v == "" {
-		return def, nil
+		return fallback, nil
 	}
 	n, err := strconv.Atoi(v)
 	if err != nil || n < 0 {
 		return 0, fmt.Errorf("%s must be a non-negative integer, got %q", key, v)
 	}
 	return n, nil
+}
+
+// SplitAllowEntry splits an ALLOWED_GITHUB_USERS entry, "login" or "login:id", into its parts.
+func SplitAllowEntry(entry string) (login, id string, hasID bool) {
+	return strings.Cut(entry, ":")
 }

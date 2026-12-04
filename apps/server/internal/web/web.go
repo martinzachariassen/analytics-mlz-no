@@ -26,13 +26,28 @@ import (
 var embedded embed.FS
 
 // Files is the embedded dashboard build.
-var Files = func() fs.FS {
+var Files = staticFiles()
+
+func staticFiles() fs.FS {
 	sub, err := fs.Sub(embedded, "static")
 	if err != nil {
 		panic(err) // "static" is a valid path, so Sub cannot fail
 	}
 	return sub
-}()
+}
+
+var contentSecurityPolicy = strings.Join([]string{
+	"default-src 'self'",
+	"script-src 'self' 'sha256-imIZm+vS/8092bJs21Seuk58M7RwafPNWLC/cToyPoI='",
+	"style-src 'self' 'unsafe-inline'",
+	"img-src 'self' data:",
+	"font-src 'self'",
+	"connect-src 'self'",
+	"object-src 'none'",
+	"base-uri 'self'",
+	"form-action 'self'",
+	"frame-ancestors 'none'",
+}, "; ")
 
 // headers are the ones firebase.json sets on every dashboard response, HSTS excepted: the
 // server's own middleware adds that whenever PUBLIC_URL is https.
@@ -43,7 +58,7 @@ var headers = [][2]string{
 	{"Referrer-Policy", "strict-origin-when-cross-origin"},
 	{"X-Frame-Options", "DENY"},
 	{"Permissions-Policy", "camera=(), microphone=(), geolocation=(), browsing-topics=()"},
-	{"Content-Security-Policy", "default-src 'self'; script-src 'self' 'sha256-imIZm+vS/8092bJs21Seuk58M7RwafPNWLC/cToyPoI='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"},
+	{"Content-Security-Policy", contentSecurityPolicy},
 }
 
 // immutable are the folders whose file names carry a content hash, so they can be cached for good.
@@ -64,25 +79,16 @@ var contentTypes = map[string]string{
 }
 
 type file struct {
-	body, gz    []byte
-	etag, etagz string
+	body        []byte
+	gz          []byte
+	etag        string
+	etagz       string
 	contentType string
 }
 
 // Handler serves the dashboard in fsys, or returns nil when fsys has no index.html.
 func Handler(fsys fs.FS) http.Handler {
-	files := map[string]*file{}
-	err := fs.WalkDir(fsys, ".", func(name string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || strings.HasPrefix(path.Base(name), ".") {
-			return err
-		}
-		body, err := fs.ReadFile(fsys, name)
-		if err != nil {
-			return err
-		}
-		files[name] = newFile(name, body)
-		return nil
-	})
+	files, err := loadFiles(fsys)
 	if err != nil || files["index.html"] == nil {
 		return nil
 	}
@@ -106,17 +112,36 @@ func Handler(fsys fs.FS) http.Handler {
 		if f.contentType != "" {
 			h.Set("Content-Type", f.contentType)
 		}
-		body, tag := f.body, f.etag
+		body := f.body
+		tag := f.etag
 		if f.gz != nil {
 			h.Add("Vary", "Accept-Encoding")
 			if httpx.AcceptsGzip(r.Header.Get("Accept-Encoding")) {
-				body, tag = f.gz, f.etagz
+				body = f.gz
+				tag = f.etagz
 				h.Set("Content-Encoding", "gzip")
 			}
 		}
 		h.Set("ETag", tag)
 		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(body))
 	})
+}
+
+// loadFiles reads every file in fsys except hidden ones, keyed by path.
+func loadFiles(fsys fs.FS) (map[string]*file, error) {
+	files := map[string]*file{}
+	err := fs.WalkDir(fsys, ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || strings.HasPrefix(path.Base(name), ".") {
+			return err
+		}
+		body, err := fs.ReadFile(fsys, name)
+		if err != nil {
+			return err
+		}
+		files[name] = newFile(name, body)
+		return nil
+	})
+	return files, err
 }
 
 // Embedded reports whether this binary was built with the dashboard.
@@ -128,7 +153,12 @@ func Embedded() bool {
 func newFile(name string, body []byte) *file {
 	sum := sha256.Sum256(body)
 	tag := `"` + hex.EncodeToString(sum[:8]) + `"`
-	f := &file{body: body, etag: tag, etagz: tag[:len(tag)-1] + `-gz"`, contentType: contentTypes[path.Ext(name)]}
+	f := &file{
+		body:        body,
+		etag:        tag,
+		etagz:       tag[:len(tag)-1] + `-gz"`,
+		contentType: contentTypes[path.Ext(name)],
+	}
 	// Fonts and images are compressed already; gzip only pays off for text.
 	if strings.HasPrefix(f.contentType, "text/") || f.contentType == "image/svg+xml" || f.contentType == "application/json" {
 		var buf bytes.Buffer

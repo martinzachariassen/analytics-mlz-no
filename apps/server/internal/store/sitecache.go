@@ -27,14 +27,16 @@ type siteCacheEntry struct {
 	expires time.Time
 }
 
-func (c *siteCache) get(id string, now time.Time) (Site, bool, bool) {
+// get returns the cached lookup of id: ok is false when there is none, found is false when
+// the lookup found no site.
+func (c *siteCache) get(id string, now time.Time) (site Site, found bool, ok bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	e, ok := c.entries[id]
-	if !ok || now.After(e.expires) {
+	entry, cached := c.entries[id]
+	if !cached || now.After(entry.expires) {
 		return Site{}, false, false
 	}
-	return e.site, e.found, true
+	return entry.site, entry.found, true
 }
 
 // generation is read before a lookup and passed to put.
@@ -50,11 +52,15 @@ func (c *siteCache) put(id string, site Site, found bool, now time.Time, gen uin
 	if gen != c.gen {
 		return
 	}
+	// Bounded memory: random ids from a flood fill the cache, so start over.
 	if c.entries == nil || len(c.entries) >= siteCacheMax {
-		// Bounded memory: random ids from a flood fill the cache, so start over.
 		c.entries = make(map[string]siteCacheEntry)
 	}
-	c.entries[id] = siteCacheEntry{site: site, found: found, expires: now.Add(siteCacheTTL)}
+	c.entries[id] = siteCacheEntry{
+		site:    site,
+		found:   found,
+		expires: now.Add(siteCacheTTL),
+	}
 }
 
 func (c *siteCache) clear() {

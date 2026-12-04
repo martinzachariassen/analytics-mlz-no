@@ -37,15 +37,15 @@ func (l *Locator) Country(ip string) string {
 	if err != nil {
 		return ""
 	}
-	var rec struct {
+	var record struct {
 		Country struct {
 			ISOCode string `maxminddb:"iso_code"`
 		} `maxminddb:"country"`
 	}
-	if err := l.db.Lookup(addr.Unmap()).Decode(&rec); err != nil {
+	if err := l.db.Lookup(addr.Unmap()).Decode(&record); err != nil {
 		return ""
 	}
-	return rec.Country.ISOCode
+	return record.Country.ISOCode
 }
 
 // Close releases the database.

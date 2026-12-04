@@ -30,34 +30,34 @@ type API struct {
 // Register adds the routes to mux, wrapping each with protect, which must authenticate the
 // user and reject cross-origin requests (CSRF).
 func (a *API) Register(mux *http.ServeMux, protect func(http.Handler) http.Handler) {
-	routes := map[string]http.HandlerFunc{
-		"GET /api/sites":                a.listSites,
-		"POST /api/sites":               a.createSite,
-		"GET /api/sites/{id}":           a.getSite,
-		"PATCH /api/sites/{id}":         a.updateSite,
-		"DELETE /api/sites/{id}":        a.deleteSite,
-		"GET /api/sites/{id}/stats":     a.timed(a.stats),
-		"GET /api/sites/{id}/breakdown": a.timed(a.breakdown),
-		"GET /api/sites/{id}/heatmap":   a.timed(a.heatmap),
-		"GET /api/sites/{id}/realtime":  a.timed(a.realtime),
-		"GET /api/sites/{id}/export":    a.timed(a.export),
-		"POST /api/sites/{id}/purge":    a.purge,
+	handle := func(pattern string, handler http.HandlerFunc) {
+		mux.Handle(pattern, protect(handler))
+	}
 
-		"GET /api/sites/{id}/goals":             a.listGoals,
-		"POST /api/sites/{id}/goals":            a.createGoal,
-		"DELETE /api/sites/{id}/goals/{goalId}": a.deleteGoal,
-		"GET /api/sites/{id}/goals/stats":       a.timed(a.goalStats),
-	}
-	for pattern, h := range routes {
-		mux.Handle(pattern, protect(h))
-	}
+	handle("GET /api/sites", a.listSites)
+	handle("POST /api/sites", a.createSite)
+	handle("GET /api/sites/{id}", a.getSite)
+	handle("PATCH /api/sites/{id}", a.updateSite)
+	handle("DELETE /api/sites/{id}", a.deleteSite)
+	handle("GET /api/sites/{id}/stats", a.timed(a.stats))
+	handle("GET /api/sites/{id}/breakdown", a.timed(a.breakdown))
+	handle("GET /api/sites/{id}/heatmap", a.timed(a.heatmap))
+	handle("GET /api/sites/{id}/realtime", a.timed(a.realtime))
+	handle("GET /api/sites/{id}/export", a.timed(a.export))
+	handle("POST /api/sites/{id}/purge", a.purge)
+
+	handle("GET /api/sites/{id}/goals", a.listGoals)
+	handle("POST /api/sites/{id}/goals", a.createGoal)
+	handle("DELETE /api/sites/{id}/goals/{goalId}", a.deleteGoal)
+	handle("GET /api/sites/{id}/goals/stats", a.timed(a.goalStats))
 }
 
-func (a *API) timed(h http.HandlerFunc) http.HandlerFunc {
+// timed cancels the handler's queries after queryTimeout.
+func (a *API) timed(handler http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
 		defer cancel()
-		h(w, r.WithContext(ctx))
+		handler(w, r.WithContext(ctx))
 	}
 }
 
@@ -72,18 +72,24 @@ type siteJSON struct {
 	LastEventAt  *time.Time `json:"last_event_at"`
 }
 
-func toJSON(s store.Site, act store.Activity) siteJSON {
-	out := siteJSON{ID: s.ID, Name: s.Name, Domain: s.Domain, CreatedAt: s.CreatedAt}
-	if !act.FirstEvent.IsZero() {
-		out.FirstEventAt, out.LastEventAt = &act.FirstEvent, &act.LastEvent
+func toJSON(site store.Site, activity store.Activity) siteJSON {
+	out := siteJSON{
+		ID:        site.ID,
+		Name:      site.Name,
+		Domain:    site.Domain,
+		CreatedAt: site.CreatedAt,
+	}
+	if !activity.FirstEvent.IsZero() {
+		out.FirstEventAt = &activity.FirstEvent
+		out.LastEventAt = &activity.LastEvent
 	}
 	return out
 }
 
 // withActivity is toJSON for a response that includes the site's event span.
-func (a *API) withActivity(ctx context.Context, s store.Site) (siteJSON, error) {
-	act, err := a.Store.SiteActivity(ctx, s.ID)
-	return toJSON(s, act), err
+func (a *API) withActivity(ctx context.Context, site store.Site) (siteJSON, error) {
+	activity, err := a.Store.SiteActivity(ctx, site.ID)
+	return toJSON(site, activity), err
 }
 
 type siteRequest struct {
@@ -97,24 +103,27 @@ func (a *API) listSites(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, "list sites", err)
 		return
 	}
-	act, err := a.Store.AllSiteActivity(r.Context())
+	activityBySite, err := a.Store.AllSiteActivity(r.Context())
 	if err != nil {
 		a.internal(w, "list sites", err)
 		return
 	}
+
 	out := make([]siteJSON, 0, len(sites))
-	for _, s := range sites {
-		out = append(out, toJSON(s, act[s.ID]))
+	for _, site := range sites {
+		out = append(out, toJSON(site, activityBySite[site.ID]))
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
 }
 
 func (a *API) createSite(w http.ResponseWriter, r *http.Request) {
 	var req siteRequest
-	if err := httpx.ReadJSON(w, r, &req); err != nil {
+	err := httpx.ReadJSON(w, r, &req)
+	if err != nil {
 		httpx.Error(w, http.StatusBadRequest, "invalid request")
 		return
 	}
+
 	site, err := a.Store.CreateSite(r.Context(), req.Name, req.Domain)
 	if a.siteError(w, err) {
 		return
@@ -128,39 +137,43 @@ func (a *API) getSite(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	j, err := a.withActivity(r.Context(), site)
+	out, err := a.withActivity(r.Context(), site)
 	if err != nil {
 		a.internal(w, "get site", err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, j)
+	httpx.WriteJSON(w, http.StatusOK, out)
 }
 
 // updateSite changes the fields that are present: an absent or empty domain keeps the
 // current one, an absent or empty name defaults to the domain.
 func (a *API) updateSite(w http.ResponseWriter, r *http.Request) {
 	var req siteRequest
-	if err := httpx.ReadJSON(w, r, &req); err != nil {
+	err := httpx.ReadJSON(w, r, &req)
+	if err != nil {
 		httpx.Error(w, http.StatusBadRequest, "invalid request")
 		return
 	}
+
 	site, err := a.Store.UpdateSite(r.Context(), r.PathValue("id"), req.Name, req.Domain)
 	if a.siteError(w, err) {
 		return
 	}
 	a.audit(r, "site updated", "site", site.ID, "domain", site.Domain)
+
 	// The update is stored; failing to read the event span must not report it as failed.
-	j, err := a.withActivity(r.Context(), site)
+	out, err := a.withActivity(r.Context(), site)
 	if err != nil {
 		a.Log.Error("read site activity", "site", site.ID, "err", err)
-		j = toJSON(site, store.Activity{})
+		out = toJSON(site, store.Activity{})
 	}
-	httpx.WriteJSON(w, http.StatusOK, j)
+	httpx.WriteJSON(w, http.StatusOK, out)
 }
 
 func (a *API) deleteSite(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if a.siteError(w, a.Store.DeleteSite(r.Context(), id)) {
+	err := a.Store.DeleteSite(r.Context(), id)
+	if a.siteError(w, err) {
 		return
 	}
 	a.audit(r, "site deleted", "site", id)
@@ -181,23 +194,32 @@ func (a *API) purge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req purgeRequest
-	if err := httpx.ReadJSON(w, r, &req); err != nil || req.From.IsZero() || !req.From.Before(req.To) {
+	err := httpx.ReadJSON(w, r, &req)
+	validRange := !req.From.IsZero() && req.From.Before(req.To)
+	if err != nil || !validRange {
 		httpx.Error(w, http.StatusBadRequest, "from and to (RFC 3339) are required, and from must be before to")
 		return
 	}
-	n, err := a.Store.PurgeEvents(r.Context(), store.PurgeFilter{SiteID: site.ID, From: req.From, To: req.To, Path: req.Path})
+
+	filter := store.PurgeFilter{
+		SiteID: site.ID,
+		From:   req.From,
+		To:     req.To,
+		Path:   req.Path,
+	}
+	deleted, err := a.Store.PurgeEvents(r.Context(), filter)
 	if err != nil {
 		a.internal(w, "purge events", err)
 		return
 	}
-	a.audit(r, "purged events", "site", site.ID, "from", req.From, "to", req.To, "path", req.Path, "deleted", n)
-	httpx.WriteJSON(w, http.StatusOK, map[string]int64{"deleted": n})
+	a.audit(r, "purged events", "site", site.ID, "from", req.From, "to", req.To, "path", req.Path, "deleted", deleted)
+	httpx.WriteJSON(w, http.StatusOK, map[string]int64{"deleted": deleted})
 }
 
-// audit logs a change together with who made it.
 func (a *API) audit(r *http.Request, msg string, attrs ...any) {
-	u, _ := auth.UserFrom(r.Context())
-	a.Log.Info(msg, append([]any{"user", u.Login}, attrs...)...)
+	user, _ := auth.UserFrom(r.Context())
+	userAndAttrs := append([]any{"user", user.Login}, attrs...)
+	a.Log.Info(msg, userAndAttrs...)
 }
 
 // site loads the {id} path site, writing 404 if missing.

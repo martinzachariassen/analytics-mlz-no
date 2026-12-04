@@ -218,7 +218,6 @@ func escapeLike(value string) string {
 	return escaper.Replace(value)
 }
 
-// placeholders returns "?, ?, ?" with count question marks.
 func placeholders(count int) string {
 	marks := make([]string, count)
 	for i := range marks {

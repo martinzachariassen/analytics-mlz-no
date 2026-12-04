@@ -12,12 +12,9 @@ const DevLogin = "dev"
 // signs in for the first time.
 const DevEntry = DevLogin + ":dev"
 
-// Dev is a provider for local development that signs in without leaving the
-// server: its "provider page" redirects straight back to the callback.
-// It runs through the normal state check and session handling, so the rest
-// of the app behaves exactly as with a real provider.
-// Only enable it on localhost (config enforces this for DEV_LOGIN) and with
-// Service.LoopbackOnly, so nothing else on the network can use it.
+// Dev is a provider for local development whose "provider page" redirects straight back to the
+// callback, through the normal state check and session handling. It signs anyone in, so only
+// enable it on localhost (config enforces this for DEV_LOGIN) and with Service.LoopbackOnly.
 type Dev struct{}
 
 // Name implements Provider.

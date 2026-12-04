@@ -13,12 +13,29 @@ import (
 // Zero-width joiners stay, since emoji sequences use them.
 func Clean(s string) string {
 	s = strings.ToValidUTF8(s, "")
-	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) || (r >= 0x202A && r <= 0x202E) || (r >= 0x2066 && r <= 0x2069) {
-			return -1
-		}
-		return r
-	}, s)
+	return strings.Map(keepSafe, s)
+}
+
+// Bidi embedding, override and isolate characters: LRE..RLO and LRI..PDI.
+const (
+	bidiEmbeddingFirst = 0x202A
+	bidiEmbeddingLast  = 0x202E
+	bidiIsolateFirst   = 0x2066
+	bidiIsolateLast    = 0x2069
+)
+
+// keepSafe is the strings.Map callback for Clean: it returns -1 to drop r.
+func keepSafe(r rune) rune {
+	if unicode.IsControl(r) {
+		return -1
+	}
+	if r >= bidiEmbeddingFirst && r <= bidiEmbeddingLast {
+		return -1
+	}
+	if r >= bidiIsolateFirst && r <= bidiIsolateLast {
+		return -1
+	}
+	return r
 }
 
 // Truncate cuts s to at most n bytes without splitting a UTF-8 sequence.

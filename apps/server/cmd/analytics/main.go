@@ -95,7 +95,6 @@ func buildVersion() string {
 	return version
 }
 
-// openStore opens the database and returns a function that closes it again.
 func openStore(ctx context.Context, cfg config.Config) (*store.Store, func(), error) {
 	st, err := store.Open(ctx, cfg.DatabasePath)
 	if err != nil {

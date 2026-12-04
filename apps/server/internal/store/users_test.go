@@ -12,22 +12,41 @@ func TestLoginUser(t *testing.T) {
 	st := openTemp(t)
 	now := time.Now()
 
-	u, err := st.LoginUser(ctx, "github", "1", "martin", now)
+	u, err := st.LoginUser(ctx, "github", "1", "martin", true, now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Rename at GitHub: same id, new login.
-	renamed, err := st.LoginUser(ctx, "github", "1", "martin-z", now)
+	renamed, err := st.LoginUser(ctx, "github", "1", "martin-z", true, now)
 	if err != nil || renamed.ID != u.ID || renamed.Login != "martin-z" {
 		t.Fatalf("rename: %+v, %v", renamed, err)
 	}
 	// Someone else registers "MARTIN-Z" (case-insensitive) with another id.
-	if _, err := st.LoginUser(ctx, "github", "2", "MARTIN-Z", now); !errors.Is(err, ErrIdentityConflict) {
+	if _, err := st.LoginUser(ctx, "github", "2", "MARTIN-Z", true, now); !errors.Is(err, ErrIdentityConflict) {
 		t.Fatalf("err = %v, want ErrIdentityConflict", err)
 	}
 	// The released old name can be taken by a new account.
-	if _, err := st.LoginUser(ctx, "github", "3", "martin", now); err != nil {
+	if _, err := st.LoginUser(ctx, "github", "3", "martin", true, now); err != nil {
 		t.Fatalf("new account with released name: %v", err)
+	}
+}
+
+func TestLoginUserNeedsCreate(t *testing.T) {
+	ctx := context.Background()
+	st := openTemp(t)
+	now := time.Now()
+
+	if _, err := st.LoginUser(ctx, "github", "1", "martin", false, now); !errors.Is(err, ErrNotBound) {
+		t.Fatalf("unknown account without create: err = %v, want ErrNotBound", err)
+	}
+	if _, err := st.LoginUser(ctx, "github", "1", "martin", true, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.LoginUser(ctx, "github", "1", "martin", false, now); err != nil {
+		t.Fatalf("known account without create: %v", err)
+	}
+	if _, err := st.LoginUser(ctx, "github", "2", "martin", false, now); !errors.Is(err, ErrIdentityConflict) {
+		t.Fatalf("other account, bound name: err = %v, want ErrIdentityConflict", err)
 	}
 }
 
@@ -35,11 +54,11 @@ func TestUserSessions(t *testing.T) {
 	ctx := context.Background()
 	st := openTemp(t)
 	t0 := time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC)
-	u, err := st.LoginUser(ctx, "github", "1", "martin", t0)
+	u, err := st.LoginUser(ctx, "github", "1", "martin", true, t0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, _ := st.LoginUser(ctx, "github", "2", "other", t0)
+	other, _ := st.LoginUser(ctx, "github", "2", "other", true, t0)
 
 	hash := []byte("hash-1")
 	if err := st.CreateSession(ctx, hash, u.ID, t0, t0.Add(time.Hour)); err != nil {

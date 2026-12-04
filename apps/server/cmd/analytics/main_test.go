@@ -99,7 +99,7 @@ func TestCLI(t *testing.T) {
 	}
 	now := time.Now()
 	for i, login := range []string{"alice", "bob"} {
-		u, err := st.LoginUser(ctx, "github", login, login, now)
+		u, err := st.LoginUser(ctx, "github", login, login, true, now)
 		if err != nil {
 			t.Fatal(err)
 		}

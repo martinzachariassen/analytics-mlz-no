@@ -90,7 +90,7 @@ func newHarness(t *testing.T) *harness {
 		Store: st,
 		Provider: &GitHub{ClientID: "id", ClientSecret: "secret",
 			AuthURL: gh.URL + "/login/oauth/authorize", TokenURL: gh.URL + "/login/oauth/access_token", APIURL: gh.URL},
-		Allowed:   []string{"martinzachariassen", "broken"},
+		Allowed:   []string{"martinzachariassen:1", "broken:4"},
 		PublicURL: "https://stats.example.com",
 		Log:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Now:       func() time.Time { return h.now },
@@ -242,11 +242,48 @@ func TestUsernameSquattingRejected(t *testing.T) {
 	if c := sessionCookie(h.signIn("martin")); c == nil || c.Value == "" {
 		t.Fatal("first sign-in should succeed")
 	}
-	// Same username (allowlisted), but a different GitHub account id.
+	// Same username (allowlisted by name), but a different GitHub account id.
+	h.svc.Allowed = []string{"martinzachariassen"}
 	w := h.signIn("squatter")
 	if got := w.Header().Get("Location"); got != "https://stats.example.com/?auth_error="+errConflict {
 		t.Fatalf("location = %q", got)
 	}
+}
+
+func TestFirstSignInNeedsAccountID(t *testing.T) {
+	notAllowed := "https://stats.example.com/?auth_error=" + errNotAllowed
+
+	t.Run("name only, never signed in", func(t *testing.T) {
+		h := newHarness(t)
+		h.svc.Allowed = []string{"martinzachariassen"}
+		if got := h.signIn("martin").Header().Get("Location"); got != notAllowed {
+			t.Fatalf("location = %q, want not_allowed", got)
+		}
+	})
+	t.Run("id of another account", func(t *testing.T) {
+		h := newHarness(t)
+		if got := h.signIn("squatter").Header().Get("Location"); got != notAllowed {
+			t.Fatalf("location = %q, want not_allowed", got)
+		}
+	})
+	t.Run("name only, already bound", func(t *testing.T) {
+		h := newHarness(t)
+		if sessionCookie(h.signIn("martin")) == nil {
+			t.Fatal("pinned first sign-in should succeed")
+		}
+		h.svc.Allowed = []string{"martinzachariassen"}
+		if sessionCookie(h.signIn("martin")) == nil {
+			t.Fatal("sign-in by a bound account should not need the id again")
+		}
+	})
+	t.Run("session of an account the entry no longer names", func(t *testing.T) {
+		h := newHarness(t)
+		c := sessionCookie(h.signIn("martin"))
+		h.svc.Allowed = []string{"martinzachariassen:99"}
+		if me := h.do("GET", "/api/auth/me", c); me.Code != http.StatusUnauthorized {
+			t.Fatalf("me = %d, want 401", me.Code)
+		}
+	})
 }
 
 func TestStateCookieIsNotASession(t *testing.T) {

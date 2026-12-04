@@ -49,7 +49,7 @@ variable "github_client_id" {
 }
 
 variable "allowed_github_users" {
-  description = "GitHub usernames allowed to sign in."
+  description = "GitHub users allowed to sign in, each \"username:id\" (numeric GitHub account id; the first sign-in of an account needs it)."
   type        = list(string)
   default     = []
 }

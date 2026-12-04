@@ -43,7 +43,7 @@ func setupWithConfig(t *testing.T, cfg config.Config) (http.Handler, *http.Cooki
 	t.Cleanup(func() { _ = st.Close() })
 
 	// Create a signed-in session directly, bypassing OAuth (covered in package auth).
-	u, err := st.LoginUser(ctx, "github", "1", "martin", time.Now())
+	u, err := st.LoginUser(ctx, "github", "1", "martin", true, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

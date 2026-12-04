@@ -2,8 +2,10 @@
 // (GitHub for now) and server-side sessions stored in a cookie.
 //
 // There are no passwords: a user may sign in if their provider username is on
-// the allowlist. On first sign-in the username is bound to the provider's
-// stable account id, so a re-registered username cannot take over the account.
+// the allowlist. An entry is "login" or "login:id". The first sign-in of an account
+// needs the id, so a username that is free or was released cannot be claimed by name
+// alone. The username is then bound to the provider's stable account id, so a
+// re-registered username cannot take over the account.
 package auth
 
 import (
@@ -63,7 +65,7 @@ type Provider interface {
 
 // Store is the persistence used by auth.
 type Store interface {
-	LoginUser(ctx context.Context, provider, providerID, login string, now time.Time) (store.User, error)
+	LoginUser(ctx context.Context, provider, providerID, login string, create bool, now time.Time) (store.User, error)
 	CreateSession(ctx context.Context, tokenHash []byte, userID int64, created, expires time.Time) error
 	UserBySession(ctx context.Context, tokenHash []byte, now time.Time) (store.User, store.Session, error)
 	ExtendSession(ctx context.Context, tokenHash []byte, expires time.Time) error
@@ -76,7 +78,7 @@ type Store interface {
 type Service struct {
 	Store     Store
 	Provider  Provider // nil disables sign-in
-	Allowed   []string // provider usernames allowed to sign in (case-insensitive)
+	Allowed   []string // "login" or "login:id" entries allowed to sign in (login is case-insensitive)
 	PublicURL string   // dashboard base URL, e.g. https://analytics.example.com
 	// LoopbackOnly restricts the sign-in routes to requests from the loopback interface.
 	// Set for the Dev provider, which signs anyone in.
@@ -127,7 +129,7 @@ func (s *Service) Require(next http.Handler) http.Handler {
 			httpx.Error(w, http.StatusInternalServerError, "internal error")
 			return
 		}
-		if !s.allowed(u.Login) {
+		if ok, _ := s.permit(u.Login, u.ProviderID); !ok {
 			s.Log.Warn("session revoked: user no longer on allowlist", "login", u.Login)
 			_ = s.Store.DeleteUserSessions(r.Context(), u.ID)
 			http.SetCookie(w, s.cookie("", time.Unix(0, 0)))
@@ -219,12 +221,19 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, errFailed)
 		return
 	}
-	if !s.allowed(id.Login) {
+	ok, pinned := s.permit(id.Login, id.ID)
+	if !ok {
 		s.Log.Warn("sign-in rejected: not on allowlist", "provider", s.Provider.Name(), "login", id.Login)
 		s.fail(w, r, errNotAllowed)
 		return
 	}
-	u, err := s.Store.LoginUser(ctx, s.Provider.Name(), id.ID, id.Login, s.now())
+	u, err := s.Store.LoginUser(ctx, s.Provider.Name(), id.ID, id.Login, pinned, s.now())
+	if errors.Is(err, store.ErrNotBound) {
+		s.Log.Warn("sign-in rejected: first sign-in needs the account id in the allowlist",
+			"provider", s.Provider.Name(), "login", id.Login, "entry", id.Login+":"+id.ID)
+		s.fail(w, r, errNotAllowed)
+		return
+	}
 	if errors.Is(err, store.ErrIdentityConflict) {
 		s.Log.Warn("sign-in rejected: identity conflict", "provider", s.Provider.Name(), "login", id.Login)
 		s.fail(w, r, errConflict)
@@ -299,13 +308,20 @@ func (s *Service) me(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, userResponse{Login: u.Login, Provider: u.Provider})
 }
 
-func (s *Service) allowed(login string) bool {
-	for _, a := range s.Allowed {
-		if strings.EqualFold(a, login) {
-			return true
+// permit reports whether the account may sign in, and whether the entry that allows it
+// names the account id (pinned). Only a pinned entry may create a user.
+func (s *Service) permit(login, providerID string) (allowed, pinned bool) {
+	for _, entry := range s.Allowed {
+		name, id, hasID := strings.Cut(entry, ":")
+		if !strings.EqualFold(name, login) || (hasID && id != providerID) {
+			continue
 		}
+		if hasID {
+			return true, true
+		}
+		allowed = true
 	}
-	return false
+	return allowed, false
 }
 
 // loopback wraps a handler so that, with LoopbackOnly, only requests from 127.0.0.1 or ::1

@@ -26,7 +26,7 @@ func TestMaintainRotatesSaltWithoutTraffic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u, _ := st.LoginUser(ctx, "github", "1", "martin", day1)
+	u, _ := st.LoginUser(ctx, "github", "1", "martin", true, day1)
 	_ = st.CreateSession(ctx, []byte("expired"), u.ID, day1, day1.Add(time.Minute))
 
 	// No events arrive; the maintenance run after midnight replaces the salt on its own.

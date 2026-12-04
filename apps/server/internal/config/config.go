@@ -103,6 +103,11 @@ func Load() (Config, error) {
 	if c.GitHubEnabled() && len(c.AllowedGitHubUsers) == 0 {
 		return c, errors.New("ALLOWED_GITHUB_USERS must list at least one GitHub username")
 	}
+	for _, entry := range c.AllowedGitHubUsers {
+		if err := validateAllowedUser(entry); err != nil {
+			return c, err
+		}
+	}
 	// Sessions over plain HTTP would be sent without the Secure flag; only localhost is exempt.
 	if c.GitHubEnabled() && strings.HasPrefix(c.PublicURL, "http://") && !isLocalhost(c.PublicURL) {
 		return c, fmt.Errorf("PUBLIC_URL must use https when sign-in is enabled, got %q", c.PublicURL)
@@ -116,6 +121,17 @@ func Load() (Config, error) {
 		}
 	}
 	return c, nil
+}
+
+// validateAllowedUser accepts "login" or "login:id" with a GitHub account id in the form GitHub
+// returns it (decimal, no leading zeros), so an entry can never silently fail to match.
+func validateAllowedUser(entry string) error {
+	name, id, hasID := strings.Cut(entry, ":")
+	n, err := strconv.ParseUint(id, 10, 63)
+	if name == "" || (hasID && (err != nil || n == 0 || strconv.FormatUint(n, 10) != id)) {
+		return fmt.Errorf("ALLOWED_GITHUB_USERS entry %q must be a username or username:numeric-id", entry)
+	}
+	return nil
 }
 
 // validatePublicURL requires an absolute origin with no path, query or fragment.

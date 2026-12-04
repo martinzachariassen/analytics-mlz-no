@@ -42,7 +42,7 @@ const DOCS = `${REPO}/blob/main/docs`
 // Error codes set by the server's OAuth callback (?auth_error=…).
 const AUTH_ERRORS: Record<string, string> = {
   not_allowed:
-    "This GitHub account is not allowed to sign in. Ask the owner to add you to ALLOWED_GITHUB_USERS.",
+    "This GitHub account is not allowed to sign in. Ask the owner to add you to ALLOWED_GITHUB_USERS (as username:id the first time).",
   conflict: "This GitHub username is already linked to a different account.",
   denied: "Sign-in was cancelled.",
   state: "The sign-in link expired. Please try again.",

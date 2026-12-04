@@ -1,57 +1,95 @@
 # CLAUDE.md
 
-Self-hostable, cookie-free web analytics. Read `ARCHITECTURE.md` (code map, invariants) and `docs/decisions.md` (architectural decisions) before larger changes. Docs index: `docs/README.md`.
+Cookie-free, self-hostable web analytics: one Go binary, one SQLite file, a 1 KB tracking
+script and a React dashboard. It runs mlz.no, and it is public so anyone can read it, host it or
+fork it.
 
-## Golden rule: docs move with the code
+This file is the rulebook. The reasoning lives in the README and `docs/`; link to it rather than
+repeat it here.
 
-Every change that adds, changes or removes behaviour, configuration, an endpoint, a CLI command, a stored field, a tool or a workflow must update the docs **in the same PR**. Before opening a PR:
+## Map
 
-1. **Scan**: grep `README.md`, `ARCHITECTURE.md`, `CONTRIBUTING.md`, `CLAUDE.md` and `docs/` for every name you touched (env var, flag, endpoint, file path, command, package) and read the pages the "If you change…, update…" table in `CONTRIBUTING.md` points to.
-2. **Update**: fix every hit so it describes the code as it is after the PR. Add new things where a reader will look for them (reference page, guide, runbook, `CHANGELOG.md`).
-3. **Never downgrade**: when removing or replacing something, rewrite the affected docs so they stay just as complete, keeping the TL;DR, examples, `<details>` and "Next steps". Removing a feature removes its docs, never the surrounding explanation. Rebasing or resolving conflicts must not drop doc content from either side.
-
-A PR that changes behaviour without matching docs is not done.
-
-## Layout
-
-Monorepo: `apps/` holds everything that runs (`server`, `web`, `tracker`), `infra/` holds Docker and Terraform. The Go module lives in `apps/server`; a root `go.work` lets `go run ./apps/server/cmd/analytics` work from the repo root.
-
-- `apps/server/cmd/analytics` — main binary (`serve`, `sites add|list`, `events purge`, `sessions revoke`, `db check`, `seed`, `version`)
-- `apps/server/internal/` — `config`, `store` (SQLite + embedded migrations, stats queries), `ingest` (POST /api/event), `replica` (waits for Litestream to replicate each stored event), `text` (cleaning shared by ingest and goals), `visitor` (daily salt + hashing), `geo`, `httpx` (client IP, rate limit, JSON, gzip negotiation), `auth` (GitHub OAuth + sessions), `api` (sites, goals, stats + CSV export endpoints), `script` (embedded tracking script), `web` (embedded dashboard, mirrors `apps/web/firebase.json`; `make embed-web` fills `static/`), `server` (router)
-- Docs: API `docs/reference/api.md`; env/Terraform vars `docs/reference/configuration.md`; CLI `docs/reference/cli.md`; privacy facts `docs/privacy.md` (update when stored fields change); operations `docs/operations/runbook.md`; release process `docs/development/releasing.md` + `.github/workflows/release.yml`; `CHANGELOG.md` gets a line per user-visible change. The "If you change…, update…" table in `CONTRIBUTING.md` says which page to update. Docs changes go in the same PR as the code.
-- `apps/server/internal/devdata` — synthetic traffic for `analytics seed` (what each demo site covers: `docs/development/seed-data.md`), and the demo site (`demo/index.html`) that `seed -live -demo` serves on :8081 for `make dev`
-- `infra/docker/` — Dockerfile, docker-compose, Litestream config, entrypoint, standalone backup script, restore and backup tests
-- `apps/tracker/` — TypeScript tracking script (`src/core.ts` logic, `src/index.ts` entry). Built with esbuild into `apps/server/internal/script/script.js`, which is committed and embedded in the Go binary. Run `make tracker` after changes; CI fails if it's stale or over 1100 B gzipped.
-- `apps/web/` — dashboard: React 19 + Vite + Tailwind v4 + shadcn/ui (radix-nova), TanStack Query, React Router. `src/lib/api.ts` is the typed API client; `src/components/ui/` is shadcn-generated (add with `cd apps/web && bunx shadcn@latest add <name>`, avoid hand-editing; Biome skips that folder). Dev server proxies `/api` to :8080 (override with `API_PROXY`), same as Firebase Hosting in production.
-  - Structure: `routes/app-layout.tsx` (auth + sidebar shell), `routes/site/` (per-site views: overview, realtime, pages/sources/locations/devices via `report.tsx`, events; `layout.tsx` has the top bar). Period, comparison, interval, filters (`f=dim:op:value`) and the detail sheet (`detail=dim:value`) live in the URL via `lib/use-scope.ts`, shared by all views. Dimension labels in `lib/dims.ts`, metrics in `lib/metrics.ts`, query hooks in `lib/queries.ts`.
-  - Look: Linear/Vercel-style, dark first (`index.html` + `theme-provider`). Greyscale UI, colour means data: mlz violet (`--accent`) is the main data colour and the brand (also focus, selection, wordmark; never other UI states), `--positive`/`--negative` only for up/down, and `--series-1..5` as the categorical chart palette in fixed order (validated for colour vision deficiency in both themes; do not reorder). Rules and palette: `docs/development/colours.md`. All defined in `src/index.css`; `src/styles/mlz-brand.css` only supplies the wordmark face. Type is Geist plus Geist Mono. The landing page is the exception: `.landing` in `index.css` applies the mlz.no brand v2 colours (warm paper, `--tint` panels), with the same Geist type. shadcn components are restyled from `index.css` via `data-slot`, not by editing them.
-  - App primitives: `panel.tsx`, `kpi-strip.tsx`, `traffic-chart.tsx`, `bar-list.tsx`, `data-table.tsx`, `report-card.tsx`, `filter-bar.tsx`, `date-range-picker.tsx`, `detail-sheet.tsx`, `delta.tsx`.
-- `infra/terraform/` — Terraform for GCP: `bootstrap` (project, APIs, state bucket, budget; local state) and `main` (Cloud Run, GCS replica bucket, Secret Manager, Firebase Hosting; GCS state). Deploy guide: `docs/guides/deploy-gcp.md`
+| Path | Holds | Explained in |
+|---|---|---|
+| `apps/server/cmd/analytics` | the binary: `serve`, `sites`, `events`, `sessions`, `db`, `seed`, `version` | [CLI](docs/reference/cli.md) |
+| `apps/server/internal/` | one package per job: `ingest`, `store`, `api`, `auth`, `config`, `server`, ... | [architecture](ARCHITECTURE.md) |
+| `apps/server/internal/store/migrations` | numbered SQL migrations, embedded | [architecture](ARCHITECTURE.md) |
+| `apps/tracker` | the tracking script, built into `apps/server/internal/script/script.js` | [tracker](docs/development/tracker.md) |
+| `apps/web` | the dashboard: React, Vite, Tailwind, shadcn/ui | [dashboard](docs/development/dashboard.md) |
+| `infra/docker` | image, compose file, Litestream config, backup and restore tests | [self-hosting](docs/guides/self-hosting.md) |
+| `infra/terraform` | the Google Cloud setup behind mlz.no | [deploy to GCP](docs/guides/deploy-gcp.md) |
+| `scripts/` | `dev.sh`, `verify.sh`, `github-settings.sh`, `check-replica.sh` | [development](CONTRIBUTING.md) |
 
 ## Commands
 
-Tools are pinned in `mise.toml` (`mise install`); JavaScript packages are a Bun workspace (`bun install` at the root, which also installs the pre-commit hook). Biome replaces eslint and prettier.
+```sh
+mise install && bun install   # first time: pinned tools, JS packages, pre-commit hook
+make dev                      # API :8080, dashboard :5173, demo site :8081, seeded data
+make verify                   # the quality gate, exactly what CI runs
+make test                     # Go, tracker and dashboard tests
+make lint / make format       # Biome, gofmt, golangci-lint
+make tracker                  # rebuild script.js after changing apps/tracker/src
+cd apps/web && bun run e2e    # Playwright + axe against a seeded server
+```
 
-- `make verify` — `scripts/verify.sh`, the quality gate CI runs too (groups: `lint go tracker web e2e infra`)
-- `make test` — Go tests (race) + tracker tests (vitest + happy-dom) + dashboard unit/component tests, build and gzip size budgets (`apps/web/check-size.mjs`)
-- `cd apps/web && bun run e2e` — Playwright + axe end-to-end tests against a seeded server (`scripts/verify.sh e2e`); see `docs/development/dashboard.md#tests`
-- `make lint` — Biome + gofmt, then `golangci-lint run`; `make format` fixes formatting
-- `make run` — run the server locally on :8080 (data in `./data`)
-- `make dev` — `scripts/dev.sh`: local test environment with API (127.0.0.1:8080), dashboard (:5173) and demo site (:8081), four demo sites with data for every feature in `data/dev.db` (`docs/development/seed-data.md`), one-click sign-in via `DEV_LOGIN=1` (localhost only). It checks the ports, builds once, prints what runs where and stops everything on Ctrl+C. `make dev-reset` wipes the data.
-- `make dev-web` — dashboard on :5173; set `PUBLIC_URL=http://localhost:5173` for the server
-- `docker compose -f infra/docker/docker-compose.yml up --build`
-- `infra/docker/test-restore.sh` — verifies Litestream backup/restore with the local Docker image; `infra/docker/test-backup.sh` — verifies `backup.sh`; `scripts/check-replica.sh gs://<project_id>-db/analytics` — read-only check for overlapping LTX files in the replica (runbook "Litestream compaction fails"); `go run ./apps/server/cmd/loadtest` — ingest load test
-- `scripts/github-settings.sh` — GitHub settings, rulesets and the `production` environment as code (`--check` for drift); CI job `name:`s are its required checks, so a new or renamed job that runs on pull requests must be changed there too
-- Deploy: every merge to `main` deploys itself once CI passes (`.github/workflows/deploy.yml`, Workload Identity Federation from `infra/terraform/main/deploy.tf`, `production` environment). `make deploy` (build/push the server image to Cloud Run, publish the dashboard to Firebase Hosting) is the manual fallback; never run it while a Deploy run is in progress
+## Invariants
 
-## Conventions
+- **Never store an IP address or a raw user agent.** Only coarse, derived fields. A stored field
+  that changes also changes [privacy](docs/privacy.md).
+- **A visitor is a hash with a daily salt.** Only today's salt is stored; yesterday's is deleted at midnight, so
+  hashes from different days cannot be linked.
+- **No user input in SQL.** Breakdown dimensions are a whitelist in `store.Dimensions`.
+- **Migrations are append-only.** Add a new numbered file; never edit one that has run.
+- **The session cookie is `__session`.** Firebase Hosting forwards no other cookie.
+- **Dashboard routes go through `API.Register` or the auth mux,** never the root mux, so they get
+  the cross-origin (CSRF) check. Mutating endpoints read their body with `httpx.ReadJSON`.
+- **Rate limits key on parsed IP addresses** (`httpx.ClientIP`, `PeerIP`), never on header text.
+  Check the peer limiter before the client limiter.
+- **An event is answered only after Litestream has replicated it** (`internal/replica`).
+- **The tracker stays under 1100 B gzipped,** and the committed `script.js` matches its source.
+  CI checks both.
+- **Pure Go, no CGO.** SQLite is `modernc.org/sqlite`; routing is the standard `net/http`.
+- **`apps/web/src/components/ui` is generated** by shadcn. Restyle it from `index.css`, never by
+  hand.
 
-- Pure Go, no CGO (`modernc.org/sqlite`). Standard library `net/http` routing.
-- Never store IP addresses or raw user agents. Only derived, coarse fields.
-- Migrations: add a new numbered file in `apps/server/internal/store/migrations/`; never edit an applied one.
-- Session cookie must be named `__session` (Firebase Hosting only forwards that cookie).
-- Auth is OAuth-only (no passwords). CSRF protection is `http.CrossOriginProtection` in the router (`crossOrigin` in `internal/server`): register dashboard routes through `API.Register` or the auth mux so they get it, never directly on the root mux. Mutating endpoints with a body also use `httpx.ReadJSON` (requires `application/json`).
-- Rate limiters are keyed on parsed IP addresses (`httpx.ClientIP`/`PeerIP`), never on raw header text; check the peer limiter before the client limiter.
-- Breakdown dimensions are a whitelist in `store.Dimensions`; never interpolate user input into SQL.
-- Code, comments and docs in English. No comments unless they explain a non-obvious why.
-- Conventional Commits; PRs use the template; every user-visible change gets a line in `CHANGELOG.md`. Merging to `main` (which deploys to production), tagging and releasing happen only when Martin asks. Terraform `plan`/`apply` are run by hand, never by CI.
+## Readable code
+
+Code is read far more often than it is written. Write it for someone reading it top to bottom for
+the first time.
+
+- **More lines beat clever lines.** If a shorter version needs a second look, write the longer one.
+- **Return early.** Handle the error and leave; keep the success path at the left margin.
+- **One assignment per line.** `v, err := f()` is fine; `a, b, c := x, y, z` is not.
+- **Names say what a thing is.** Single letters only in loops of a few lines.
+- **Numbers get names.** `maxBodyBytes`, not `8 << 10`.
+- **A function does one thing.** Past about 60 lines, split it into named steps.
+- **No cleverness for its own sake:** no closures called on the spot, no generics for one type,
+  no map literals of pointers to loop over.
+- Match the code around you.
+
+## Comments
+
+The default is no comment. A comment says **why**, and only when the code cannot: a security
+reason, a concurrency subtlety, a workaround for someone else's bug. Never restate the line below,
+never write an essay above a package, never leave commented-out code. A better name beats a
+comment.
+
+## A change lands with its doc
+
+A change to behaviour, configuration, an endpoint, a CLI command or a stored field updates its
+page in the same PR, and gets a line in `CHANGELOG.md` if a user would notice. Go tests fail if an
+environment variable or an API dimension is missing from the reference pages.
+
+## Git and PRs
+
+- Conventional Commits, for commits and PR titles. Fill in the PR template.
+- Merging to `main`, tagging and releasing happen only when Martin asks. `main` takes squash
+  merges only.
+- CI job `name:`s are required checks in `scripts/github-settings.sh`. Renaming one means
+  changing it there too.
+
+## Deploy
+
+Every merge to `main` deploys itself once CI passes (`.github/workflows/deploy.yml`). `make deploy`
+is the manual fallback; never run it while a deploy is in progress. Terraform `plan` and `apply`
+are run by hand by Martin, never by CI.

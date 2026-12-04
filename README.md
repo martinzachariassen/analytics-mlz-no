@@ -140,6 +140,93 @@ Terraform.
 Bots are answered but not counted. [Privacy](docs/privacy.md) lists every field, where it comes
 from and why, and what to tell your visitors.
 
+## Why it is built this way
+
+Every choice below favours one thing: a system one person can run, understand and trust. Each has
+a cost, and the cost is written down too.
+
+### One program instead of a stack
+
+Self-hosted analytics usually means an application server plus a database server, sometimes two,
+each to install, upgrade, secure and back up. Here the server, the dashboard and the tracking
+script are one binary, and the database is one file next to it.
+
+```mermaid
+flowchart TB
+  subgraph usual["A usual self-hosted stack"]
+    direction LR
+    A1["App server"] --> P1[("Database server")]
+    A1 --> P2[("Second database<br/>for events")]
+  end
+  subgraph here["This project"]
+    direction LR
+    A2["analytics<br/>(server + dashboard + script)"] --> F[("analytics.db<br/>one SQLite file")]
+    F -.->|"Litestream, every second"| R["Copy in cloud storage"]
+  end
+```
+
+**Why:** a few sites' traffic is a modest write load, and one file needs no database server, no
+network hop and no passwords. **The cost:** one machine and one writer. It grows by giving that
+machine more, not by adding machines.
+
+### Counting people without a cookie
+
+To count a visitor once, the server must recognise the same person on their second page view.
+Instead of handing them a cookie, it makes a number from their IP address, browser and a secret
+salt, and keeps only the number. The salt is replaced every midnight and the old one deleted.
+
+```mermaid
+flowchart LR
+  P["Same person,<br/>same browser"] --> D1["Monday<br/>salt A"]
+  P --> D2["Tuesday<br/>salt B"]
+  D1 --> H1["visitor 4821…"]
+  D2 --> H2["visitor 9173…"]
+  D1 -.->|"salt A deleted at midnight"| X["gone for good"]
+```
+
+**Why:** nothing is stored on the visitor's device, and once the salt is gone nobody, including
+whoever runs the server, can link Monday's number to Tuesday's. **The cost:** someone who comes
+back tomorrow counts as a new visitor tomorrow, so a week's visitors are more than a week's
+people.
+
+### An answer means it is saved
+
+The server says "got it" (`202`) only after Litestream has copied the event to cloud storage. On
+Cloud Run an instance can be stopped at any moment, and an event that only reached its disk would
+be lost with it.
+
+```mermaid
+sequenceDiagram
+  participant B as Visitor's browser
+  participant S as analytics server
+  participant D as SQLite file
+  participant L as Litestream
+  participant R as Cloud storage
+  B->>S: page view
+  S->>D: write one row
+  S->>L: sync now
+  L->>R: upload the change
+  L-->>S: done
+  S-->>B: 202 Accepted
+```
+
+**Why:** an accepted event survives a crash. **The cost:** an answer waits for an upload. Events
+that arrive together share one upload, and after two seconds the server answers anyway and lets
+Litestream catch up.
+
+### The other choices
+
+| Choice | Instead of | Why | The cost |
+|---|---|---|---|
+| Raw events, computed when you look | Pre-summed tables | Any filter combination works, and a new goal also counts the past | Queries slow down as events pile up |
+| One write connection, four readers | A pool of writers | A slow dashboard query never blocks an incoming event | Writes queue, so there is a limit on waiting writes |
+| Bots and floods get a silent `202` | An error | A prober cannot tell what got through, so it cannot tune itself | A misconfigured client gets no error either; the logs say why |
+| The dashboard inside the binary | A separate web server | `docker compose up` gives a working system on one origin, with no CORS | A dashboard change means a new server build |
+| GitHub sign-in only | Passwords | No passwords to store, reset or leak | You need a GitHub account |
+| Go's standard library for routing and CSRF | A web framework | Nothing extra to update or audit | Some plumbing is written by hand |
+
+The long version of each is under [design choices](docs/how-it-works.md#design-choices).
+
 ## Built with
 
 | Part | Choice | Why |
@@ -153,8 +240,34 @@ from and why, and what to tell your visitors.
 | Countries | [DB-IP Lite](https://db-ip.com), a local file | No IP address ever leaves the server |
 | Tooling | mise, Bun, Biome, golangci-lint, Playwright with axe | Pinned tools, one command (`make verify`) that runs exactly what CI runs |
 
-The trade-offs behind these choices, and what they cost, are under
-[design choices](docs/how-it-works.md#design-choices).
+## How it got here
+
+The first version, from server to dashboard and cloud setup, was built in one day. The month that
+followed went into making it trustworthy rather than bigger.
+
+```mermaid
+timeline
+  title From first commit to public release
+  3 Nov 2026 : First version in a day : server, tracking script, GitHub sign-in, dashboard, Terraform
+  4 Nov : Bots, spam and floods kept out : alerts and an operations dashboard
+  12 Nov : Rounds of review and hardening : CSRF protection, separate read and write connections, fuzz tests, accessibility tests : goals and CSV export
+  13–22 Nov : Dashboard redesign and colour system : dashboard built into the binary : a tracking pixel added
+  4 Dec : Events replicated before they are answered : backups copied off-site : the tracking pixel removed again
+  December : Rewritten to be read : code that reads top to bottom : docs written again from the code
+```
+
+Each round of review found something real and fixed it, and each left a new rule, page or check
+behind. After a month the docs had grown to 28 pages around the code instead of out of it, and the
+code had been tightened to pass reviews rather than to be read. So before going public, the
+project changed its rule from "prove everything" to "explain it simply": the code was rewritten
+to read top to bottom, and the docs were thrown away and written again from what the code does.
+The tests, checks and security stayed; the noise went. The full record is in the
+[changelog](CHANGELOG.md).
+
+Some features did not survive. A tracking pixel for emails and READMEs was built and removed,
+because an image request carries no `Origin` to check against the site and image proxies hide
+what makes the numbers useful. Public share links were dropped before they were built, because
+they would add a way in without a sign-in for no one who needed it.
 
 ## Documentation
 

@@ -177,12 +177,12 @@ func (s *Store) GoalStats(ctx context.Context, siteID string, r Range, f Filters
 
 // goalStatsSQL selects the visitors as Summary counts them, then two aggregates per goal.
 func goalStatsSQL(siteID string, r Range, f Filters, goals []Goal) (string, []any) {
-	sc := scope{site: siteID, r: r, filters: f}
-	vwhere, args := sc.rows(false)
+	scope := eventScope{siteID: siteID, period: r, filters: f}
+	visitorWhere, args := scope.where(eachPageView)
 	cols := make([]string, 0, 1+2*len(goals))
 	// Without INDEXED BY the planner walks the covering events_site_visitor index over the
 	// site's whole history instead of seeking the range.
-	cols = append(cols, "(SELECT COUNT(DISTINCT visitor_id) FROM events INDEXED BY events_site_ts WHERE "+vwhere+")")
+	cols = append(cols, "(SELECT COUNT(DISTINCT visitor_id) FROM events INDEXED BY events_site_ts WHERE "+visitorWhere+")")
 	for _, g := range goals {
 		c, a := goalCond(g)
 		cols = append(cols, "COUNT(DISTINCT CASE WHEN "+c+" THEN visitor_id END)", "COALESCE(SUM("+c+"), 0)")
@@ -192,7 +192,8 @@ func goalStatsSQL(siteID string, r Range, f Filters, goals []Goal) (string, []an
 	if len(goals) == 0 {
 		return `SELECT ` + cols[0], args
 	}
-	where, wargs := sc.rows(true)
+	where, whereArgs := scope.where(wholeVisits)
+	args = append(args, whereArgs...)
 	// #nosec G202 -- cols and where are built from constants; values are placeholders.
-	return `SELECT ` + strings.Join(cols, ", ") + ` FROM events WHERE ` + where, append(args, wargs...)
+	return `SELECT ` + strings.Join(cols, ", ") + ` FROM events WHERE ` + where, args
 }

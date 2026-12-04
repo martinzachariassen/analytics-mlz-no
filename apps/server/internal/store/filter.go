@@ -26,120 +26,203 @@ var FilterDims = []string{
 var FilterOps = []string{"is", "is_not", "contains"}
 
 // Validate reports the first invalid filter.
-func (fs Filters) Validate() error {
-	for _, f := range fs {
-		if !slices.Contains(FilterDims, f.Dim) {
-			return fmt.Errorf("unknown filter dimension %q", f.Dim)
+func (filters Filters) Validate() error {
+	for _, filter := range filters {
+		if !slices.Contains(FilterDims, filter.Dim) {
+			return fmt.Errorf("unknown filter dimension %q", filter.Dim)
 		}
-		if !slices.Contains(FilterOps, f.Op) {
-			return fmt.Errorf("unknown filter operator %q", f.Op)
+		if !slices.Contains(FilterOps, filter.Op) {
+			return fmt.Errorf("unknown filter operator %q", filter.Op)
 		}
 	}
 	return nil
 }
 
-// Filter kinds decide how a filter applies to rows of the events table.
+// Each dimension maps to its column in the events table. The kind of dimension decides how a
+// filter on it applies to the rows of a visit:
 //
-//   - visitor dims (country, browser, os, device) are constant within a visit,
-//     so they apply to each row directly.
-//   - page dims (path, hostname) apply to page views directly when counting
-//     page views, and to whole visits ("visits that viewed the page") when
-//     computing visit metrics.
-//   - visit dims (entry, exit, sources) are attributes of a visit, taken from
-//     its first (or last) page view.
-//   - event (custom event name) selects visits in which the event happened.
+//   - Visitor dimensions are the same on every row of a visit, so they apply to each row.
+//   - Page dimensions apply to each page view when counting page views, and select whole visits
+//     ("visits that viewed the page") for visit metrics.
+//   - Visit dimensions describe a visit and are taken from its first page view, or its last
+//     for exit.
+//   - The event dimension selects visits in which the custom event happened.
 var (
-	visitorCols = map[string]string{"country": "country", "browser": "browser", "os": "os", "device": "device"}
-	pageCols    = map[string]string{"path": "path", "hostname": "hostname"}
-	visitCols   = map[string]string{
-		"entry": "path", "exit": "path", "referrer": "referrer_host",
-		"utm_source": "utm_source", "utm_medium": "utm_medium", "utm_campaign": "utm_campaign",
+	visitorColumns = map[string]string{
+		"country": "country",
+		"browser": "browser",
+		"os":      "os",
+		"device":  "device",
+	}
+	pageColumns = map[string]string{
+		"path":     "path",
+		"hostname": "hostname",
+	}
+	visitColumns = map[string]string{
+		"entry":        "path",
+		"exit":         "path",
+		"referrer":     "referrer_host",
+		"utm_source":   "utm_source",
+		"utm_medium":   "utm_medium",
+		"utm_campaign": "utm_campaign",
 	}
 )
 
-// cond returns "col op ?" and its argument. col must come from a whitelist.
-func cond(col, op, value string) (string, any) {
-	switch op {
-	case "is_not":
-		return col + " != ?", value
-	case "contains":
-		r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
-		return col + ` LIKE ? ESCAPE '\'`, "%" + r.Replace(value) + "%"
-	default:
-		return col + " = ?", value
+// firstOrLast is the aggregate that picks the page view a visit dimension is read from: the
+// last one for exit, the first one for everything else.
+func firstOrLast(dim string) string {
+	if dim == "exit" {
+		return "MAX"
 	}
+	return "MIN"
 }
 
-// scope is the set of event rows a query looks at: one site, one range,
-// narrowed by filters.
-type scope struct {
-	site    string
-	r       Range
+// filterMode says what a page filter selects.
+type filterMode int
+
+const (
+	// eachPageView keeps only the matching page views. Used to count page views.
+	eachPageView filterMode = iota
+
+	// wholeVisits keeps every row of the visits that contain a matching page view. Used for
+	// visit metrics such as bounce rate and duration.
+	wholeVisits
+)
+
+// eventScope is the set of event rows a query looks at: one site, one time range, narrowed by
+// filters.
+type eventScope struct {
+	siteID  string
+	period  Range
 	filters Filters
 }
 
 const inRangeSQL = `site_id = ? AND ts >= ? AND ts < ?`
 
-func (sc scope) rangeArgs() []any {
-	return []any{sc.site, sc.r.From.UnixMilli(), sc.r.To.UnixMilli()}
+func (scope eventScope) rangeArgs() []any {
+	return []any{scope.siteID, scope.period.From.UnixMilli(), scope.period.To.UnixMilli()}
 }
 
-// rows returns a WHERE condition (without the keyword) for rows of the
-// unaliased events table. With visits=false, page filters apply to each
-// page view (for page view counts); with visits=true they select whole visits
-// (for visit metrics such as bounce rate and duration).
-func (sc scope) rows(visits bool) (string, []any) { return sc.rowsOf("", visits) }
+// where returns a WHERE condition, without the keyword, for the events table.
+func (scope eventScope) where(mode filterMode) (string, []any) {
+	return scope.whereOn("", mode)
+}
 
-// rowsOf is rows for the events table under alias (empty for none).
-func (sc scope) rowsOf(alias string, visits bool) (string, []any) {
-	p := ""
+// whereOn is where for the events table under an alias, such as "ev".
+func (scope eventScope) whereOn(alias string, mode filterMode) (string, []any) {
+	prefix := ""
 	if alias != "" {
-		p = alias + "."
+		prefix = alias + "."
 	}
-	parts := []string{p + "site_id = ? AND " + p + "ts >= ? AND " + p + "ts < ?"}
-	args := sc.rangeArgs()
-	for _, f := range sc.filters {
-		switch {
-		case visitorCols[f.Dim] != "":
-			c, a := cond(p+visitorCols[f.Dim], f.Op, f.Value)
-			parts = append(parts, c)
-			args = append(args, a)
 
-		case pageCols[f.Dim] != "" && !visits:
-			c, a := cond(p+pageCols[f.Dim], f.Op, f.Value)
-			parts = append(parts, p+"type = 'pageview' AND "+c)
-			args = append(args, a)
+	conditions := []string{prefix + "site_id = ? AND " + prefix + "ts >= ? AND " + prefix + "ts < ?"}
+	args := scope.rangeArgs()
 
-		case pageCols[f.Dim] != "", f.Dim == "event":
-			// Visits that contain a matching page view or event. "is not"
-			// means visits that contain none.
-			col, typ := pageCols[f.Dim], "pageview"
-			if f.Dim == "event" {
-				col, typ = "name", "event"
-			}
-			op, in := f.Op, "IN"
-			if op == "is_not" {
-				op, in = "is", "NOT IN"
-			}
-			c, a := cond(col, op, f.Value)
-			parts = append(parts, p+`session_id `+in+` (SELECT session_id FROM events WHERE `+
-				inRangeSQL+` AND type = '`+typ+`' AND `+c+`)`)
-			args = append(args, sc.rangeArgs()...)
-			args = append(args, a)
-
-		case visitCols[f.Dim] != "":
-			// SQLite returns the other columns from the row holding MIN/MAX(ts).
-			agg := "MIN(ts)"
-			if f.Dim == "exit" {
-				agg = "MAX(ts)"
-			}
-			c, a := cond("v", f.Op, f.Value)
-			parts = append(parts, p+`session_id IN (SELECT session_id FROM (
-				SELECT session_id, `+visitCols[f.Dim]+` AS v, `+agg+`
-				FROM events WHERE `+inRangeSQL+` AND type = 'pageview' GROUP BY session_id) WHERE `+c+`)`)
-			args = append(args, sc.rangeArgs()...)
-			args = append(args, a)
+	for _, filter := range scope.filters {
+		condition, conditionArgs := scope.filterCondition(filter, prefix, mode)
+		if condition == "" {
+			continue
 		}
+		conditions = append(conditions, condition)
+		args = append(args, conditionArgs...)
 	}
-	return strings.Join(parts, " AND "), args
+
+	return strings.Join(conditions, " AND "), args
+}
+
+func (scope eventScope) filterCondition(filter Filter, prefix string, mode filterMode) (string, []any) {
+	_, isVisitorDim := visitorColumns[filter.Dim]
+	_, isPageDim := pageColumns[filter.Dim]
+	_, isVisitDim := visitColumns[filter.Dim]
+
+	switch {
+	case isVisitorDim:
+		return onEveryRow(filter, prefix)
+	case isPageDim && mode == eachPageView:
+		return onMatchingPageViews(filter, prefix)
+	case isPageDim || filter.Dim == "event":
+		return scope.onVisitsContaining(filter, prefix)
+	case isVisitDim:
+		return scope.onVisitsWhere(filter, prefix)
+	default:
+		return "", nil
+	}
+}
+
+func onEveryRow(filter Filter, prefix string) (string, []any) {
+	column := prefix + visitorColumns[filter.Dim]
+	condition, value := comparison(column, filter.Op, filter.Value)
+	return condition, []any{value}
+}
+
+func onMatchingPageViews(filter Filter, prefix string) (string, []any) {
+	column := prefix + pageColumns[filter.Dim]
+	condition, value := comparison(column, filter.Op, filter.Value)
+	return prefix + "type = 'pageview' AND " + condition, []any{value}
+}
+
+// onVisitsContaining keeps the visits that contain a matching page view or event. With "is
+// not", it keeps the visits that contain none.
+func (scope eventScope) onVisitsContaining(filter Filter, prefix string) (string, []any) {
+	column := pageColumns[filter.Dim]
+	eventType := "pageview"
+	if filter.Dim == "event" {
+		column = "name"
+		eventType = "event"
+	}
+
+	operator := filter.Op
+	membership := "IN"
+	if operator == "is_not" {
+		operator = "is"
+		membership = "NOT IN"
+	}
+
+	match, value := comparison(column, operator, filter.Value)
+	condition := prefix + "session_id " + membership + " (SELECT session_id FROM events WHERE " +
+		inRangeSQL + " AND type = '" + eventType + "' AND " + match + ")"
+
+	args := scope.rangeArgs()
+	args = append(args, value)
+	return condition, args
+}
+
+// onVisitsWhere keeps the visits whose entry page, exit page or source matches.
+func (scope eventScope) onVisitsWhere(filter Filter, prefix string) (string, []any) {
+	match, value := comparison("v", filter.Op, filter.Value)
+
+	// SQLite returns the other columns from the row holding MIN/MAX(ts).
+	condition := prefix + `session_id IN (SELECT session_id FROM (
+		SELECT session_id, ` + visitColumns[filter.Dim] + ` AS v, ` + firstOrLast(filter.Dim) + `(ts)
+		FROM events WHERE ` + inRangeSQL + ` AND type = 'pageview' GROUP BY session_id) WHERE ` + match + `)`
+
+	args := scope.rangeArgs()
+	args = append(args, value)
+	return condition, args
+}
+
+// comparison returns "column operator ?" and its argument. column must come from a whitelist.
+func comparison(column, operator, value string) (string, any) {
+	switch operator {
+	case "is_not":
+		return column + " != ?", value
+	case "contains":
+		return column + ` LIKE ? ESCAPE '\'`, "%" + escapeLike(value) + "%"
+	default:
+		return column + " = ?", value
+	}
+}
+
+func escapeLike(value string) string {
+	escaper := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return escaper.Replace(value)
+}
+
+// placeholders returns "?, ?, ?" with count question marks.
+func placeholders(count int) string {
+	marks := make([]string, count)
+	for i := range marks {
+		marks[i] = "?"
+	}
+	return strings.Join(marks, ", ")
 }

@@ -35,7 +35,7 @@ type demoSite struct {
 	quietDays int
 }
 
-// demoSites together cover every dashboard feature (docs/development/seed-data.md). The first
+// demoSites together cover every dashboard feature (docs/development.md, "The demo data"). The first
 // one is tracked by the demo page that `seed -live -demo` serves. No name may contain another
 // demo site's name, because the e2e tests find sites by name.
 var demoSites = []demoSite{
@@ -233,10 +233,15 @@ func keepDemoSite(ctx context.Context, st *store.Store, cfg config.Config, flags
 		}
 	}
 
-	if !flags.live {
-		fmt.Printf("%s (%s) already has data in %s; run with -reset to regenerate.\n",
-			demo.name, existing.ID, cfg.DatabasePath)
+	if flags.live {
+		return nil
 	}
+	if demo.weekdayVisits == 0 {
+		fmt.Printf("%s (%s) already exists, without events on purpose.\n", demo.name, existing.ID)
+		return nil
+	}
+	fmt.Printf("%s (%s) already has data in %s; run with -reset to regenerate.\n",
+		demo.name, existing.ID, cfg.DatabasePath)
 	return nil
 }
 

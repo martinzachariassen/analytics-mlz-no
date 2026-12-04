@@ -43,7 +43,7 @@ variable "extra_domains" {
 }
 
 variable "github_client_id" {
-  description = "GitHub OAuth App client id (not secret). The client secret goes in Secret Manager, see docs/guides/deploy-gcp.md."
+  description = "GitHub OAuth App client id (not secret). The client secret goes in Secret Manager, see deploy/gcp/README.md."
   type        = string
   default     = ""
 }
@@ -85,7 +85,7 @@ variable "ingest_rate_limit" {
 }
 
 variable "max_database_mb" {
-  description = "Pause ingestion while the database is larger than this (MAX_DATABASE_MB). On Cloud Run the disk lives in the instance's 512Mi of memory together with the WAL, Litestream's staging files and the Go heap, so 200 is already generous; raise the service's memory before raising this."
+  description = "Pause ingestion while the database is larger than this (MAX_DATABASE_MB). On Cloud Run the disk lives in the instance's 512Mi of memory together with the WAL, Litestream's staging files and the Go heap, so 200 is already generous; raise the memory in run.tf before raising this."
   type        = number
   default     = 200
   validation {

@@ -82,6 +82,9 @@ func writerDSN(path string) string {
 	params.Add("_pragma", busyTimeout)
 	params.Add("_pragma", "foreign_keys(1)")
 	params.Add("_pragma", "synchronous(NORMAL)")
+	// Deleted rows, such as yesterday's visitor salt, are overwritten with zeros instead of being
+	// left readable in free pages.
+	params.Add("_pragma", "secure_delete(1)")
 	params.Set("_txlock", "immediate")
 	return "file:" + path + "?" + params.Encode()
 }

@@ -340,6 +340,37 @@ func TestErrorsAreJSON(t *testing.T) {
 	if w.Code != http.StatusMethodNotAllowed || !strings.Contains(w.Header().Get("Allow"), "POST") || !strings.Contains(w.Body.String(), `"error"`) {
 		t.Fatalf("405 = %d allow=%q %q", w.Code, w.Header().Get("Allow"), w.Body)
 	}
+	w = call(h, "GET", "/api/auth/nope", "", nil, "")
+	if w.Code != http.StatusNotFound || w.Header().Get("Content-Type") != "application/json" {
+		t.Fatalf("auth 404 = %d %q %q", w.Code, w.Header().Get("Content-Type"), w.Body)
+	}
+	w = call(h, "POST", "/api/auth/me", "", nil, "")
+	if w.Code != http.StatusMethodNotAllowed || w.Header().Get("Content-Type") != "application/json" {
+		t.Fatalf("auth 405 = %d %q %q", w.Code, w.Header().Get("Content-Type"), w.Body)
+	}
+}
+
+func TestPanicIsRecoveredWithoutClientAddress(t *testing.T) {
+	var logged strings.Builder
+	log := slog.New(slog.NewJSONHandler(&logged, nil))
+	panicking := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		panic("boom")
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/api/sites", nil)
+	req.RemoteAddr = "198.51.100.7:4321"
+	w := httptest.NewRecorder()
+	recoverPanics(log, panicking).ServeHTTP(w, req)
+
+	if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), `"error"`) {
+		t.Fatalf("response = %d %q", w.Code, w.Body)
+	}
+	if !strings.Contains(logged.String(), "boom") {
+		t.Fatalf("panic not logged: %s", logged.String())
+	}
+	if strings.Contains(logged.String(), "198.51.100.7") {
+		t.Fatalf("log contains the client address: %s", logged.String())
+	}
 }
 
 func TestDashboardFallback(t *testing.T) {

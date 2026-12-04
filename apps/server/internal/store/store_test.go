@@ -19,6 +19,18 @@ func openTemp(t *testing.T) *Store {
 	return st
 }
 
+func TestDeletedRowsAreOverwritten(t *testing.T) {
+	st := openTemp(t)
+	var secureDelete int
+	err := st.db.QueryRow("PRAGMA secure_delete").Scan(&secureDelete)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if secureDelete != 1 {
+		t.Fatalf("secure_delete = %d, want 1", secureDelete)
+	}
+}
+
 func TestNormalizeDomain(t *testing.T) {
 	for in, want := range map[string]string{
 		"https://www.Example.com/":        "example.com",

@@ -6,9 +6,15 @@ import { RowTable, Section } from "./shared"
 // Mirrors the table in docs/privacy.md: change both together.
 const STORED = [
   ["Time", "When the event arrived"],
-  ["Hostname, path", "Of the page. No query string, except utm_* tags"],
+  [
+    "Hostname, path",
+    "Of the page, lowercased, without www. No query string or anchor; a #/route only for hash routers",
+  ],
   ["Referrer", "Hostname only, and only from another site"],
-  ["UTM source, medium, campaign", "Read from the page URL"],
+  [
+    "UTM source, medium, campaign",
+    "The page URL's utm_* tags, in their own fields",
+  ],
   ["Country", "Two-letter code from a local database. No city or region"],
   [
     "Browser, OS, device",
@@ -26,7 +32,7 @@ const STORED = [
 const NEVER_STORED = [
   "IP addresses, in the database or the server's own logs",
   "Raw user agents. Only the derived browser, OS and device",
-  "Query strings, fragments and referrer paths",
+  "Query strings, in-page anchors and referrer paths",
 ]
 
 export function WhatIsStored() {

@@ -58,6 +58,9 @@ func TestCLI(t *testing.T) {
 	if _, err := run("bogus"); err == nil || !strings.Contains(err.Error(), "unknown command") {
 		t.Fatalf("bogus: %v", err)
 	}
+	if _, err := run("serve", "-h"); err == nil || !strings.Contains(err.Error(), "usage: analytics serve") {
+		t.Fatalf("serve -h: %v", err)
+	}
 	out, err := run("sites", "add", "-domain", "https://www.mlz.no/", "-name", "Blog")
 	if err != nil || !strings.Contains(out, "Site ID: ") {
 		t.Fatalf("sites add: %q, %v", out, err)

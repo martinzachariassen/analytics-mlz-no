@@ -11,7 +11,8 @@
 // X-Forwarded-For (and so a different visitor) on every request. Leave the global limit on to see
 // how the server sheds load: excess requests get 503 quickly instead of timing out.
 //
-// Use a throwaway database (for example `make dev-reset` first): it writes real events.
+// It writes real events, so point the server at a throwaway database, for example
+// DATABASE_PATH=data/load.db.
 package main
 
 import (

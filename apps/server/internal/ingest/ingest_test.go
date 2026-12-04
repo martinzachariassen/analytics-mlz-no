@@ -187,6 +187,26 @@ func TestRejected(t *testing.T) {
 	}
 }
 
+type failingBody struct{}
+
+func (failingBody) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
+
+func TestUnreadableBodyIsBadRequest(t *testing.T) {
+	h, rec, _ := setup(t)
+	req := httptest.NewRequest(http.MethodPost, "/api/event", failingBody{})
+	req.Header.Set("User-Agent", chromeUA)
+	req.Header.Set("Origin", "https://example.com")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", w.Code)
+	}
+	if len(rec.events) != 0 {
+		t.Fatalf("stored %d events, want 0", len(rec.events))
+	}
+}
+
 func manyProps(n int) string {
 	parts := make([]string, n)
 	for i := range parts {

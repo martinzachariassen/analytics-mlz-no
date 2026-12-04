@@ -32,7 +32,7 @@ func untilNextRun(now time.Time) time.Duration {
 }
 
 // maintain rotates the visitor salt to today's (deleting older ones), deletes expired
-// sessions and, with retentionDays > 0, events older than that. Failures are logged and
+// dashboard sign-in sessions and, with retentionDays > 0, events older than that. Failures are logged and
 // retried on the next run.
 func maintain(ctx context.Context, st *store.Store, retentionDays int, now time.Time, log *slog.Logger) {
 	today := now.UTC().Format(time.DateOnly)

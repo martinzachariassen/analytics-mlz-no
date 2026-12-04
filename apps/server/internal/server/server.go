@@ -3,8 +3,11 @@ package server
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -75,7 +78,7 @@ func New(cfg config.Config, st *store.Store, authn *auth.Service, loc *geo.Locat
 		httpx.NewRateLimiter(clientSignInsPerSecond, clientSignInBurst),
 		httpx.NewRateLimiter(peerSignInsPerSecond, peerSignInBurst),
 		cfg.ProxyHops,
-		csrf.Handler(authMux),
+		csrf.Handler(fallback(authMux, nil)),
 	)
 	mux.Handle("/api/auth/", signInLimits)
 
@@ -86,7 +89,7 @@ func New(cfg config.Config, st *store.Store, authn *auth.Service, loc *geo.Locat
 
 	mux.HandleFunc("GET /healthz", healthz(st, log))
 
-	return secure(cfg, fallback(mux, web.Handler(web.Files)))
+	return recoverPanics(log, secure(cfg, fallback(mux, web.Handler(web.Files))))
 }
 
 func newEventHandler(cfg config.Config, st *store.Store, loc *geo.Locator, log *slog.Logger) *ingest.Handler {
@@ -216,6 +219,32 @@ func fallback(mux *http.ServeMux, dashboard http.Handler) http.Handler {
 			return
 		}
 		httpx.Error(w, http.StatusNotFound, "not found")
+	})
+}
+
+// recoverPanics answers a handler panic with a 500 and logs it without the client's address.
+// Left to net/http, the panic would be logged as "http: panic serving <remote address>", which
+// is the visitor's IP address when no proxy is in front.
+func recoverPanics(log *slog.Logger, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			recovered := recover()
+			if recovered == nil {
+				return
+			}
+			err, isError := recovered.(error)
+			if isError && errors.Is(err, http.ErrAbortHandler) {
+				panic(recovered)
+			}
+			log.Error("panic serving request",
+				"method", r.Method,
+				"route", r.Pattern,
+				"panic", fmt.Sprint(recovered),
+				"stack", string(debug.Stack()),
+			)
+			httpx.Error(w, http.StatusInternalServerError, "internal error")
+		}()
+		next.ServeHTTP(w, r)
 	})
 }
 

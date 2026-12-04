@@ -12,6 +12,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -57,6 +58,9 @@ func run(args []string, log *slog.Logger, level *slog.LevelVar) error {
 
 	switch command {
 	case "serve":
+		if len(args) > 0 {
+			return errors.New("usage: analytics serve (it takes no flags; settings come from the environment)")
+		}
 		return serve(cfg, log)
 	case "sites":
 		return sites(cfg, args)

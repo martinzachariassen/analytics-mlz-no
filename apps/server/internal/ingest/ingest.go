@@ -173,9 +173,15 @@ func (h *Handler) withinLimits(w http.ResponseWriter, r *http.Request, ip string
 func (h *Handler) readPayload(w http.ResponseWriter, r *http.Request) (Payload, bool) {
 	// sendBeacon sends text/plain to avoid a CORS preflight, so any content type is accepted.
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
-	if err != nil {
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
 		h.reject(r, slog.LevelInfo, "payload too large", http.StatusRequestEntityTooLarge, "")
 		http.Error(w, "payload too large", http.StatusRequestEntityTooLarge)
+		return Payload{}, false
+	}
+	if err != nil {
+		h.reject(r, slog.LevelInfo, "unreadable body", http.StatusBadRequest, "")
+		http.Error(w, "unreadable body", http.StatusBadRequest)
 		return Payload{}, false
 	}
 

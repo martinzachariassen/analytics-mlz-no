@@ -5,13 +5,10 @@ const LIMITS = [
     "Returning visitors across days",
     "The visitor id resets every day, by design.",
   ],
-  [
-    "Funnels, session replay, click heatmaps",
-    "Not built. Funnels are on the roadmap, not yet scheduled.",
-  ],
+  ["Funnels, session replay, click heatmaps", "Not built."],
   [
     "Sign-in without GitHub, or separate teams",
-    "GitHub sign-in with one allowlist, and every user sees every site. Another identity provider is planned.",
+    "GitHub sign-in with one allowlist, and every user sees every site.",
   ],
   [
     "Several server instances",

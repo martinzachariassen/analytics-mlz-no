@@ -22,9 +22,17 @@
 | Five series colours | Categories in one chart: top sources over time, the device split | A single-series chart, decoration |
 | Green and red (`--positive`, `--negative`) | Up and down, with an arrow; the live dot; destructive actions | A series, a category |
 
-The landing page (`routes/home.tsx`) is the one place that also uses violet as decoration
-(eyebrows, separators, big numbers), because it introduces the brand. Its dashboard preview
-still follows the up/down rule: the changes there are `<Delta>`s in green and red.
+The landing page (`routes/home.tsx`) is the exception: it wears the mlz.no brand
+([brand v2.0.0](https://mlz.no/brand/BRAND.md), `brand.json` in `martinzachariassen/mlz-no`), so
+it reads as part of mlz.no rather than as the dashboard. The `.landing` class in `index.css`
+swaps the neutral tokens for warm paper and ink, sets `--accent` and `--accent-deep` to the brand
+violet and adds `--tint` (Tailwind `bg-tint`), the violet wash for panels: icon tiles, today's
+salt, the stored row and the closing call to action. Each headline has one word in violet;
+buttons get 4 px corners and the brand's hard violet offset shadow on hover. The type stays the
+dashboard's Geist. Text on `--tint` stays in `--fg`
+or `--fg-secondary`, since `--fg-muted` falls under 4.5:1 there. When the brand changes, copy the
+hex values from `brand.json` into `.landing`. The dashboard preview on the page still follows the
+up/down rule: its changes are `<Delta>`s in green and red.
 
 Why this rule: an analytics dashboard is read for its numbers, so the numbers get the only
 colour on the screen. Primary buttons are already the text colour (`--primary: var(--fg)`), so the
@@ -42,6 +50,7 @@ than a separate blue, keeps the product recognisably mlz where people look most.
 | Comparison | `--chart-2` (= `--fg-muted`), dashed | `traffic-chart.tsx`, inactive sparklines |
 | Categories | `--series-1` … `--series-5` | `top-series-chart.tsx`, `proportion-strip.tsx` |
 | Text in violet (links) | `--accent-deep` | links, landing page |
+| Violet wash (landing page only) | `--tint`, Tailwind `tint` | panels on the landing page, defined only inside `.landing` |
 | Focus and selection | `--ring` (= `--accent`), `::selection` | `index.css` base layer |
 | Up / down | `--positive` / `--negative` (and `--destructive`) | `delta.tsx`, the live dots (realtime, sidebar, `LiveDot` in `waiting-for-data.tsx`), destructive buttons, error notes |
 | Surfaces and text | `--bg`, `--surface`, `--surface-2`, `--border`, `--border-strong`, `--fg`, `--fg-secondary`, `--fg-muted` | everywhere |

@@ -1,11 +1,35 @@
 import { useQuery } from "@tanstack/react-query"
-import { ArrowRight, CircleAlert } from "lucide-react"
+import {
+  ArrowRight,
+  CalendarOff,
+  CircleAlert,
+  Container,
+  Cpu,
+  Database,
+  DatabaseBackup,
+  EyeOff,
+  FileSpreadsheet,
+  Globe,
+  Hourglass,
+  Link2Off,
+  ListFilter,
+  type LucideIcon,
+  Moon,
+  MousePointerClick,
+  Radio,
+  Scale,
+  Sun,
+  Tag,
+  Target,
+  TrendingUp,
+} from "lucide-react"
 import type { ReactNode } from "react"
 import { Link, Navigate, useSearchParams } from "react-router"
 
 import { Wordmark } from "@/components/brand-mark"
 import { Delta } from "@/components/delta"
 import { GitHubIcon } from "@/components/github-icon"
+import { useTheme } from "@/components/theme-provider"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -34,8 +58,9 @@ const FACTS = [
   ["MIT", "open source licence"],
 ] as const
 
-const FLOW: { title: string; text: ReactNode }[] = [
+const FLOW: { icon: LucideIcon; title: string; text: ReactNode }[] = [
   {
+    icon: Globe,
     title: "Browser",
     text: (
       <>
@@ -46,14 +71,17 @@ const FLOW: { title: string; text: ReactNode }[] = [
     ),
   },
   {
+    icon: ListFilter,
     title: "Filter",
     text: "Rate limits, known bots dropped, and the site, URL and Origin must belong together.",
   },
   {
+    icon: Cpu,
     title: "Reduce, in memory",
     text: "IP address to country. User agent to browser, OS and device. Both to a daily visitor hash.",
   },
   {
+    icon: Database,
     title: "Store",
     text: (
       <>
@@ -87,14 +115,17 @@ const SALTS = [
 
 const COUNTING = [
   {
+    icon: CalendarOff,
     title: "Not linkable across days",
     text: "Without yesterday's salt, yesterday's ids cannot be recomputed or tied to today's.",
   },
   {
+    icon: Link2Off,
     title: "Not linkable across sites",
     text: "The site id is part of the hash, so one person has a different id on every site.",
   },
   {
+    icon: Scale,
     title: "The trade-off",
     text: "Someone who visits on three days counts as three visitors. Uniques over several days are the sum of daily uniques.",
   },
@@ -128,26 +159,32 @@ const NEVER_STORED = [
 
 const QUESTIONS = [
   {
+    icon: Radio,
     title: "Who is here right now?",
     text: "Realtime: visitors in the last five minutes, the pages they are on and where they came from.",
   },
   {
+    icon: TrendingUp,
     title: "Is this better than last month?",
     text: "Every number compares with the previous period, or with the same dates last year.",
   },
   {
+    icon: Target,
     title: "Did the launch convert?",
     text: "Goals on an event or a page (/blog/* matches every post), with conversion rate and its change.",
   },
   {
+    icon: MousePointerClick,
     title: "Where does this page's traffic come from?",
     text: "Click any value to filter the whole dashboard by it, or open its detail sheet.",
   },
   {
+    icon: Tag,
     title: "Which plan do people pick?",
     text: "Custom events with properties, from one HTML attribute or mlz.track().",
   },
   {
+    icon: FileSpreadsheet,
     title: "Can I take it to a spreadsheet?",
     text: "Every report exports CSV with the current period, filters and comparison.",
   },
@@ -170,14 +207,17 @@ const STEPS = [
 
 const HOSTING = [
   {
+    icon: Container,
     title: "Anywhere Docker runs",
     text: "A VPS, a home server or Cloud Run. Terraform for Google Cloud is included.",
   },
   {
+    icon: DatabaseBackup,
     title: "Backed up continuously",
     text: "Litestream copies the SQLite file to object storage and restores it when the database is missing.",
   },
   {
+    icon: Hourglass,
     title: "Your retention",
     text: "Keep events forever or set RETENTION_DAYS. Purge a site's events from the command line.",
   },
@@ -327,7 +367,12 @@ export function HomePage() {
   )
 
   return (
-    <div className="flex min-h-svh flex-col bg-background">
+    <div className="landing relative isolate flex min-h-svh flex-col overflow-x-clip bg-background text-fg">
+      {/* Behind the header and hero only. */}
+      <div
+        aria-hidden
+        className="landing-grid absolute inset-x-0 top-0 -z-10 h-[960px]"
+      />
       <header className="mx-auto flex w-full max-w-[1200px] items-center justify-between px-4 pt-7 pb-4 sm:px-8">
         <Link to="/">
           <Wordmark />
@@ -355,6 +400,7 @@ export function HomePage() {
           >
             <GitHubIcon />
           </a>
+          <ThemeToggle />
           {(dev || github) && (
             <Button asChild size="sm" variant="outline">
               <a href={dev ? "/api/auth/dev/login" : "/api/auth/github/login"}>
@@ -368,7 +414,8 @@ export function HomePage() {
       <main className="flex-1">
         <section className="mx-auto grid max-w-[1200px] items-center gap-14 px-4 pt-14 pb-20 sm:px-8 lg:grid-cols-[1.1fr_1fr] lg:pt-24 lg:pb-28">
           <div className="flex flex-col gap-7">
-            <p className="eyebrow rise">
+            <p className="rise flex items-center gap-2 self-start rounded-brand bg-tint px-3 py-2 text-xs font-medium text-fg-secondary">
+              <span className="size-1.5 rounded-full bg-violet" />
               Cookie-free <span className="text-accent-deep">/</span>{" "}
               self-hosted <span className="text-accent-deep">/</span> open
               source
@@ -377,8 +424,7 @@ export function HomePage() {
               className="display rise text-[44px] text-balance sm:text-[64px] lg:text-[76px]"
               style={{ "--i": 1 } as React.CSSProperties}
             >
-              Honest numbers, <span className="text-accent-deep">nothing</span>{" "}
-              more.
+              Honest numbers, <em>nothing</em> more.
             </h1>
             <p
               className="rise max-w-[46ch] text-[17px] leading-relaxed text-fg-secondary"
@@ -392,13 +438,13 @@ export function HomePage() {
               {signIn}
             </div>
             <dl
-              className="rise grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-4"
+              className="rise grid grid-cols-2 gap-px overflow-hidden rounded-brand border bg-border sm:grid-cols-4"
               style={{ "--i": 4 } as React.CSSProperties}
             >
               {FACTS.map(([value, label]) => (
                 <div
                   key={label}
-                  className="flex flex-col-reverse gap-1 bg-background p-4"
+                  className="flex flex-col-reverse gap-1 bg-surface p-4"
                 >
                   <dt className="text-xs text-fg-muted">{label}</dt>
                   <dd className="figure text-[22px] whitespace-nowrap">
@@ -416,18 +462,22 @@ export function HomePage() {
         <Section
           id="how-it-works"
           eyebrow="How it works"
-          title="What happens to one page view"
+          title={
+            <>
+              What happens to <em>one</em> page view
+            </>
+          }
           lede="The IP address and user agent are read once, in memory, to work out a country, a browser and a daily visitor hash. Then they are thrown away. Only one small row reaches the database."
         >
           <div className="flex flex-col gap-8">
-            <ol className="grid gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-2 xl:grid-cols-4">
-              {FLOW.map(({ title, text }, i) => (
-                <li
-                  key={title}
-                  className="flex flex-col gap-2 bg-background p-5"
-                >
-                  <span className="eyebrow text-accent-deep">
-                    {String(i + 1).padStart(2, "0")}
+            <ol className="grid gap-px overflow-hidden rounded-brand border bg-border sm:grid-cols-2 xl:grid-cols-4">
+              {FLOW.map(({ icon, title, text }, i) => (
+                <li key={title} className="flex flex-col gap-2 bg-surface p-5">
+                  <span className="flex items-center justify-between">
+                    <IconTile icon={icon} />
+                    <span className="eyebrow text-accent-deep">
+                      {String(i + 1).padStart(2, "0")}
+                    </span>
                   </span>
                   <h3 className="font-medium">{title}</h3>
                   <p className="text-sm leading-relaxed text-fg-secondary">
@@ -453,13 +503,16 @@ export function HomePage() {
                 <figcaption className="text-xs text-fg-muted">
                   The row it stores
                 </figcaption>
-                <Code>
+                <Code highlight>
                   {STORED_ROW.map(([k, v]) => (
                     <span key={k} className="block">
                       {k.padEnd(9)}{" "}
                       <span className="text-accent-deep">{v}</span>
                       {k === "visitor" && (
-                        <span className="text-fg-muted"> rotates daily</span>
+                        <span className="text-fg-secondary">
+                          {" "}
+                          rotates daily
+                        </span>
                       )}
                     </span>
                   ))}
@@ -470,8 +523,13 @@ export function HomePage() {
         </Section>
 
         <Section
+          tint
           eyebrow="Counting visitors"
-          title="A visitor id that forgets itself every night"
+          title={
+            <>
+              A visitor id that <em>forgets</em> itself every night
+            </>
+          }
           lede="Visitors are counted with a hash instead of a cookie. The salt in it is random, replaced every UTC day, and the old one is deleted."
         >
           <div className="flex flex-col gap-6">
@@ -486,7 +544,7 @@ export function HomePage() {
               {SALTS.map(([day, text, gone]) => (
                 <li
                   key={day}
-                  className="flex flex-col gap-1 rounded-lg border p-4 text-sm"
+                  className={`flex flex-col gap-1 rounded-brand border p-4 text-sm ${gone ? "bg-surface" : "border-transparent bg-tint"}`}
                 >
                   <span
                     className={`font-mono text-xs ${gone ? "text-fg-muted line-through" : "text-accent-deep"}`}
@@ -503,7 +561,11 @@ export function HomePage() {
 
         <Section
           eyebrow="What is stored"
-          title="Everything the server keeps about a page view"
+          title={
+            <>
+              <em>Everything</em> the server keeps about a page view
+            </>
+          }
           lede={
             <>
               This is the whole list. The full version, with the reasons, is in{" "}
@@ -518,7 +580,7 @@ export function HomePage() {
           }
         >
           <div className="flex flex-col gap-8">
-            <div className="overflow-hidden rounded-lg border">
+            <div className="overflow-hidden rounded-brand border">
               <table className="w-full text-left text-sm">
                 <thead className="bg-surface-2 text-xs text-fg-muted">
                   <tr>
@@ -548,8 +610,9 @@ export function HomePage() {
                 {NEVER_STORED.map((text) => (
                   <li
                     key={text}
-                    className="rounded-lg border p-4 text-sm text-fg-secondary"
+                    className="flex items-start gap-3 rounded-brand border bg-surface p-4 text-sm text-fg-secondary"
                   >
+                    <EyeOff className="mt-0.5 size-4 shrink-0 text-accent-deep" />
                     {text}
                   </li>
                 ))}
@@ -564,8 +627,13 @@ export function HomePage() {
         </Section>
 
         <Section
+          tint
           eyebrow="The dashboard"
-          title="Questions it answers"
+          title={
+            <>
+              Questions it <em>answers</em>
+            </>
+          }
           lede="Period, comparison and filters live in the URL, so any view can be bookmarked or shared with anyone else who can sign in. ⌘K and keyboard shortcuts cover the common actions."
         >
           <Cards items={QUESTIONS} columns="sm:grid-cols-2 xl:grid-cols-3" />
@@ -574,7 +642,11 @@ export function HomePage() {
         <Section
           id="self-host"
           eyebrow="Setup"
-          title="Running on your server in three commands"
+          title={
+            <>
+              Running on <em>your</em> server in three commands
+            </>
+          }
         >
           <div className="flex flex-col gap-10">
             <Code>
@@ -613,14 +685,14 @@ export function HomePage() {
               </ol>
               <div className="flex flex-col justify-center gap-3">
                 <Code>
-                  <span className="opacity-55">{"<!-- in <head> -->"}</span>
+                  <span className="text-fg-muted">{"<!-- in <head> -->"}</span>
                   {"\n"}
                   {'<script defer src="https://t.example.com/api/script.js"'}
                   {"\n"}
                   {'        data-site="SITE_ID"></script>'}
                 </Code>
                 <Code>
-                  <span className="opacity-55">{"<!-- a goal -->"}</span>
+                  <span className="text-fg-muted">{"<!-- a goal -->"}</span>
                   {"\n"}
                   {'<button data-mlz-event="signup">Sign up</button>'}
                 </Code>
@@ -629,8 +701,15 @@ export function HomePage() {
           </div>
         </Section>
 
-        <Section eyebrow="Limits" title="When it is not the right tool">
-          <div className="overflow-hidden rounded-lg border">
+        <Section
+          eyebrow="Limits"
+          title={
+            <>
+              When it is <em>not</em> the right tool
+            </>
+          }
+        >
+          <div className="overflow-hidden rounded-brand border">
             <table className="w-full text-left text-sm">
               <thead className="bg-surface-2 text-xs text-fg-muted">
                 <tr>
@@ -656,7 +735,14 @@ export function HomePage() {
           </div>
         </Section>
 
-        <Section eyebrow="FAQ" title="Questions people ask first">
+        <Section
+          eyebrow="FAQ"
+          title={
+            <>
+              Questions people ask <em>first</em>
+            </>
+          }
+        >
           <div className="flex flex-col">
             {FAQ.map(({ q, a }) => (
               <details key={q} className="group border-b py-4 first:pt-0">
@@ -672,11 +758,13 @@ export function HomePage() {
         </Section>
 
         <section className="border-t">
-          <div className="mx-auto flex max-w-[1200px] flex-col items-start gap-5 px-4 py-20 sm:px-8">
-            <p className="eyebrow">Your data, your server</p>
+          <div className="mx-4 my-16 flex max-w-[1200px] flex-col items-start gap-6 rounded-brand bg-tint px-6 py-16 sm:mx-8 sm:px-12 xl:mx-auto">
+            <p className="text-xs font-medium text-fg-secondary">
+              Your data, your server
+            </p>
             <p className="display max-w-[22ch] text-[36px] text-balance sm:text-[48px]">
               One small Go binary and a SQLite file.{" "}
-              <span className="text-fg-muted">Nothing shared with anyone.</span>
+              <em>Nothing shared with anyone.</em>
             </p>
             <div className="flex flex-wrap gap-3">
               <Button asChild size="lg">
@@ -725,22 +813,30 @@ export function HomePage() {
 
 function Section({
   id,
+  tint,
   eyebrow,
   title,
   lede,
   children,
 }: {
   id?: string
+  tint?: boolean
   eyebrow: string
-  title: string
+  title: ReactNode
   lede?: ReactNode
   children: ReactNode
 }) {
   return (
-    <section id={id} className="scroll-mt-6 border-t">
+    <section
+      id={id}
+      className={`scroll-mt-6 border-t ${tint ? "bg-surface" : ""}`}
+    >
       <div className="mx-auto grid max-w-[1200px] gap-10 px-4 py-20 sm:px-8 lg:grid-cols-[1fr_2fr]">
         <div className="flex flex-col gap-4">
-          <p className="eyebrow">{eyebrow}</p>
+          <p className="eyebrow flex items-center gap-2 text-accent-deep">
+            <span className="h-px w-6 bg-violet" />
+            {eyebrow}
+          </p>
           <h2 className="display max-w-[14ch] text-[40px] text-balance sm:text-[48px]">
             {title}
           </h2>
@@ -760,15 +856,16 @@ function Cards({
   items,
   columns = "sm:grid-cols-3",
 }: {
-  items: { title: string; text: string }[]
+  items: { icon: LucideIcon; title: string; text: string }[]
   columns?: string
 }) {
   return (
     <ul
-      className={`grid gap-px self-start overflow-hidden rounded-lg border bg-border ${columns}`}
+      className={`grid gap-px self-start overflow-hidden rounded-brand border bg-border ${columns}`}
     >
-      {items.map(({ title, text }) => (
-        <li key={title} className="flex flex-col gap-2 bg-background p-5">
+      {items.map(({ icon, title, text }) => (
+        <li key={title} className="flex flex-col gap-2 bg-surface p-5">
+          <IconTile icon={icon} />
           <h3 className="font-medium">{title}</h3>
           <p className="text-sm leading-relaxed text-fg-secondary">{text}</p>
         </li>
@@ -777,12 +874,46 @@ function Cards({
   )
 }
 
-function Code({ children }: { children: ReactNode }) {
+function Code({
+  children,
+  highlight,
+}: {
+  children: ReactNode
+  highlight?: boolean
+}) {
   return (
     // Wraps instead of scrolling sideways: a scroll box would need keyboard focus (WCAG).
-    <pre className="rounded-lg border bg-surface-2 p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere text-fg">
+    <pre
+      className={`rounded-brand border p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere text-fg ${highlight ? "border-transparent bg-tint" : "bg-surface-2"}`}
+    >
       <code>{children}</code>
     </pre>
+  )
+}
+
+function IconTile({ icon: Icon }: { icon: LucideIcon }) {
+  return (
+    <span className="grid size-8 place-items-center rounded-brand bg-tint text-accent-deep">
+      <Icon aria-hidden className="size-4" />
+    </span>
+  )
+}
+
+/** The landing page has no user menu, so the theme switch sits in its header. */
+function ThemeToggle() {
+  const { resolvedTheme, toggleTheme } = useTheme()
+  const dark = resolvedTheme === "dark"
+  return (
+    <Button
+      size="icon-sm"
+      variant="ghost"
+      onClick={toggleTheme}
+      aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
+      title={dark ? "Light mode (D)" : "Dark mode (D)"}
+      className="text-fg-secondary hover:text-fg"
+    >
+      {dark ? <Sun /> : <Moon />}
+    </Button>
   )
 }
 
@@ -811,7 +942,7 @@ function DashboardPreview() {
   return (
     <div
       aria-hidden
-      className="pointer-events-none overflow-hidden rounded-xl border border-border-strong bg-surface shadow-(--shadow-pop) select-none"
+      className="pointer-events-none overflow-hidden rounded-brand border border-border-strong bg-surface shadow-(--shadow-pop) select-none"
     >
       <div className="flex items-center justify-between border-b px-5 py-4">
         <span className="display text-[26px]">example.com</span>

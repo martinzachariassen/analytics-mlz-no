@@ -57,7 +57,7 @@ func TestSeedCoverage(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 11, 3, 14, 0, 0, 0, time.UTC)
-	o := Options{Days: 60, DailyVisits: 80, Hostname: "localhost", Now: now, Location: time.UTC, Pixel: true, Spam: true}
+	o := Options{Days: 60, DailyVisits: 80, Hostname: "localhost", Now: now, Location: time.UTC, Spam: true}
 	if _, err := Seed(ctx, st, site.ID, o); err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestSeedCoverage(t *testing.T) {
 	if paths := values("path", store.BreakdownOptions{}); len(paths) <= 100 {
 		t.Errorf("%d paths, want more than one report page of 100", len(paths))
 	} else {
-		for _, p := range []string{"/readme", "/wp-login.php", "/blog/ærlig-talt-om-sqlite"} {
+		for _, p := range []string{"/wp-login.php", "/blog/ærlig-talt-om-sqlite"} {
 			if !paths[p] {
 				t.Errorf("no page views of %s", p)
 			}
@@ -103,7 +103,7 @@ func TestSeedCoverage(t *testing.T) {
 		t.Errorf("devices %v, want other and tablet", dev)
 	}
 	events := values("event", store.BreakdownOptions{})
-	for _, e := range []string{"plan-selected", "signup-start", "email-open", "outbound-link"} {
+	for _, e := range []string{"plan-selected", "signup-start", "outbound-link"} {
 		if !events[e] {
 			t.Errorf("no %s events", e)
 		}

@@ -109,7 +109,7 @@ func TestSiteEndpointsAnswer500WhenSitesCannotBeRead(t *testing.T) {
 		{http.MethodGet, "/api/sites", ""},
 		{http.MethodPost, "/api/sites", `{"domain":"example.com"}`},
 		{http.MethodGet, base, ""},
-		{http.MethodPatch, base, `{"pixel_enabled":true}`},
+		{http.MethodPatch, base, `{"name":"x"}`},
 		{http.MethodDelete, base, ""},
 		{http.MethodGet, base + "/stats?from=2026-11-02", ""},
 		{http.MethodGet, base + "/goals", ""},

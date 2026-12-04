@@ -65,7 +65,7 @@ src/
     error-page.tsx       root errorElement: reloads once on a stale chunk, else shows the error
     app-layout.tsx       auth check + sidebar shell
     sites.tsx            site list
-    settings.tsx         site settings: section nav, tracking, pixel, goals, general, delete
+    settings.tsx         site settings: section nav, tracking, goals, general, delete
     site/layout.tsx      top bar: period, comparison, filters
     site/overview.tsx    overview
     site/realtime.tsx    realtime
@@ -213,8 +213,8 @@ with a retry elsewhere on the page. `title` replaces "Could not load this" (the 
 overview with `?new=1`. A site that has never received an event has nothing to chart, so
 `routes/site/layout.tsx` shows `<WaitingForData>` (`components/waiting-for-data.tsx`) instead of
 any view: a live "Waiting for the first event…" status ("Site added." in front while `new` is
-set), the snippet, custom event examples (`EventSnippets` from `tracking-snippet.tsx`), a link to
-the tracking pixel in settings, and what to check if nothing arrives. When polling sees
+set), the snippet, custom event examples (`EventSnippets` from `tracking-snippet.tsx`) and what
+to check if nothing arrives. When polling sees
 `first_event_at`, the layout swaps in the dashboard, drops `new` (replacing the history entry,
 so Back still leaves the site) and toasts "First event
 received". Settings shows "Waiting for the first event…" until then and "Last event … ago" once
@@ -236,7 +236,7 @@ been purged or aged out by `RETENTION_DAYS` shows it again until the next event.
   properties panel has its own event picker (`?event=`).
 - **Settings** (`routes/settings.tsx`): `SectionNav` (`components/section-nav.tsx`) is a sticky
   column on wide screens and a sideways-scrolling row on narrow ones. It links to `#tracking`,
-  `#pixel`, `#goals`, `#general` and `#danger` (delete, last and apart), marks the current one
+  `#goals`, `#general` and `#danger` (delete, last and apart), marks the current one
   with `aria-current`, and scrolls to the hash, which the router does not.
 - **Every screen has a `PageHeader`**, including "No such site" and the loading fallback, so the
   sidebar can always be opened on a phone. The comparison picker stays in the header on every

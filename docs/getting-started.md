@@ -35,7 +35,7 @@ make dev
 3. `analytics seed` creates `data/dev.db` with four demo sites:
    - "Fjord Labs Blog (demo)" (`localhost`) and "Fjord Labs Docs (demo)" (`docs.localhost`),
      filled with two years of synthetic traffic: growth, weekends, seasonal dips, spikes,
-     returning visitors, long tails, campaigns, custom events, pixel views and a spam burst.
+     returning visitors, long tails, campaigns, custom events and a spam burst.
    - "Old Portfolio (demo)", which went quiet 45 days ago.
    - "Side Project (demo)", which has no events yet.
 
@@ -78,7 +78,7 @@ Open <http://localhost:5173> and click **Open demo dashboard**.
 | **Locations** | Countries and a world map | |
 | **Devices** | Device type, browser, operating system | |
 | **Events** | Custom events and their properties | |
-| **Settings** | Tracking snippet, tracking pixel, goals, site name and domain, delete site | |
+| **Settings** | Tracking snippet, goals, site name and domain, delete site | |
 
 > [!TIP]
 > Everything you choose (period, comparison, interval, filters, an open detail sheet) is stored
@@ -105,7 +105,6 @@ dashboard:
 | Outbound links | `outbound-link` | Events |
 | Campaigns | Page views with `utm_*` tags | Sources |
 | Goals | `/contact` and the `contact-submit` form event | Overview → Goals |
-| Tracking pixel | `GET /api/pixel.gif` (switch on **Tracking pixel** in Settings first) | Realtime, Pages, Events |
 
 Below the cards are a count and log of what this tab sent, an illustration of the dashboard with
 sample data (a period picker; KPIs with sparklines; the traffic chart; tabbed top lists; sources over

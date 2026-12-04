@@ -7,7 +7,6 @@ import { toast } from "sonner"
 
 import { ErrorNote } from "@/components/error-note"
 import { GoalsSettings } from "@/components/goals-settings"
-import { PixelSettings } from "@/components/pixel-settings"
 import { type NavSection, SectionNav } from "@/components/section-nav"
 import { TrackingSnippet } from "@/components/tracking-snippet"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -44,7 +43,6 @@ export function SettingsPage() {
   const site = useSite(id, { live: true })
   const sections: NavSection[] = [
     { id: "tracking", label: "Tracking code" },
-    { id: "pixel", label: "Tracking pixel" },
     { id: "goals", label: "Goals" },
     { id: "general", label: "General" },
     { id: "danger", label: "Delete site" },
@@ -75,14 +73,6 @@ export function SettingsPage() {
               <TrackingSnippet siteId={site.data?.id ?? id} />
             </CardContent>
           </Card>
-        </Section>
-
-        <Section id="pixel">
-          {site.data ? (
-            <PixelSettings site={site.data} />
-          ) : (
-            <Skeleton className="h-40" />
-          )}
         </Section>
 
         <Section id="goals">

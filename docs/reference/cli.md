@@ -151,14 +151,13 @@ shows which feature.
 
 | Site | Domain | Data |
 |---|---|---|
-| Fjord Labs Blog (demo) | `localhost` | Long tails of pages and referrers, three hostnames, UTM campaigns, events with zero to two properties, a few visits split by the session timeout. Goals: `newsletter-signup`, `contact-submit`, `/contact`, `/pricing/enterprise` (never reached). **Tracking pixel** on, with README views and email opens through image proxies. A spam burst on admin paths three days ago, for `events purge` |
+| Fjord Labs Blog (demo) | `localhost` | Long tails of pages and referrers, three hostnames, UTM campaigns, events with zero to two properties, a few visits split by the session timeout. Goals: `newsletter-signup`, `contact-submit`, `/contact`, `/pricing/enterprise` (never reached). A spam burst on admin paths three days ago, for `events purge` |
 | Fjord Labs Docs (demo) | `docs.localhost` | Developer traffic, a `search` event with many values. Goals: `copy-code`, `/docs/*`, `/docs/*/install` |
 | Old Portfolio (demo) | `old.localhost` | Traffic that stops 45 days ago |
 | Side Project (demo) | `side.localhost` | No events, so the dashboard shows onboarding |
 
-A demo site that already exists is left alone unless
-you pass `-reset`, which deletes it and its events first. An older name is updated, though, and
-the blog's pixel is switched on.
+A demo site that already exists is left alone unless you pass `-reset`, which deletes it and
+its events first. An older name is updated, though.
 
 With `-live` it then keeps going until <kbd>Ctrl+C</kbd>: new visits arrive at the rate the
 seeded traffic has for the current hour, at least one a minute per site (not Old Portfolio or

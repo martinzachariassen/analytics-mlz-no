@@ -126,13 +126,7 @@ describe("SettingsPage", () => {
     const links = Array.from(nav.querySelectorAll("a")).map(
       (a) => a.textContent
     )
-    expect(links).toEqual([
-      "Tracking code",
-      "Tracking pixel",
-      "Goals",
-      "General",
-      "Delete site",
-    ])
+    expect(links).toEqual(["Tracking code", "Goals", "General", "Delete site"])
     expect(
       screen
         .getByRole("link", { name: "Tracking code" })

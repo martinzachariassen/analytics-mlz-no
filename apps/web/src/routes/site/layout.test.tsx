@@ -16,7 +16,6 @@ const waiting: Site = {
   name: "Blog",
   domain: "blog.example",
   created_at: "2026-11-12T10:00:00Z",
-  pixel_enabled: false,
   first_event_at: null,
   last_event_at: null,
 }
@@ -141,7 +140,7 @@ describe("SiteLayout", () => {
     expect(screen.getByRole("link", { name: /Back to sites/ })).toBeTruthy()
   })
 
-  it("says the site was just added, with events and pixel help", async () => {
+  it("says the site was just added, with custom event help", async () => {
     mockFetch({ "/api/sites/abc": waiting })
     renderInSite(layout, "/sites/abc?new=1")
     expect((await screen.findByRole("status")).textContent).toContain(
@@ -149,9 +148,6 @@ describe("SiteLayout", () => {
     )
     expect(screen.getByRole("heading", { name: "Install Blog" })).toBeTruthy()
     expect(screen.getByText(/mlz\?\.track/)).toBeTruthy()
-    expect(
-      screen.getByRole("link", { name: "tracking pixel" }).getAttribute("href")
-    ).toBe("/sites/abc/settings#pixel")
   })
 
   it("drops ?new once the site has data, without a history entry", async () => {

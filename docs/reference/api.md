@@ -112,7 +112,7 @@ plain DNS hostnames are dropped. `/api/auth/*` is rate limited per IP (5/s, burs
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/api/auth/config` | `{"providers": ["github"]}` — enabled sign-in options (`["dev"]` with `DEV_LOGIN=1`, `[]` with none) |
+| `GET` | `/api/auth/config` | `{"providers": ["github"], "public_url": "https://analytics.example.com"}` — enabled sign-in options (`["dev"]` with `DEV_LOGIN=1`, `[]` with none) and `PUBLIC_URL`. The dashboard links to `<public_url>/api/auth/<provider>/login`, so sign-in also works when the dashboard was opened on another host that serves it (a tracker alias, `<site>.web.app`) |
 | `GET` | `/api/auth/github/login` | Redirects to GitHub (OAuth with PKCE); returns to `PUBLIC_URL/` when done. Starting a sign-in ends any existing session; a link from another site (`Sec-Fetch-Site: cross-site`) while signed in goes to the dashboard instead |
 | `GET` | `/api/auth/github/callback` | OAuth callback (configure this URL in the GitHub OAuth App) |
 | `GET` | `/api/auth/dev/login`, `/api/auth/dev/callback` | Only with `DEV_LOGIN=1`: signs in as `dev` without a provider. Refused (`403`) unless the connection comes from the loopback interface |

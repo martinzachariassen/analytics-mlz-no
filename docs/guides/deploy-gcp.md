@@ -135,7 +135,8 @@ extra_domains = ["t.example.com"]         # same content, script and events
 Ad blockers often filter hostnames that contain "analytics", so sites may load
 `https://t.example.com/api/script.js` instead. Do not redirect one host to the other: a redirect
 breaks `POST /api/event` and `sendBeacon`. Sign-in only works on `domain`, because a GitHub OAuth App
-has one callback URL. Add one CNAME per host from `terraform output dns_records`.
+has one callback URL; the sign-in buttons therefore always start on `PUBLIC_URL`, so signing in from
+the dashboard on `t.example.com` or `<site>.web.app` ends on `domain`. Add one CNAME per host from `terraform output dns_records`.
 
 To make the dashboard's "Tracking code" page hand out the short host, build it with
 `TRACKER_ORIGIN`: `make deploy-web TRACKER_ORIGIN=https://t.example.com` (it becomes

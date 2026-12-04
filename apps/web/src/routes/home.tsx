@@ -300,6 +300,10 @@ export function HomePage() {
   const github = config.data?.providers.includes("github")
   // Local development (DEV_LOGIN=1): one click, no account needed.
   const dev = config.data?.providers.includes("dev")
+  // Absolute on PUBLIC_URL: the OAuth callback only works on that host, and the dashboard is
+  // also served on others (the tracker alias, the web.app address).
+  const loginURL = (provider: string) =>
+    `${config.data?.public_url ?? ""}/api/auth/${provider}/login`
 
   const signIn = (
     <div className="flex flex-col gap-3">
@@ -333,7 +337,7 @@ export function HomePage() {
       <div className="flex flex-wrap gap-3">
         {dev && (
           <Button asChild size="lg" className="group">
-            <a href="/api/auth/dev/login">
+            <a href={loginURL("dev")}>
               Open demo dashboard
               <ArrowRight className="transition-transform group-hover:translate-x-0.5" />
             </a>
@@ -342,7 +346,7 @@ export function HomePage() {
         {github && (
           <Button asChild size="lg">
             {/* Full page navigation: the server redirects to GitHub. */}
-            <a href="/api/auth/github/login">
+            <a href={loginURL("github")}>
               <GitHubIcon />
               Sign in with GitHub
             </a>
@@ -403,9 +407,7 @@ export function HomePage() {
           <ThemeToggle />
           {(dev || github) && (
             <Button asChild size="sm" variant="outline">
-              <a href={dev ? "/api/auth/dev/login" : "/api/auth/github/login"}>
-                Sign in
-              </a>
+              <a href={loginURL(dev ? "dev" : "github")}>Sign in</a>
             </Button>
           )}
         </nav>

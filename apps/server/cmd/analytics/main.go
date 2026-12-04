@@ -5,6 +5,7 @@
 //	analytics sites list
 //	analytics events purge -site ID -from 2026-11-01 -to 2026-11-02 [-path /x]   delete spam
 //	analytics sessions revoke [-user LOGIN]   sign a user (or everyone) out everywhere
+//	analytics db check [-path FILE]           verify a database file (backup.sh runs it on every backup)
 //	analytics seed [-days 730] [-scale 1] [-reset] [-live [-demo ADDR]]   demo sites with synthetic data for local development
 //	analytics version                         print the version
 package main
@@ -128,8 +129,10 @@ func run(args []string, log *slog.Logger, level *slog.LevelVar) error {
 		return sessions(cfg, args)
 	case "seed":
 		return seed(cfg, args)
+	case "db":
+		return dbCmd(cfg, args)
 	default:
-		return fmt.Errorf("unknown command %q (want: serve, sites, events, sessions, seed, version)", cmd)
+		return fmt.Errorf("unknown command %q (want: serve, sites, events, sessions, db, seed, version)", cmd)
 	}
 }
 
@@ -316,6 +319,22 @@ func sessions(cfg config.Config, args []string) error {
 		return err
 	}
 	fmt.Printf("Revoked %d sessions.\n", n)
+	return nil
+}
+
+// dbCmd works on the database file itself. "check" verifies it without changing it: the
+// backup job runs it on every restored copy before uploading, so a damaged file fails the job.
+func dbCmd(cfg config.Config, args []string) error {
+	if len(args) == 0 || args[0] != "check" {
+		return errors.New("usage: analytics db check [-path FILE]")
+	}
+	fs := flag.NewFlagSet("db check", flag.ExitOnError)
+	path := fs.String("path", cfg.DatabasePath, "database file (default: DATABASE_PATH)")
+	_ = fs.Parse(args[1:])
+	if err := store.Check(context.Background(), *path); err != nil {
+		return fmt.Errorf("%s: %w", *path, err)
+	}
+	fmt.Printf("%s: ok\n", *path)
 	return nil
 }
 

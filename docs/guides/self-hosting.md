@@ -110,13 +110,18 @@ the server. Otherwise every visitor looks like the proxy. See [configuration.md]
 - Set `LITESTREAM_REPLICA_URL` (for example `s3://bucket/analytics` or `gs://bucket/analytics`)
   for continuous replication. The image restores from the replica on start when the database
   file is missing. S3 and GCS credentials are listed in
-  [configuration.md](../reference/configuration.md#environment-variables).
+  [configuration.md](../reference/configuration.md#environment-variables). With a replica set,
+  the server answers each event only once it is in the replica (`LITESTREAM_SOCKET`, set by the
+  image), so a crash cannot lose accepted events.
 - Set `REQUIRE_REPLICA=1` once the replica holds data. A missing database with an empty replica
   then stops the container instead of starting it empty.
 - Without Litestream, use `sqlite3 analytics.db ".backup backup.db"`. Copying the file of a
   running server can give an inconsistent copy, because the database runs in WAL mode.
+- Check a backup before you rely on it: `analytics db check -path backup.db` (see the
+  [CLI reference](../reference/cli.md#db-check)).
 - `infra/docker/test-restore.sh` checks backup and restore against the local image, and
-  `infra/docker/test-backup.sh` checks the standalone backup script (`backup.sh`).
+  `infra/docker/test-backup.sh` checks the standalone backup script (`backup.sh`), including
+  that every accepted event is in the replica even when the container is killed.
 
 ## Next steps
 

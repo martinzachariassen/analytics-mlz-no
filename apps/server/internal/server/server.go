@@ -16,6 +16,7 @@ import (
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/geo"
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/httpx"
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/ingest"
+	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/replica"
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/script"
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/store"
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/visitor"
@@ -45,6 +46,14 @@ func New(cfg config.Config, st *store.Store, authn *auth.Service, loc *geo.Locat
 	if cfg.MaxDatabaseMB > 0 {
 		g := &sizeGuard{size: st.Size, max: int64(cfg.MaxDatabaseMB) << 20, interval: 30 * time.Second, log: log}
 		events.Paused = g.Paused
+	}
+	if cfg.LitestreamSocket != "" {
+		// Longer than the handler's own wait, so a slow upload still finishes for later events.
+		if r, err := replica.New(cfg.LitestreamSocket, cfg.DatabasePath, 5*time.Second, log); err != nil {
+			log.Error("replica sync disabled", "err", err)
+		} else {
+			events.Replica = r
+		}
 	}
 	if cfg.IngestRate > 0 {
 		events.Global = rate.NewLimiter(rate.Limit(cfg.IngestRate), 2*cfg.IngestRate)

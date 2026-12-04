@@ -48,6 +48,11 @@ type Store interface {
 	InsertEvent(ctx context.Context, e store.Event) error
 }
 
+// Replica replicates the database (package replica).
+type Replica interface {
+	Sync(ctx context.Context) error
+}
+
 // VisitorHasher computes anonymous visitor ids.
 type VisitorHasher interface {
 	ID(ctx context.Context, siteID, ip, userAgent string) (int64, error)
@@ -64,6 +69,10 @@ type VisitorHasher interface {
 //     so a script replaying one visitor cannot inflate counts and gets no signal.
 //   - WriteSlots: bounds concurrent inserts; a request that waits too long gets 503.
 //   - Paused: when it reports true (e.g. the database is over its size limit), 503.
+//
+// With Replica set, a stored event is answered only once it is in the replica (or after
+// syncWait), so an accepted event does not live only on the instance. On Cloud Run the
+// instance has CPU only while a request is open, which is also what lets the upload run.
 type Handler struct {
 	Store          Store
 	Visitors       VisitorHasher
@@ -74,6 +83,7 @@ type Handler struct {
 	VisitorLimiter *httpx.RateLimiter
 	WriteSlots     chan struct{}
 	Paused         func() bool
+	Replica        Replica
 	ProxyHops      int
 	Log            *slog.Logger
 	Now            func() time.Time
@@ -81,6 +91,10 @@ type Handler struct {
 
 // writeWait is how long a request waits for a free write slot before giving up.
 const writeWait = 2 * time.Second
+
+// syncWait is how long a stored event waits for the replica. The event is committed either
+// way; past this the request is answered and Litestream's own interval replicates it.
+const syncWait = 2 * time.Second
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	setCORS(w)
@@ -161,7 +175,6 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		select {
 		case h.WriteSlots <- struct{}{}:
 			t.Stop()
-			defer func() { <-h.WriteSlots }()
 		case <-t.C:
 			h.reject(r, slog.LevelDebug, "write queue full", http.StatusServiceUnavailable, ev.SiteID)
 			unavailable(w)
@@ -171,12 +184,27 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := h.Store.InsertEvent(r.Context(), ev); err != nil {
+	if err := h.insert(r.Context(), ev); err != nil {
 		h.Log.Error("insert event", "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+	if h.Replica != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), syncWait)
+		// Failures are logged by the replica package; the event is stored, so it is still a 202.
+		_ = h.Replica.Sync(ctx)
+		cancel()
+	}
 	w.WriteHeader(http.StatusAccepted)
+}
+
+// insert stores ev and frees the write slot taken for it. The slot is freed before the wait for
+// the replica, so a slow upload never holds up other inserts.
+func (h *Handler) insert(ctx context.Context, ev store.Event) error {
+	if h.WriteSlots != nil {
+		defer func() { <-h.WriteSlots }()
+	}
+	return h.Store.InsertEvent(ctx, ev)
 }
 
 func unavailable(w http.ResponseWriter) {

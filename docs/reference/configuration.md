@@ -28,6 +28,7 @@ Read by `apps/server/internal/config/config.go`, except `LITESTREAM_REPLICA_URL`
 | `ALLOWED_GITHUB_USERS` | – | Comma-separated GitHub users allowed to sign in, each `username` or `username:id` (the numeric account id). The first sign-in of an account needs the `username:id` form; see [self-hosting](../guides/self-hosting.md#3-dashboard-sign-in-github). Checked on every request: removing an entry signs that user out |
 | `LITESTREAM_REPLICA_URL` | – | Docker image only: continuous backup, e.g. `gs://bucket/analytics` or `s3://bucket/analytics`. S3 needs `LITESTREAM_ACCESS_KEY_ID` and `LITESTREAM_SECRET_ACCESS_KEY` (or the `AWS_*` variables); GCS outside Google Cloud needs `GOOGLE_APPLICATION_CREDENTIALS` pointing at a mounted service-account key |
 | `REQUIRE_REPLICA` | `0` | Docker image only: `1` makes a missing database plus an empty replica a startup error instead of a fresh, empty start. Leave it `0` for the very first start; set it once the replica holds data, so a lost replica stops the server instead of quietly starting with nothing. Without `LITESTREAM_REPLICA_URL` it is a startup error too, so a forgotten URL cannot start an unreplicated server |
+| `LITESTREAM_SOCKET` | – (Docker with `LITESTREAM_REPLICA_URL`: `/tmp/litestream.sock`) | Litestream's control socket. When set, `POST /api/event` answers a stored event only once Litestream has it in the replica (at most 2 seconds; the event is stored either way), so an accepted event never lives only on the server. `entrypoint.sh` sets it whenever it runs Litestream, and `litestream.yml` opens the socket at that path; you never set it yourself. A failing sync is logged once (`replica sync failed`) and once more when it works again |
 | `DEV_LOGIN` | – | `1` signs everyone in as `dev`. Local development only: refused unless `PUBLIC_URL` is on `localhost` and GitHub sign-in is off, and the dev sign-in only answers connections from the loopback interface. Also required for `analytics seed -reset` |
 
 > [!WARNING]
@@ -52,6 +53,7 @@ Read by `apps/server/internal/config/config.go`, except `LITESTREAM_REPLICA_URL`
 | (Secret Manager `github-client-secret`) | `GITHUB_CLIENT_SECRET` | placeholder; see [deploy guide](../guides/deploy-gcp.md#3-github-client-secret) |
 | `replica_path` (in bucket `<project_id>-db`) | `LITESTREAM_REPLICA_URL` (`gs://<project_id>-db/<replica_path>`, service and backup job) | `analytics` |
 | `require_replica` | `REQUIRE_REPLICA` on the service, `BACKUP_EXPECT_DATA` on the backup job | `false` |
+| `offsite_backup_project`, `offsite_backup_location` | `OFFSITE_BACKUP_BUCKET` on the backup job (`<project_id>-backups-offsite`, in that project and location) | – (no off-site copy) |
 
 `require_replica` must stay `false` for the very first deploy, because the replica is empty by
 design. Set it to `true` once the service has data: a lost replica then stops the service from
@@ -60,8 +62,10 @@ Change `replica_path` only when restoring from a backup file; see
 [the runbook](../operations/runbook.md#restore-the-database-from-a-backup).
 
 Other variables only affect infrastructure: `project_id` (required), `region`, `scheduler_region`, `service_name`,
-`extra_domains`, `alert_email`, `backup_hourly_retention_days`, `backup_daily_retention_days` and
-`github_repository` (`owner/name`; lets that repository's `production` environment deploy from
+`extra_domains`, `alert_email`, `backup_hourly_retention_days`, `backup_daily_retention_days`,
+`offsite_backup_retention_days` (default 90: no off-site file can be deleted before then),
+`offsite_backup_locked` (default `false`; `true` locks that retention for good, see the
+[deploy guide](../guides/deploy-gcp.md#off-site-backup-copy)) and `github_repository` (`owner/name`; lets that repository's `production` environment deploy from
 GitHub Actions, empty by default).
 
 ## GitHub repository variables (Deploy workflow)
@@ -89,7 +93,8 @@ from `terraform output github_deploy_variables`; see the
 
 ## Backup job (`backup.sh`)
 
-`infra/docker/backup.sh` restores the newest state from the Litestream replica and uploads it as
+`infra/docker/backup.sh` restores the newest state from the Litestream replica, checks it with
+`analytics db check` (a damaged database fails the job and is never uploaded) and uploads it as
 a gzipped SQLite file. Terraform runs it as a Cloud Run Job (`infra/terraform/main/backup.tf`).
 
 | Variable | Default | Description |
@@ -97,6 +102,8 @@ a gzipped SQLite file. Terraform runs it as a Cloud Run Job (`infra/terraform/ma
 | `LITESTREAM_REPLICA_URL` | – | Required. The replica to restore from, as for the server |
 | `BACKUP_BUCKET` | – | Bucket to upload to, with the job's service account (from the metadata server). Required unless `BACKUP_DEST_DIR` is set |
 | `BACKUP_DEST_DIR` | – | Writes to this local folder instead of a bucket, for tests (`infra/docker/test-backup.sh`) |
+| `OFFSITE_BACKUP_BUCKET` | – | Bucket in another project that also gets every **daily** backup (hourly ones stay in `BACKUP_BUCKET`). Terraform sets it from `offsite_backup_project` |
+| `OFFSITE_BACKUP_DEST_DIR` | – | Local folder for the off-site copy instead of a bucket, for tests |
 | `BACKUP_EXPECT_DATA` | `0` | `1` makes an empty replica an error instead of a skipped backup: once a service has data, an empty replica means it was lost. Terraform sets it from `require_replica` |
 
 ## `PROXY_HOPS`

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -470,6 +471,77 @@ func TestWriteSlotsCancelledRequestStoresNothing(t *testing.T) {
 	h.ServeHTTP(httptest.NewRecorder(), req.WithContext(ctx))
 	if len(rec.events) != 0 {
 		t.Fatal("stored an event without a write slot")
+	}
+}
+
+type fakeReplica struct {
+	err   error
+	block bool
+	calls int
+	// events is how many events were stored when Sync was called.
+	events  int
+	rec     *recordingStore
+	slots   chan struct{}
+	slotted int
+}
+
+func (f *fakeReplica) Sync(ctx context.Context) error {
+	f.calls++
+	f.events = len(f.rec.events)
+	f.slotted = len(f.slots)
+	if f.block {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	return f.err
+}
+
+func TestStoredEventWaitsForReplica(t *testing.T) {
+	h, rec, site := setup(t)
+	h.WriteSlots = make(chan struct{}, 1)
+	f := &fakeReplica{rec: rec, slots: h.WriteSlots}
+	h.Replica = f
+	if w := post(h, `{"site":"`+site.ID+`","url":"https://example.com/"}`, chromeUA, ""); w.Code != http.StatusAccepted {
+		t.Fatalf("status = %d, body = %s", w.Code, w.Body)
+	}
+	if f.calls != 1 || f.events != 1 {
+		t.Fatalf("Sync called %d times with %d events stored; want once, after the insert", f.calls, f.events)
+	}
+	if f.slotted != 0 {
+		t.Fatal("the write slot was still held while waiting for the replica")
+	}
+}
+
+// The event is committed before the sync, so a failing or slow replica still gets a 202.
+func TestReplicaFailureStillAccepts(t *testing.T) {
+	h, rec, site := setup(t)
+	h.Replica = &fakeReplica{rec: rec, err: errors.New("litestream down")}
+	if w := post(h, `{"site":"`+site.ID+`","url":"https://example.com/"}`, chromeUA, ""); w.Code != http.StatusAccepted {
+		t.Fatalf("status = %d, want 202", w.Code)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/event", strings.NewReader(`{"site":"`+site.ID+`","url":"https://example.com/b"}`))
+	req.Header.Set("User-Agent", chromeUA)
+	req.Header.Set("Origin", "https://example.com")
+	ctx, cancel := context.WithTimeout(req.Context(), 20*time.Millisecond)
+	defer cancel()
+	h.Replica = &fakeReplica{rec: rec, block: true}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req.WithContext(ctx))
+	if w.Code != http.StatusAccepted || len(rec.events) != 2 {
+		t.Fatalf("status = %d with %d events; want 202 and both stored", w.Code, len(rec.events))
+	}
+}
+
+// Requests that store nothing do not wait for the replica.
+func TestDroppedEventsSkipReplica(t *testing.T) {
+	h, rec, site := setup(t)
+	f := &fakeReplica{rec: rec}
+	h.Replica = f
+	post(h, `{"site":"`+site.ID+`","url":"https://example.com/"}`, "curl/8.0", "")
+	post(h, `{"site":"nope","url":"https://example.com/"}`, chromeUA, "")
+	if f.calls != 0 {
+		t.Fatalf("Sync called %d times for events that were not stored", f.calls)
 	}
 }
 

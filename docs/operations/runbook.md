@@ -1,7 +1,8 @@
 # Runbook
 
 > **TL;DR** — Production is one Cloud Run instance with SQLite. Litestream replicates the
-> database to GCS, and hourly and daily backup files are kept as well. Quick health check:
+> database to GCS before each event is answered, and hourly and daily backup files are kept as
+> well (the daily ones also off-site, when `offsite_backup_project` is set). Quick health check:
 >
 > ```sh
 > curl -s -o /dev/null -w '%{http_code}\n' https://<domain>/api/auth/me   # 401 = API is up
@@ -111,13 +112,18 @@ A wrong value also breaks per-client rate limiting.
 
 ### Restore the database from a backup
 
-Two kinds of backup exist:
+Three kinds of backup exist:
 
-- **Litestream replica** in the bucket `<project_id>-db`. It trails the live database by about a second.
+- **Litestream replica** in the bucket `<project_id>-db`. Every event the server accepted is
+  already in it: `POST /api/event` waits for the upload before it answers (`LITESTREAM_SOCKET`).
 - **Standalone backup files** in `<project_id>-backups`. The Cloud Run Job `analytics-backup`
-  restores the replica every hour and every day and writes a gzipped SQLite file. `hourly/` is
-  kept 3 days and `daily/` 90 days (`backup_*_retention_days`). These files survive damage to the
-  replica.
+  restores the replica every hour and every day, checks it with `analytics db check` and writes a
+  gzipped SQLite file. `hourly/` is kept 3 days and `daily/` 90 days (`backup_*_retention_days`).
+  These files survive damage to the replica.
+- **Off-site daily files** in `<project_id>-backups-offsite`, in the project
+  `offsite_backup_project` and another region, when that is set. The same daily file, kept
+  `offsite_backup_retention_days` (90) and impossible to delete before then. They survive losing
+  this project or region; see the [deploy guide](../guides/deploy-gcp.md#off-site-backup-copy).
 
 To inspect a backup locally:
 
@@ -146,9 +152,14 @@ To restore production on Cloud Run:
    gcloud storage ls gs://<project_id>-backups/hourly/ gs://<project_id>-backups/daily/
    gcloud storage cp gs://<project_id>-backups/daily/<file>.db.gz . && gunzip <file>.db.gz
    ```
-3. **Check it.** `ts` is in milliseconds:
+   If this project's buckets are gone or not to be trusted, take the file from the off-site
+   bucket instead (`gs://<project_id>-backups-offsite/daily/`, with an account that can read the
+   off-site project). Coldline charges a small fee per GB read.
+3. **Check it.** Every uploaded file already passed this check when it was written; run it again
+   on the copy you are about to use. `ts` is in milliseconds:
    ```sh
-   sqlite3 <file>.db 'PRAGMA integrity_check; SELECT count(*), max(ts) FROM events'
+   go run ./apps/server/cmd/analytics db check -path <file>.db
+   sqlite3 <file>.db 'SELECT count(*), max(ts) FROM events'
    ```
 4. **Seed a new replica path** from the file, so nothing old is restored over it:
    ```sh
@@ -248,6 +259,12 @@ Sessions also expire by themselves after 7 days without use, and 30 days after s
    with the service.
 3. If it failed with "the replica is empty but BACKUP_EXPECT_DATA=1", the replica has lost its
    data: follow [Restore the database from a backup](#restore-the-database-from-a-backup).
+   If it failed with "restored database failed the integrity check", the replica holds a damaged
+   database. Nothing was uploaded, so the existing files are still good: restore from the newest
+   one the same way.
+   If only the daily run fails after "wrote daily/…", the off-site upload failed. Check that the
+   bucket in `offsite_backup_project` still exists and that the `analytics-backup` service
+   account still has `roles/storage.objectCreator` on it (`terraform plan` shows drift).
 4. Re-run it, or take a backup by hand at any time (the job is named `<service_name>-backup`,
    `analytics-backup` by default):
    `gcloud run jobs execute analytics-backup --args daily --region <region> --project <project_id>`.
@@ -315,7 +332,7 @@ own. Until then, the alert emails at most once an hour.
 |---|---|
 | After the first deploy and after changing `PROXY_HOPS` | Compare your own country and visitor count against a visit you made yourself |
 | Now and then | Skim the top referrers and paths in the dashboard for things you do not recognise |
-| Monthly | Check that `daily/` in `<project_id>-backups` has recent files. Check the bill |
+| Monthly | Check that `daily/` in `<project_id>-backups` (and in `<project_id>-backups-offsite`, if set) has recent files. Check the bill |
 | Once a year | Renew `Expires` in `apps/web/public/.well-known/security.txt` |
 | Always | Keep Dependabot and `govulncheck` (CI) enabled |
 
@@ -324,13 +341,17 @@ own. Until then, the alert emails at most once an hour.
 - **Scale to zero:** the first request after an idle period waits for a cold start (1–3 s,
   including the database restore). Events are not lost, because the request waits.
 - **Replication between requests:** with request-based billing, the instance has almost no CPU
-  between requests, so Litestream can fall behind. If an instance dies without SIGTERM, the last
-  seconds of events can be lost.
+  between requests, so Litestream's own one-second interval does not run then. That no longer
+  risks events: `POST /api/event` asks Litestream to replicate and answers only once the event
+  is in the bucket, while the request still keeps the CPU on. If that takes longer than
+  2 seconds, or Litestream is not reachable, the event is answered anyway and logged once as
+  `replica sync failed` (which the "server logged an error" alert reports). Such an event is
+  stored but waits for the next request or SIGTERM, as every event did before.
 - **Deploys:** Cloud Run briefly runs the old and new revision side by side. The new one restores
   from the replica while the old one still serves, so events from those few seconds can be lost.
   Deploy when traffic is quiet (with the Deploy workflow: merge to `main` when traffic is quiet).
 - **What the backups cover:** together, the replica and the backup files lose at most the events
-  from the two cases above. Older events are never lost, because every daily file contains all of
+  from the deploy case and from a failed sync. Older events are never lost, because every daily file contains all of
   them (with `retention_days = 0`).
 - **One instance:** `max_instance_count = 1`, because SQLite has a single writer. This handles
   far more than personal traffic needs. The cap is not absolute: a burst of requests on a cold

@@ -66,9 +66,14 @@ sequenceDiagram
     R->>R: peer + client rate limits, bot check, site/host/Origin match
     R->>D: salt for today (cached) → visitor id = hash(salt, site, ip, ua)
     R->>D: INSERT event (no ip, no user agent)
+    R->>L: POST /sync (wait), on Litestream's control socket
+    L-->>R: in the bucket
     R-->>B: 202
-    D-->>L: WAL frames, every second
 ```
+
+The server answers only once the event is in the replica (at most 2 seconds; the event is stored
+either way). On Cloud Run the instance has CPU only while a request is open, so this is also
+what lets the upload run at once. Litestream's own one-second interval covers everything else.
 
 The IP address exists only inside the request: it keys the rate limiters, resolves to a country
 and goes into the hash. Nothing writes it down. [docs/privacy.md](docs/privacy.md) lists every
@@ -82,16 +87,20 @@ flowchart TB
         S[analytics serve] --- F[(/data/analytics.db on the in-memory disk)]
         LS[litestream replicate] --- F
     end
-    LS -->|every second| RB[(gs://project-db/analytics)]
+    S -->|POST /sync per event| LS
+    LS -->|per event + every second| RB[(gs://project-db/analytics)]
     RB -->|restore on cold start| F
-    J[Cloud Run job: backup.sh, hourly + daily] -->|restore| RB
+    J[Cloud Run job: backup.sh, hourly + daily] -->|restore + analytics db check| RB
     J -->|gzip, create-only| BB[(gs://project-backups/hourly, daily)]
+    J -.->|daily, create-only, retention| OB[(other project + region:<br/>gs://project-backups-offsite/daily)]
 ```
 
 - The instance is the single writer, so `max_instance_count = 1`. Scale to zero is fine: the
   first request waits for the restore (a second or two).
 - The replica is the primary durability mechanism. The standalone backup files defend against a
-  damaged or deleted replica. With `require_replica = true`, an empty replica stops the instance
+  damaged or deleted replica, and every one has passed `analytics db check`. The optional
+  off-site copy of the daily file (`offsite_backup_project`) defends against losing the whole
+  project or region. With `require_replica = true`, an empty replica stops the instance
   and fails the backup job instead of starting fresh. The
   [runbook](docs/operations/runbook.md) has the restore playbook.
 - Self-hosters get the same binary and scripts in `docker-compose.yml`, with any Litestream
@@ -106,11 +115,12 @@ What the server defends against, and what it does not, is in the
 
 | Package | What lives there |
 |---|---|
-| `cmd/analytics` | `main.go`: the binary. Subcommands `serve` (default), `sites add|list`, `events purge`, `sessions revoke`, `seed`, `version`. Starts the maintenance loop (`maintenance.go`: salt rotation at UTC midnight, expired sessions, `RETENTION_DAYS`) and graceful shutdown |
+| `cmd/analytics` | `main.go`: the binary. Subcommands `serve` (default), `sites add|list`, `events purge`, `sessions revoke`, `db check`, `seed`, `version`. Starts the maintenance loop (`maintenance.go`: salt rotation at UTC midnight, expired sessions, `RETENTION_DAYS`) and graceful shutdown |
 | `cmd/loadtest` | Ingest load generator |
 | `internal/config` | `Load()` reads every environment variable. The single source of configuration |
 | `internal/server` | `New()` wires all routes and middleware. Start reading here. `sizeguard.go` pauses ingestion when `MAX_DATABASE_MB` is exceeded |
-| `internal/ingest` | `Handler` for `POST /api/event`. The abuse checks in order, `isBot`, `buildEvent` (validation and normalisation, cleaning with `internal/text`), prop parsing |
+| `internal/ingest` | `Handler` for `POST /api/event`. The abuse checks in order, `isBot`, `buildEvent` (validation and normalisation, cleaning with `internal/text`), prop parsing, then the insert and the wait for the replica |
+| `internal/replica` | `Syncer.Sync`: asks Litestream (`POST /sync` with wait, on `LITESTREAM_SOCKET`) to replicate now. Concurrent callers share syncs, at most one runs at a time; failures are logged on change, not per event |
 | `internal/visitor` | `Hasher.ID`: SHA-256 of daily salt, site id, IP and user agent, truncated to 63 bits |
 | `internal/geo` | `Locator.Country`: local MaxMind/DB-IP lookup. Returns `""` without a database |
 | `internal/httpx` | `ClientIP` and `PeerIP` (`X-Forwarded-For` with `PROXY_HOPS`), `RateLimiter`, `ReadJSON`, `WriteJSON` and `AcceptsGzip` |
@@ -139,9 +149,9 @@ See [docs/development/dashboard.md](docs/development/dashboard.md).
 
 | Path | What |
 |---|---|
-| `infra/docker` | `Dockerfile` (dashboard build, static binary with it embedded, DB-IP database, Litestream), `entrypoint.sh` (Litestream restore and replicate, `REQUIRE_REPLICA`), `docker-compose.yml` (hardened; settings from `.env`, template `.env.example`), `backup.sh` (the standalone backup job), `test-restore.sh`, `test-backup.sh` |
+| `infra/docker` | `Dockerfile` (dashboard build, static binary with it embedded, DB-IP database, Litestream), `entrypoint.sh` (Litestream restore and replicate, `REQUIRE_REPLICA`, `LITESTREAM_SOCKET`), `docker-compose.yml` (hardened; settings from `.env`, template `.env.example`), `backup.sh` (the standalone backup job: `analytics db check`, then upload, daily files also off-site), `test-restore.sh`, `test-backup.sh` |
 | `infra/terraform/bootstrap` | GCP project, APIs, state bucket, budget |
-| `infra/terraform/main` | Cloud Run service and backup job, buckets, Secret Manager, Firebase Hosting, monitoring dashboard and alerts, Workload Identity Federation for the Deploy workflow (`deploy.tf`) |
+| `infra/terraform/main` | Cloud Run service and backup job, buckets (the off-site one in `offsite.tf`), Secret Manager, Firebase Hosting, monitoring dashboard and alerts, Workload Identity Federation for the Deploy workflow (`deploy.tf`) |
 | `.github/workflows` | `ci.yml` (one job per `scripts/verify.sh` group, plus docs links, Docker, security) `codeql.yml` (CodeQL for Go, TypeScript and the workflows), `scorecard.yml` (OpenSSF Scorecard), `fuzz.yml` (every fuzz test for five minutes each week), `release.yml` (images with SBOM and provenance attestations, binaries on tag) and `deploy.yml` (deploys `main` to Cloud Run and Firebase Hosting after CI passes, through the `make deploy-*` targets) |
 | `.trivyignore.yaml` | Image-scan findings CI may ignore, each with a reason and an expiry |
 | `scripts/dev.sh` | `make dev`: checks ports, builds once, seeds, starts API, dashboard and demo site, prints what runs where |

@@ -3,8 +3,8 @@
 > **TL;DR** — One binary, `analytics`. With no arguments it runs the server. The other
 > subcommands work on the database file in `DATABASE_PATH`: `sites add -domain example.com`
 > creates a site and prints its id, `sites list` shows all sites, `events purge` deletes spam,
-> `sessions revoke` signs dashboard users out, `seed` fills demo data, and `version` prints the
-> build.
+> `sessions revoke` signs dashboard users out, `db check` verifies a database file, `seed` fills
+> demo data, and `version` prints the build.
 
 **Read this if:** you run the server yourself, or need to add a site or clean up data from a shell.
 
@@ -15,6 +15,7 @@
 | `analytics sites list` | Lists all sites |
 | `analytics events purge -site ID -from T -to T [-path P]` | Deletes events in a time window |
 | `analytics sessions revoke [-user LOGIN]` | Signs one dashboard user, or everyone, out everywhere |
+| `analytics db check [-path FILE]` | Verifies that a database file is sound, without changing it |
 | `analytics seed [-days N] [-scale X] [-reset] [-live [-demo ADDR]]` | Creates the four demo sites with synthetic traffic |
 | `analytics version` | Prints the version, without reading any configuration |
 
@@ -48,7 +49,9 @@ analytics serve
 
 Opens (and migrates) the database, starts the maintenance loop (at startup, every hour and just after UTC midnight: rotates the daily salt, deletes expired sessions and, if `RETENTION_DAYS` is set, old events), and listens on `ADDR` or `PORT`. On `SIGINT` or `SIGTERM` it stops accepting requests
 and waits up to 5 seconds for running ones, which leaves Litestream time for a final sync on
-Cloud Run.
+Cloud Run. With `LITESTREAM_SOCKET` set (the Docker image does it when it runs Litestream), each
+stored event is answered only once it is in the replica; see
+[configuration.md](configuration.md#environment-variables).
 
 The startup log tells you what is enabled. Look for these lines:
 
@@ -136,6 +139,30 @@ You rarely need it: removing a username from `ALLOWED_GITHUB_USERS` already sign
 at their next request. Use it when a laptop is lost or a session cookie may have leaked. Like the
 other admin commands it needs the database file, so on Cloud Run remove the user from the
 allowlist instead.
+
+## `db check`
+
+Verifies a database file: SQLite's `quick_check` finds no damage, and the analytics schema is
+there. It never creates the file, runs no migrations and writes nothing, so it is safe on a
+backup, a restored copy or the live database.
+
+```sh
+analytics db check                          # the file in DATABASE_PATH
+analytics db check -path restored.db        # any other file
+```
+```
+restored.db: ok
+```
+
+| Flag | Required | Meaning |
+|---|---|---|
+| `-path` | no | Database file to check. Defaults to `DATABASE_PATH` |
+
+It exits non-zero with the problems SQLite reports (or "not an analytics database") when the
+check fails. The backup job (`infra/docker/backup.sh`) runs it on every restored copy before
+uploading it, so a damaged database fails the job and alerts instead of becoming a backup.
+Run it on a backup file before you restore from it; see the
+[runbook](../operations/runbook.md#restore-the-database-from-a-backup).
 
 ## `seed`
 

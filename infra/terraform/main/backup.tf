@@ -95,6 +95,11 @@ resource "google_cloud_run_v2_job" "backup" {
           value = google_storage_bucket.backups.name
         }
         env {
+          # Daily backups are also copied here (offsite.tf); empty = no off-site copy.
+          name  = "OFFSITE_BACKUP_BUCKET"
+          value = local.offsite == 1 ? google_storage_bucket.offsite[0].name : ""
+        }
+        env {
           # Once the service has data, an empty replica is a lost database, not "nothing yet".
           name  = "BACKUP_EXPECT_DATA"
           value = var.require_replica ? "1" : "0"
@@ -114,6 +119,7 @@ resource "google_cloud_run_v2_job" "backup" {
   depends_on = [
     google_storage_bucket_iam_member.backup_reads_db,
     google_storage_bucket_iam_member.backup_writes,
+    google_storage_bucket_iam_member.backup_writes_offsite,
   ]
 }
 

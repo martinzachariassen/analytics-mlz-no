@@ -159,3 +159,43 @@ variable "github_repository" {
     error_message = "github_repository must look like owner/name, or be empty."
   }
 }
+
+variable "offsite_backup_project" {
+  description = "Id of a separate, existing GCP project for an off-site copy of the daily backup (infra/terraform/main/offsite.tf). It protects against losing this project or region: a deleted bucket, a compromised account, an outage. Empty = no off-site copy."
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.offsite_backup_project != var.project_id
+    error_message = "offsite_backup_project must be a different project than project_id; the point is to survive losing this one."
+  }
+}
+
+variable "offsite_backup_location" {
+  description = "Location of the off-site bucket, e.g. europe-west4 or EU. Must differ from region."
+  type        = string
+  default     = ""
+  validation {
+    condition     = (var.offsite_backup_project == "") == (var.offsite_backup_location == "")
+    error_message = "offsite_backup_project and offsite_backup_location must be set together."
+  }
+  validation {
+    condition     = lower(var.offsite_backup_location) != lower(var.region)
+    error_message = "offsite_backup_location must differ from region, or one regional outage takes both copies."
+  }
+}
+
+variable "offsite_backup_retention_days" {
+  description = "Days every off-site daily backup is kept. The bucket's retention policy stops anyone, the job and project owners included, from deleting a file before then."
+  type        = number
+  default     = 90
+  validation {
+    condition     = var.offsite_backup_retention_days >= 1 && floor(var.offsite_backup_retention_days) == var.offsite_backup_retention_days
+    error_message = "offsite_backup_retention_days must be a whole number of days, 1 or more."
+  }
+}
+
+variable "offsite_backup_locked" {
+  description = "Lock the off-site bucket's retention policy (Bucket Lock). IRREVERSIBLE: the retention can then never be shortened or removed, and the bucket can only be deleted once every file has expired. Without the lock, a project owner can still remove the policy first."
+  type        = bool
+  default     = false
+}

@@ -25,9 +25,6 @@ type Options struct {
 	End      time.Time
 	Rand     *rand.Rand     // nil uses a fixed seed, so runs are reproducible
 	Location *time.Location // time zone for the daily pattern; nil uses time.Local
-	// Pixel adds README views and email opens through image proxies, stored the way
-	// GET /api/pixel.gif stores them: no country, browser, OS or device.
-	Pixel bool
 	// Spam adds a burst of probing requests from one visitor three days ago, to try
 	// `analytics events purge` on.
 	Spam bool
@@ -205,7 +202,7 @@ var (
 	}
 
 	searchQueries = []string{
-		"install", "docker", "goals", "pixel", "csv export", "retention", "litestream", "backup", "restore",
+		"install", "docker", "goals", "csv export", "retention", "litestream", "backup", "restore",
 		"api key", "oauth", "github login", "custom events", "spa", "hash routing", "utm", "bots", "rate limit",
 		"proxy", "nginx", "caddy", "cloud run", "terraform", "self-hosting", "upgrade", "purge", "timezone",
 		"country", "privacy", "gdpr",
@@ -335,13 +332,6 @@ func Seed(ctx context.Context, st *store.Store, siteID string, o Options) (int, 
 		}
 	}
 
-	if o.Pixel {
-		k, err := seedPixel(ctx, st, r, siteID, o, today)
-		n += k
-		if err != nil {
-			return n, err
-		}
-	}
 	if o.Spam && o.Days > 3 {
 		k, err := seedSpam(ctx, st, r, siteID, o, today.AddDate(0, 0, -3))
 		n += k
@@ -360,48 +350,6 @@ func Seed(ctx context.Context, st *store.Store, siteID string, o Options) (int, 
 		n += k
 		if err != nil {
 			return n, err
-		}
-	}
-	return n, nil
-}
-
-// seedPixel adds what the tracking pixel records: README views through GitHub's image proxy
-// on most days, and a monthly newsletter whose opens arrive through Gmail's proxy. Behind a
-// proxy, ingest stores no country, browser, OS or device, and the proxy's few addresses
-// make few visitors.
-func seedPixel(ctx context.Context, st *store.Store, r *rand.Rand, siteID string, o Options, today time.Time) (int, error) {
-	n := 0
-	insert := func(ev store.Event) error {
-		if ev.Time.After(o.Now) {
-			return nil
-		}
-		ev.SiteID, ev.Hostname = siteID, o.Hostname
-		if err := st.InsertEvent(ctx, ev); err != nil {
-			return err
-		}
-		n++
-		return nil
-	}
-	for d := o.Days - 1; d >= 0; d-- {
-		day := today.AddDate(0, 0, -d)
-		for range poisson(r, float64(o.DailyVisits)*0.06*dayFactor(day, d, o.Days)) {
-			t := day.Add(time.Duration(r.IntN(86400)) * time.Second)
-			if err := insert(store.Event{Time: t, Type: "pageview", Path: "/readme", ReferrerHost: "github.com", VisitorID: int64(1000 + r.IntN(3))}); err != nil {
-				return n, err
-			}
-		}
-		if day.Day() != 1 {
-			continue
-		}
-		for range poisson(r, float64(o.DailyVisits)*0.5) {
-			ev := store.Event{
-				Time: day.Add(9*time.Hour + time.Duration(r.ExpFloat64()*4*3600)*time.Second), Type: "event",
-				Name: "email-open", Path: "/newsletter", ReferrerHost: "mail.google.com",
-				UTMSource: "newsletter", UTMMedium: "email", UTMCampaign: "monthly", VisitorID: int64(2000 + r.IntN(5)),
-			}
-			if err := insert(ev); err != nil {
-				return n, err
-			}
 		}
 	}
 	return n, nil

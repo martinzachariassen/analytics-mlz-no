@@ -225,10 +225,10 @@ test("a new site waits for its first event, then moves on by itself", async ({
   await expect(page).not.toHaveURL(/[?&]new=/)
 })
 
-test("the tracking pixel can be turned on and records a proxied view", async ({
+test("settings waits for the first event and shows when it arrived", async ({
   page,
 }, testInfo) => {
-  const domain = `pixel-${testInfo.project.name}-${Date.now()}.example`
+  const domain = `first-event-${testInfo.project.name}-${Date.now()}.example`
   await page.goto("/sites")
   await page.getByRole("button", { name: "Add site" }).first().click()
   await page.getByLabel("Domain").fill(domain)
@@ -238,36 +238,23 @@ test("the tracking pixel can be turned on and records a proxied view", async ({
     .click()
   await expect(page).toHaveURL(/\/sites\/[^/]+\?new=1$/)
   const siteId = new URL(page.url()).pathname.split("/")[2]!
-  await page.getByText("Custom events and the tracking pixel").click()
-  await page.getByRole("link", { name: "tracking pixel" }).click()
-  await expect(page).toHaveURL(/\/settings#pixel$/)
-
-  const pixel = (ua: string) =>
-    page.request.get(
-      `http://localhost:18080/api/pixel.gif?site=${siteId}&p=/readme`,
-      { headers: { "User-Agent": ua } }
-    )
-  // Off by default: still an image, but nothing is stored.
-  const off = await pixel("github-camo (e2e)")
-  expect(off.status()).toBe(200)
-  expect(off.headers()["content-type"]).toBe("image/gif")
-
-  const toggle = page.getByRole("switch", {
-    name: "Accept events from the pixel",
-  })
-  await expect(toggle).not.toBeChecked()
-  await toggle.click()
-  await expect(toggle).toBeChecked()
-  await expect(page.locator("pre").filter({ hasText: "![](" })).toContainText(
-    `/api/pixel.gif?site=${siteId}&p=%2Freadme`
-  )
+  await page.goto(`/sites/${siteId}/settings`)
+  const status = page.getByRole("status").filter({ hasText: "Waiting" })
+  await expect(status).toBeVisible()
   await expectAccessible(page)
 
-  expect((await pixel("github-camo (e2e)")).status()).toBe(200)
+  const res = await page.request.post("http://localhost:18080/api/event", {
+    headers: {
+      "Content-Type": "text/plain",
+      Origin: `https://${domain}`,
+      "User-Agent":
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    },
+    data: JSON.stringify({ site: siteId, url: `https://${domain}/` }),
+  })
+  expect(res.status()).toBe(202)
   // Settings polls the site while it waits and shows when the first event arrived.
-  await expect(
-    page.getByRole("status").filter({ hasText: "Waiting" })
-  ).toBeHidden({ timeout: 15_000 })
+  await expect(status).toBeHidden({ timeout: 15_000 })
   await expect(page.getByText(/^Last event/)).toBeVisible()
 })
 

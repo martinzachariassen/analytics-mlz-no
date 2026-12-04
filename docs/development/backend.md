@@ -33,7 +33,6 @@ Ground rules (each one is explained in [ARCHITECTURE.md](../../ARCHITECTURE.md#i
 | Request | Path through the code |
 |---|---|
 | `POST /api/event` | `server.New` → `ingest.Handler.ServeHTTP` (limits, bot check, `buildEvent`) → `visitor.Hasher.ID` → `geo.Locator.Country` → `store.InsertEvent` |
-| `GET /api/pixel.gif` | `server.New` → `ingest.Handler.Pixel` (shared `admit`, proxy or bot check, `buildPixelEvent`) → `visitor.Hasher.ID` → `geo.Locator.Country` (not for image proxies) → `record` → `store.InsertEvent` |
 | `GET /api/sites/{id}/stats` | `server.New` → `auth.Service.Require` → `api.API.stats` → `parseQuery` (period, tz, filters) → `store.Summary` and `store.Timeseries` |
 | `GET /api/sites/{id}/breakdown` | … → `api.API.breakdown` → check against `store.Dimensions` → `store.Breakdown` |
 | `/api/auth/github/*` | `server.New` (rate limit 5/30 per IP) → `auth.Service` → `auth.GitHub` |
@@ -135,7 +134,6 @@ go test ./internal/ingest -run '^$' -fuzz '^FuzzEvent$' -fuzztime 1m
 | Fuzzer | Package | What must hold |
 |---|---|---|
 | `FuzzEvent` | `ingest` | Stored events belong to the site, and every field is clean UTF-8 within its limit |
-| `FuzzPixel` | `ingest` | The same for `GET /api/pixel.gif` with arbitrary query parameters, referrers and user agents |
 | `FuzzClientIP` | `httpx` | `ClientIP` and `PeerIP` return a canonical parsed address or the raw `RemoteAddr` |
 | `FuzzNormalizeDomain` | `store` | A normalised domain is valid and normalising it again changes nothing |
 | `FuzzCell` | `api` | A CSV cell a spreadsheet would read as a formula always gets a leading `'` |

@@ -335,14 +335,14 @@ var demoSites = []struct {
 	visits       int // average visits a weekday; 0 leaves the site without events
 	profile      *devdata.Profile
 	goals        [][2]string // kind, value
-	pixel, spam  bool
+	spam         bool
 	quietDays    int // days since the last visit; such a site gets no live visits either
 }{
 	{
 		name: "Fjord Labs Blog (demo)", domain: "localhost", visits: 80, profile: devdata.Blog,
 		// /pricing/enterprise is never visited, so one goal always shows zero conversions.
 		goals: [][2]string{{"event", "newsletter-signup"}, {"event", "contact-submit"}, {"path", "/contact"}, {"path", "/pricing/enterprise"}},
-		pixel: true, spam: true,
+		spam:  true,
 	},
 	{
 		name: "Fjord Labs Docs (demo)", domain: "docs.localhost", visits: 35, profile: devdata.Docs,
@@ -405,7 +405,7 @@ func seed(cfg config.Config, args []string) error {
 	for i, demo := range demoSites {
 		opts[i] = devdata.Options{
 			Days: *days, DailyVisits: max(1, int(float64(demo.visits)**scale)), Hostname: demo.domain, Profile: demo.profile,
-			Pixel: demo.pixel, Spam: demo.spam,
+			Spam: demo.spam,
 		}
 		if demo.quietDays > 0 {
 			opts[i].End = time.Now().AddDate(0, 0, -demo.quietDays)
@@ -414,12 +414,7 @@ func seed(cfg config.Config, args []string) error {
 			if !*reset {
 				ids[i] = old.ID
 				if old.Name != demo.name {
-					if _, err := st.UpdateSite(ctx, old.ID, demo.name, "", nil); err != nil {
-						return err
-					}
-				}
-				if demo.pixel && !old.PixelEnabled {
-					if _, err := st.SetSitePixel(ctx, old.ID, true); err != nil {
+					if _, err := st.UpdateSite(ctx, old.ID, demo.name, ""); err != nil {
 						return err
 					}
 				}
@@ -439,11 +434,6 @@ func seed(cfg config.Config, args []string) error {
 		ids[i] = site.ID
 		for _, g := range demo.goals {
 			if _, err := st.CreateGoal(ctx, site.ID, g[0], g[1]); err != nil {
-				return err
-			}
-		}
-		if demo.pixel {
-			if _, err := st.SetSitePixel(ctx, site.ID, true); err != nil {
 				return err
 			}
 		}

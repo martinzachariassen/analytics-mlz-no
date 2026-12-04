@@ -2,7 +2,7 @@
 
 > **TL;DR** — `make dev` seeds `data/dev.db` with four demo sites whose synthetic traffic touches
 > every dashboard feature: long tails, several hostnames, campaigns, unknown countries and
-> devices, events with and without properties, pixel views, a spam burst, a goal nobody reaches,
+> devices, events with and without properties, a spam burst, a goal nobody reaches,
 > a site that has gone quiet and one with no events at all. The table below is the manual test
 > list: each row names the data and where it shows. Start over with `make dev-reset && make dev`.
 
@@ -12,7 +12,7 @@
 
 | Site | Domain | What it is for |
 |---|---|---|
-| Fjord Labs Blog (demo) | `localhost` | Most features: about 80 visits a weekday over two years, pixel on, a spam burst. The demo site on <http://localhost:8081> sends real events to it |
+| Fjord Labs Blog (demo) | `localhost` | Most features: about 80 visits a weekday over two years, a spam burst. The demo site on <http://localhost:8081> sends real events to it |
 | Fjord Labs Docs (demo) | `docs.localhost` | A second profile: GitHub and search traffic, a `search` event with many values, wildcard goals |
 | Old Portfolio (demo) | `old.localhost` | Traffic stops 45 days ago: the stale sparkline in the site list, "last event" in settings, an empty Realtime |
 | Side Project (demo) | `side.localhost` | No events: the onboarding screen ("Waiting for the first event…") with the snippet |
@@ -39,7 +39,6 @@ Only the "now" moves.
 | Custom events and properties | `contact-submit{topic}`, `newsletter-signup{position}`, `plan-selected{plan,seats}` (two keys), `signup-start` (no properties), `copy-code{lang}`, `search{query}` (docs, many values), `outbound-link{url}` | Events; open an event for its properties |
 | Goals | Blog: `newsletter-signup`, `contact-submit`, `/contact`, and `/pricing/enterprise`, which nobody visits, so zero conversions. Docs: `copy-code`, `/docs/*`, and `/docs/*/install` (the wildcard in the middle) | Overview → Goals; Settings → Goals |
 | Visits split by the session timeout | About 1% of visits pause longer than 30 minutes before the next page, so they count as two visits | Visits vs visitors on the overview |
-| Tracking pixel | Blog has **Tracking pixel** on. README views of `/readme` through GitHub's proxy (`github.com`), and a monthly `email-open` event through Gmail's (`mail.google.com`, `utm_campaign=monthly`). Like real proxy traffic, they have no country, browser, OS or device | Pages → `/readme`; Events → `email-open`; Settings → Tracking pixel |
 | Purging spam | Three days ago at 03:12, one visitor requests `/wp-login.php`, `/.env`, `/xmlrpc.php` and other admin paths 48 times in 20 minutes | Pages, then remove them with `analytics events purge` (below) |
 | Onboarding | Side Project has no events | Open it from the site list |
 | A site that has gone quiet | Old Portfolio's last visit was 45 days ago | Site list sparkline; Settings → last event |

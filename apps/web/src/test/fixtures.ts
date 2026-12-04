@@ -54,7 +54,6 @@ export const site = (over: Partial<Site> = {}): Site => ({
   name: "Blog",
   domain: "blog.example",
   created_at: "2026-11-12T10:00:00Z",
-  pixel_enabled: false,
   first_event_at: "2026-11-12T10:05:00Z",
   last_event_at: "2026-11-12T10:05:00Z",
   ...over,

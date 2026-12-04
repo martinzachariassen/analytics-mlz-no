@@ -85,7 +85,7 @@ from `terraform output github_deploy_variables`; see the
 |---|---|---|
 | `VERSION` | `dev` | Printed by `analytics version`; the release workflow sets it to the tag |
 | `DBIP_MONTH` | empty | DB-IP Lite Country release to bundle, as `YYYY-MM`. Empty takes this month, falling back to last month early in the month. Set it for a reproducible build. The release workflow sets it to the month before the tagged commit, which is always published and the same on every rebuild |
-| `TRACKER_ORIGIN` | empty | Origin the embedded dashboard's "Tracking code" snippet and pixel URLs point at (`VITE_TRACKER_ORIGIN`). Empty uses the dashboard's own origin, which is right when the image serves both. Production builds the dashboard outside the image (`make web TRACKER_ORIGIN=…`), so none of the Makefile, CI or release builds set it |
+| `TRACKER_ORIGIN` | empty | Origin the embedded dashboard's "Tracking code" snippet points at (`VITE_TRACKER_ORIGIN`). Empty uses the dashboard's own origin, which is right when the image serves both. Production builds the dashboard outside the image (`make web TRACKER_ORIGIN=…`), so none of the Makefile, CI or release builds set it |
 
 ## Backup job (`backup.sh`)
 

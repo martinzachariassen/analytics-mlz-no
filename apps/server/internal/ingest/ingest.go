@@ -1,5 +1,4 @@
-// Package ingest implements the public event collection endpoints: POST /api/event for the
-// tracking script and GET /api/pixel.gif for places that cannot run it.
+// Package ingest implements the public event collection endpoint (POST /api/event).
 package ingest
 
 import (
@@ -54,12 +53,10 @@ type VisitorHasher interface {
 	ID(ctx context.Context, siteID, ip, userAgent string) (int64, error)
 }
 
-// Handler serves POST /api/event (ServeHTTP) and GET /api/pixel.gif (Pixel).
+// Handler serves POST /api/event.
 //
 // Abuse protection, in request order (every limiter is optional):
 //   - Limiter: per client IP. Rejected with 429.
-//   - ProxyLimiter: per client IP for pixel requests from a known image proxy, in place of
-//     Limiter: a proxy carries many readers from a few addresses. Falls back to Limiter.
 //   - PeerLimiter: per PeerIP (the address the nearest proxy saw, which cannot be forged).
 //     Catches clients that bypass a proxy and forge X-Forwarded-For. Rejected with 429.
 //   - Global: across all clients, protects the single SQLite writer. Rejected with 503.
@@ -72,7 +69,6 @@ type Handler struct {
 	Visitors       VisitorHasher
 	Geo            *geo.Locator
 	Limiter        *httpx.RateLimiter
-	ProxyLimiter   *httpx.RateLimiter
 	PeerLimiter    *httpx.RateLimiter
 	Global         *rate.Limiter
 	VisitorLimiter *httpx.RateLimiter
@@ -92,18 +88,30 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	fail := func(status int) {
-		switch status {
-		case http.StatusServiceUnavailable:
-			unavailable(w)
-		case http.StatusTooManyRequests:
-			http.Error(w, "too many requests", status)
-		default:
-			http.Error(w, "internal error", status)
+
+	// The peer limit runs first: its key cannot be forged, so a flood of forged client
+	// addresses is cut off before each one gets its own limiter entry.
+	ip := httpx.ClientIP(r, h.ProxyHops)
+	if h.PeerLimiter != nil {
+		if peer := httpx.PeerIP(r, h.ProxyHops); peer != ip && !h.PeerLimiter.Allow(peer) {
+			h.reject(r, slog.LevelDebug, "rate limit (upstream address)", http.StatusTooManyRequests, "")
+			http.Error(w, "too many requests", http.StatusTooManyRequests)
+			return
 		}
 	}
-	ip, ok := h.admit(r, h.Limiter, fail)
-	if !ok {
+	if h.Limiter != nil && !h.Limiter.Allow(ip) {
+		h.reject(r, slog.LevelDebug, "rate limit (client)", http.StatusTooManyRequests, "")
+		http.Error(w, "too many requests", http.StatusTooManyRequests)
+		return
+	}
+	if h.Global != nil && !h.Global.Allow() {
+		h.reject(r, slog.LevelDebug, "global rate limit", http.StatusServiceUnavailable, "")
+		unavailable(w)
+		return
+	}
+	if h.Paused != nil && h.Paused() {
+		h.reject(r, slog.LevelDebug, "ingestion paused (database size)", http.StatusServiceUnavailable, "")
+		unavailable(w)
 		return
 	}
 
@@ -142,51 +150,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	h.record(r, ev, true, func() { w.WriteHeader(http.StatusAccepted) }, fail)
-}
-
-// admit applies the address limits (the peer limiter, then lim per client), the global limit
-// and the pause switch, in that order. When the request must stop it calls fail with the
-// status (429 or 503) and reports false.
-func (h *Handler) admit(r *http.Request, lim *httpx.RateLimiter, fail func(status int)) (ip string, ok bool) {
-	// The peer limit runs first: its key cannot be forged, so a flood of forged client
-	// addresses is cut off before each one gets its own limiter entry.
-	ip = httpx.ClientIP(r, h.ProxyHops)
-	if h.PeerLimiter != nil {
-		if peer := httpx.PeerIP(r, h.ProxyHops); peer != ip && !h.PeerLimiter.Allow(peer) {
-			h.reject(r, slog.LevelDebug, "rate limit (upstream address)", http.StatusTooManyRequests, "")
-			fail(http.StatusTooManyRequests)
-			return "", false
-		}
-	}
-	if lim != nil && !lim.Allow(ip) {
-		h.reject(r, slog.LevelDebug, "rate limit (client)", http.StatusTooManyRequests, "")
-		fail(http.StatusTooManyRequests)
-		return "", false
-	}
-	if h.Global != nil && !h.Global.Allow() {
-		h.reject(r, slog.LevelDebug, "global rate limit", http.StatusServiceUnavailable, "")
-		fail(http.StatusServiceUnavailable)
-		return "", false
-	}
-	if h.Paused != nil && h.Paused() {
-		h.reject(r, slog.LevelDebug, "ingestion paused (database size)", http.StatusServiceUnavailable, "")
-		fail(http.StatusServiceUnavailable)
-		return "", false
-	}
-	return ip, true
-}
-
-// record stores ev and calls done, which writes the success response. An event over the
-// per-visitor limit (checked when limitVisitor is set) is dropped but still answered with
-// done, so a replaying script gets no signal. A full write queue calls fail with 503, a
-// failed insert with 500.
-func (h *Handler) record(r *http.Request, ev store.Event, limitVisitor bool, done func(), fail func(status int)) {
-	if limitVisitor && h.VisitorLimiter != nil && !h.VisitorLimiter.Allow(ev.SiteID+":"+strconv.FormatInt(ev.VisitorID, 10)) {
+	if h.VisitorLimiter != nil && !h.VisitorLimiter.Allow(ev.SiteID+":"+strconv.FormatInt(ev.VisitorID, 10)) {
 		h.reject(r, slog.LevelDebug, "rate limit (visitor)", http.StatusAccepted, ev.SiteID)
-		done()
+		w.WriteHeader(http.StatusAccepted)
 		return
 	}
+
 	if h.WriteSlots != nil {
 		t := time.NewTimer(writeWait)
 		select {
@@ -195,7 +164,7 @@ func (h *Handler) record(r *http.Request, ev store.Event, limitVisitor bool, don
 			defer func() { <-h.WriteSlots }()
 		case <-t.C:
 			h.reject(r, slog.LevelDebug, "write queue full", http.StatusServiceUnavailable, ev.SiteID)
-			fail(http.StatusServiceUnavailable)
+			unavailable(w)
 			return
 		case <-r.Context().Done():
 			t.Stop()
@@ -204,10 +173,10 @@ func (h *Handler) record(r *http.Request, ev store.Event, limitVisitor bool, don
 	}
 	if err := h.Store.InsertEvent(r.Context(), ev); err != nil {
 		h.Log.Error("insert event", "err", err)
-		fail(http.StatusInternalServerError)
+		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	done()
+	w.WriteHeader(http.StatusAccepted)
 }
 
 func unavailable(w http.ResponseWriter) {
@@ -481,11 +450,7 @@ func isBot(raw string, ua useragent.UserAgent) bool {
 	if raw == "" || ua.Bot {
 		return true
 	}
-	return hasBotMarker(strings.ToLower(raw))
-}
-
-// hasBotMarker reports whether a lowercased user agent contains one of botMarkers.
-func hasBotMarker(l string) bool {
+	l := strings.ToLower(raw)
 	for _, m := range botMarkers {
 		if strings.Contains(l, m) {
 			return true

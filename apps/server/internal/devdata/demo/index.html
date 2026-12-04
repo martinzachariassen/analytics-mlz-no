@@ -244,15 +244,6 @@
             <div class="act row"><button type="button" data-go="/contact">Go to Contact</button></div>
           </div>
           <div class="card">
-            <h3>Tracking pixel (no JavaScript)</h3>
-            <p class="secondary small">For READMEs and emails: an image request to <code>/api/pixel.gif</code> counts as a page view, or an event with <code>&amp;e=</code>. Turn on <strong>Tracking pixel</strong> in the site's settings first.</p>
-            <p class="how">Dashboard: Realtime, Pages → /readme; Events → email-open</p>
-            <div class="act row">
-              <button type="button" data-pixel="p=/readme&amp;ref=github.com">README view</button>
-              <button type="button" data-pixel="p=/welcome&amp;e=email-open&amp;utm_campaign=autumn-launch">Email open</button>
-            </div>
-          </div>
-          <div class="card">
             <h3>Privacy by design</h3>
             <p class="secondary small">No cookies, nothing in local storage, no IP address or raw user agent stored. Visitors are counted with a salted hash that changes every day. Bots are filtered out.</p>
             <p class="how">Details: docs/privacy.md</p>
@@ -446,15 +437,6 @@
       if (js) { const props = JSON.parse(js.dataset.props); window.mlz?.track(js.dataset.track, props); record(js.dataset.track, JSON.stringify(props)); return; }
       const out = e.target.closest("a[href^='http']");
       if (out && new URL(out.href).origin !== location.origin) { record("outbound-link", new URL(out.href).origin); return; }
-      const px = e.target.closest("[data-pixel]");
-      if (px) {
-        if (!site) { log("pixel needs ?site=<id>"); return; }
-        const img = new Image();
-        img.onload = () => record(new URLSearchParams(px.dataset.pixel).get("e") ?? "pageview (pixel)", px.dataset.pixel);
-        img.onerror = () => log("pixel failed — is the server running?");
-        img.src = `${API}/api/pixel.gif?site=${encodeURIComponent(site)}&${px.dataset.pixel}&cb=${Date.now()}`;
-        return;
-      }
       if (e.target.closest("#cookies")) log(`document.cookie = "${document.cookie}" · localStorage keys: ${Object.keys(localStorage).join(", ") || "none"} (demo-theme is this page's own)`);
     });
     document.addEventListener("submit", (e) => {

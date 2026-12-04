@@ -52,21 +52,10 @@ export function WaitingForData({
       <CodeBlock code={snippetFor(site.id)} />
       <details className="group flex flex-col gap-3 text-sm">
         <summary className="cursor-pointer font-medium text-fg">
-          Custom events and the tracking pixel
+          Custom events
         </summary>
         <div className="flex flex-col gap-3 pt-3">
           <EventSnippets />
-          <p className="text-fg-secondary">
-            For places that can&apos;t run a script (a README, an email), turn
-            on the{" "}
-            <Link
-              to={`/sites/${site.id}/settings#pixel`}
-              className="text-accent-deep underline"
-            >
-              tracking pixel
-            </Link>
-            .
-          </p>
         </div>
       </details>
       <div className="flex flex-col gap-2 text-sm text-fg-secondary">

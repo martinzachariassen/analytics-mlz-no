@@ -80,11 +80,17 @@ A `202` means the event was accepted. Then add the script to your site; see
 1. Create an OAuth App at <https://github.com/settings/developers>.
    - Homepage URL: your `PUBLIC_URL`
    - Authorization callback URL: `<PUBLIC_URL>/api/auth/github/callback`
-2. Set `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `ALLOWED_GITHUB_USERS` (comma-separated
-   GitHub usernames) in `infra/docker/.env`, or in your environment.
+2. Find your numeric GitHub account id: `curl -s https://api.github.com/users/<username>`
+   (the `id` field).
+3. Set `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `ALLOWED_GITHUB_USERS` (comma-separated,
+   each `username:id`, for example `octocat:583231`) in `infra/docker/.env`, or in your
+   environment.
 
-There are no passwords. On first sign-in a username is bound to its GitHub account id, so a
-username that is renamed and registered again by someone else cannot take over access.
+There are no passwords. The first sign-in of an account only works when its entry names the
+account id, so a username that is free or has been released cannot be claimed by someone else
+just by registering it. After that first sign-in the username is bound to the id, and an entry
+with only the username is enough. Still, keep the id in the entry: it is what the server then
+checks on every request.
 
 - `PUBLIC_URL` must be an origin (`https://analytics.example.com`, no path) and `https://` when
   sign-in is enabled. `http://localhost` is the exception.

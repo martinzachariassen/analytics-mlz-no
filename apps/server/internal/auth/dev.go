@@ -8,6 +8,10 @@ import (
 // DevLogin is the username used by the Dev provider.
 const DevLogin = "dev"
 
+// DevEntry is the allowlist entry for the Dev provider: it names the id, like any user that
+// signs in for the first time.
+const DevEntry = DevLogin + ":dev"
+
 // Dev is a provider for local development that signs in without leaving the
 // server: its "provider page" redirects straight back to the callback.
 // It runs through the normal state check and session handling, so the rest

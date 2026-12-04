@@ -22,7 +22,7 @@ func TestDevSignIn(t *testing.T) {
 	svc := &Service{
 		Store:     st,
 		Provider:  Dev{},
-		Allowed:   []string{DevLogin},
+		Allowed:   []string{DevEntry},
 		PublicURL: "http://localhost:5173",
 		Log:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
@@ -61,7 +61,7 @@ func TestDevSignInIsLoopbackOnly(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	svc := &Service{
-		Store: st, Provider: Dev{}, Allowed: []string{DevLogin}, PublicURL: "http://localhost:5173", LoopbackOnly: true,
+		Store: st, Provider: Dev{}, Allowed: []string{DevEntry}, PublicURL: "http://localhost:5173", LoopbackOnly: true,
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
 	mux := http.NewServeMux()

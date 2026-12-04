@@ -162,7 +162,7 @@ func serve(cfg config.Config, log *slog.Logger) error {
 	case cfg.DevLogin:
 		// config.Load only allows this on localhost; LoopbackOnly keeps the LAN out too.
 		authn.Provider = auth.Dev{}
-		authn.Allowed = []string{auth.DevLogin}
+		authn.Allowed = []string{auth.DevEntry}
 		authn.LoopbackOnly = true
 		log.Warn("DEV_LOGIN=1: everyone who opens the dashboard is signed in as \"dev\"; local development only", "public_url", cfg.PublicURL)
 	case cfg.GitHubEnabled():

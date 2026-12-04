@@ -12,6 +12,10 @@ import (
 // and re-registered by someone else).
 var ErrIdentityConflict = errors.New("login is bound to a different account")
 
+// ErrNotBound is returned when an account has not signed in before and the caller did not
+// allow creating the user.
+var ErrNotBound = errors.New("account has not signed in before")
+
 // User is a dashboard user.
 type User struct {
 	ID         int64
@@ -25,7 +29,9 @@ type User struct {
 // Users are identified by their stable provider id. On first sign-in the login
 // name is bound to that id; a later sign-in with the same login but another id
 // fails with ErrIdentityConflict. Renames at the provider update the stored login.
-func (s *Store) LoginUser(ctx context.Context, provider, providerID, login string, now time.Time) (User, error) {
+// A first sign-in only creates the user when create is true, otherwise it fails with
+// ErrNotBound, so a login name that nobody has claimed yet cannot be claimed by name alone.
+func (s *Store) LoginUser(ctx context.Context, provider, providerID, login string, create bool, now time.Time) (User, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return User{}, err
@@ -59,6 +65,9 @@ func (s *Store) LoginUser(ctx context.Context, provider, providerID, login strin
 			return User{}, ErrIdentityConflict
 		} else if !errors.Is(err, sql.ErrNoRows) {
 			return User{}, err
+		}
+		if !create {
+			return User{}, ErrNotBound
 		}
 		res, err := tx.ExecContext(ctx,
 			`INSERT INTO users (provider, provider_id, login, created_at, last_login_at) VALUES (?, ?, ?, ?, ?)`,

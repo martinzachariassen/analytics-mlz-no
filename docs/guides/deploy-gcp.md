@@ -81,7 +81,7 @@ files once `gcloud storage ls gs://<project_id>-tfstate/bootstrap/` shows the st
 
 ```sh
 cd infra/terraform/main
-cp terraform.tfvars.example terraform.tfvars   # set project_id, domain, extra_domains (optional), github_client_id, allowed_github_users
+cp terraform.tfvars.example terraform.tfvars   # set project_id, domain, extra_domains (optional), github_client_id, allowed_github_users (each `username:id`, the numeric GitHub id; see [self-hosting](self-hosting.md#3-dashboard-sign-in-github))
 terraform init -backend-config=bucket=<project_id>-tfstate
 terraform apply
 ```

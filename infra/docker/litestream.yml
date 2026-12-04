@@ -10,6 +10,13 @@ levels:
   - interval: 1h
   - interval: 6h
 
+# The server asks Litestream to replicate each stored event before answering it (POST /sync on
+# this socket). entrypoint.sh passes the same path to the server as LITESTREAM_SOCKET; /tmp is
+# writable in the read-only container and on Cloud Run.
+socket:
+  enabled: true
+  path: /tmp/litestream.sock
+
 dbs:
   - path: ${DATABASE_PATH}
     replica:

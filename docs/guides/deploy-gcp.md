@@ -17,6 +17,7 @@ flowchart LR
   fh -->|"/api/** rewrite"| run[Cloud Run<br/>1 instance, SQLite]
   run -->|Litestream| db[(GCS bucket<br/>project-db)]
   job[Cloud Run Job<br/>analytics-backup] -->|hourly + daily| bk[(GCS bucket<br/>project-backups)]
+  job -.->|daily, optional| off[(GCS bucket in another project<br/>project-backups-offsite)]
   db --> job
 ```
 
@@ -30,7 +31,11 @@ For personal traffic this stays inside the free tiers. The only steady cost is L
 Class A operations on GCS: not its uploads, which only happen when the database changes, but the
 lists it runs before each compaction and L0 retention check. With the intervals in
 `infra/docker/litestream.yml` that is well under a dollar a month; Litestream's defaults list about
-8 times a minute, around $1.30 a month. The hourly and daily backups add a few cents.
+8 times a minute, around $1.30 a month. The hourly and daily backups add a few cents, and so
+does the optional [off-site copy](#off-site-backup-copy). Each event waits for its upload to the
+replica before it is answered, which adds a fraction of a second of billed request time per event;
+that uses free tier too, and the number of uploads stays about the same, because events that
+arrive together share one.
 
 ## Prerequisites
 
@@ -252,6 +257,44 @@ shedding, failed backups, server errors and (with `domain` set) downtime.
 The backup job (`analytics-backup`) uses a placeholder image after the first `terraform apply`, so
 it fails, and sends an alert, until the first deploy.
 
+### Off-site backup copy
+
+The replica and the backup files live in the same project and region. A compromised account, a
+deleted project or a regional outage would take both. To keep a copy of every daily backup
+somewhere else:
+
+1. Create a separate project and link it to billing (the same billing account is fine):
+   ```sh
+   gcloud projects create <offsite_project_id>
+   gcloud billing projects link <offsite_project_id> --billing-account <billing_account>
+   gcloud services enable storage.googleapis.com --project <offsite_project_id>
+   ```
+2. Set it in `infra/terraform/main/terraform.tfvars`, with a location other than `region`:
+   ```hcl
+   offsite_backup_project  = "<offsite_project_id>"
+   offsite_backup_location = "europe-west4"
+   ```
+3. `terraform apply`. It creates `<project_id>-backups-offsite` (Coldline) in that project, gives
+   the backup job's service account permission to add files there (not to read, overwrite or
+   delete them) and passes the bucket to the job as `OFFSITE_BACKUP_BUCKET`.
+4. Run the daily backup by hand and check that the file arrived:
+   ```sh
+   gcloud run jobs execute analytics-backup --args daily --region <region> --project <project_id> --wait
+   gcloud storage ls gs://<project_id>-backups-offsite/daily/
+   ```
+
+Every file is kept `offsite_backup_retention_days` (90) and cannot be deleted before then, by the
+job or by anyone else. A project owner can still remove that retention policy first, unless you
+lock it:
+
+> [!CAUTION]
+> `offsite_backup_locked = true` locks the retention policy with Bucket Lock. That cannot be
+> undone: the retention can never be shortened or removed, and the bucket can only be deleted
+> once every file in it has expired. Apply it once the copies arrive as expected.
+
+Locking is what protects the copy from a compromised account. Without it, the copy still
+protects against a deleted project or bucket in the main project and a regional outage.
+
 ## After the deploy
 
 Monitoring, logs, backups, restoring, secret rotation, spam clean-up and known trade-offs are in the
@@ -272,6 +315,7 @@ open the operations dashboard and the log query; all outputs are listed under
 | Sign-in fails with `redirect_uri` mismatch | The OAuth App's callback URL must be exactly `https://<domain>/api/auth/github/callback`. |
 | `Location 'europe-north1' is not a valid location` creating a Cloud Scheduler job | Cloud Scheduler is not available in every region. The backup schedules use `scheduler_region` (default `europe-west1`) and still trigger the job in `region`. |
 | `/healthz` returns 404 on the `run.app` URL | Cloud Run reserves paths ending in `z` on its public URL. The in-container startup and liveness probes still work; from outside, use `/api/auth/me` (401) as the health signal, which is also what the uptime check does. |
+| `terraform apply` fails creating `<project_id>-backups-offsite` with a 403 | The account running Terraform needs Storage Admin in `offsite_backup_project`, and the Cloud Storage API must be enabled there (step 1 of [Off-site backup copy](#off-site-backup-copy)). |
 | The service starts but the dashboard is empty, and the log says "no backup found" | The replica is empty. With `require_replica = true` the instance would have refused to start; follow [Restore the database from a backup](../operations/runbook.md#restore-the-database-from-a-backup). |
 
 ## Next steps

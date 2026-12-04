@@ -87,6 +87,15 @@ func TestCLI(t *testing.T) {
 	if _, err := run("sessions", "list"); err == nil {
 		t.Fatal("unknown sessions subcommand accepted")
 	}
+	if out, err := run("db", "check"); err != nil || !strings.HasSuffix(strings.TrimSpace(out), ": ok") {
+		t.Fatalf("db check: %q, %v", out, err)
+	}
+	if _, err := run("db", "check", "-path", filepath.Join(t.TempDir(), "missing.db")); err == nil {
+		t.Fatal("db check passed a missing file")
+	}
+	if _, err := run("db", "vacuum"); err == nil {
+		t.Fatal("unknown db subcommand accepted")
+	}
 	if _, err := run("seed", "-reset"); err == nil || !strings.Contains(err.Error(), "DEV_LOGIN") {
 		t.Fatalf("seed -reset without DEV_LOGIN: %v", err)
 	}

@@ -7,8 +7,13 @@
 # touches the running server or its database. This is a second line of defence: if the replica
 # itself were damaged or deleted, these files still restore with a plain `gunzip`.
 #
+# Every restored copy must pass `analytics db check` (SQLite's quick_check plus the schema)
+# before it is uploaded, so a damaged database fails the job instead of becoming a backup.
+#
 # Uploads to BACKUP_BUCKET with the service account of the Cloud Run Job (metadata server).
-# For tests, set BACKUP_DEST_DIR to write to a local folder instead.
+# With OFFSITE_BACKUP_BUCKET set, daily backups also go to that bucket, which lives in another
+# project and region (infra/terraform/main/offsite.tf). For tests, set BACKUP_DEST_DIR (and
+# OFFSITE_BACKUP_DEST_DIR) to write to local folders instead.
 #
 # An empty replica normally means "nothing to back up yet" and exits 0. With
 # BACKUP_EXPECT_DATA=1 it is an error: once a service has data, an empty replica means it was
@@ -32,9 +37,13 @@ if [ ! -s "$tmp/analytics.db" ]; then
   exit 0
 fi
 
-# A restored file that is not a SQLite database must never replace a good backup.
+# A restored file that is not a sound database must never replace a good backup.
 if [ "$(head -c 15 "$tmp/analytics.db")" != "SQLite format 3" ]; then
   echo "backup: restored file is not a SQLite database" >&2
+  exit 1
+fi
+if ! analytics db check -path "$tmp/analytics.db"; then
+  echo "backup: restored database failed the integrity check" >&2
   exit 1
 fi
 
@@ -44,24 +53,38 @@ name="$prefix/$(date -u +%Y-%m-%dT%H%M%SZ)${CLOUD_RUN_EXECUTION:+-${CLOUD_RUN_EX
 gzip -c "$tmp/analytics.db" > "$tmp/backup.db.gz"
 size=$(wc -c < "$tmp/backup.db.gz")
 
-if [ -n "${BACKUP_DEST_DIR:-}" ]; then
-  mkdir -p "$BACKUP_DEST_DIR/$prefix"
-  cp "$tmp/backup.db.gz" "$BACKUP_DEST_DIR/$name"
-else
-  : "${BACKUP_BUCKET:?BACKUP_BUCKET is required}"
-  token=$(curl -fsS --retry 3 --retry-all-errors -H "Metadata-Flavor: Google" \
-    "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token" |
-    sed -n 's/.*"access_token" *: *"\([^"]*\)".*/\1/p')
-  if [ -z "$token" ]; then
-    echo "backup: could not get an access token" >&2
-    exit 1
+# upload BUCKET DIR: copies the backup to DIR when it is set (tests), otherwise to BUCKET.
+upload() {
+  if [ -n "$2" ]; then
+    mkdir -p "$2/$prefix"
+    cp "$tmp/backup.db.gz" "$2/$name"
+    return
+  fi
+  if [ -z "${token:-}" ]; then
+    token=$(curl -fsS --retry 3 --retry-all-errors -H "Metadata-Flavor: Google" \
+      "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token" |
+      sed -n 's/.*"access_token" *: *"\([^"]*\)".*/\1/p')
+    if [ -z "$token" ]; then
+      echo "backup: could not get an access token" >&2
+      exit 1
+    fi
   fi
   encoded=$(printf '%s' "$name" | sed 's#/#%2F#g')
   curl -fsS --retry 3 --retry-all-errors -X POST \
     -H "Authorization: Bearer $token" \
     -H "Content-Type: application/gzip" \
     --data-binary "@$tmp/backup.db.gz" \
-    "https://storage.googleapis.com/upload/storage/v1/b/$BACKUP_BUCKET/o?uploadType=media&name=$encoded" >/dev/null
-fi
+    "https://storage.googleapis.com/upload/storage/v1/b/$1/o?uploadType=media&name=$encoded" >/dev/null
+}
 
+if [ -z "${BACKUP_DEST_DIR:-}" ]; then
+  : "${BACKUP_BUCKET:?BACKUP_BUCKET is required}"
+fi
+upload "${BACKUP_BUCKET:-}" "${BACKUP_DEST_DIR:-}"
 echo "backup: wrote $name ($size bytes)"
+
+# Only the daily file goes off-site: one copy a day is enough to survive losing this project.
+if [ "$prefix" = "daily" ] && { [ -n "${OFFSITE_BACKUP_BUCKET:-}" ] || [ -n "${OFFSITE_BACKUP_DEST_DIR:-}" ]; }; then
+  upload "${OFFSITE_BACKUP_BUCKET:-}" "${OFFSITE_BACKUP_DEST_DIR:-}"
+  echo "backup: wrote $name off-site"
+fi

@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 	"net/url"
@@ -98,6 +99,63 @@ func (s *Store) Size(ctx context.Context) (int64, error) {
 		`SELECT (page_count - freelist_count) * page_size
 		 FROM pragma_page_count(), pragma_freelist_count(), pragma_page_size()`).Scan(&n)
 	return n, err
+}
+
+// Check verifies that the file at path is a sound analytics database: SQLite's quick_check
+// finds no damage and the schema has been created. It never creates the file, runs no
+// migrations and writes nothing, so it is safe on a backup or a restored copy.
+func Check(ctx context.Context, path string) error {
+	if _, err := os.Stat(path); err != nil {
+		return err
+	}
+	q := url.Values{}
+	// rw rather than ro: a WAL database needs its -shm file, which read-only mode cannot create.
+	q.Set("mode", "rw")
+	q.Add("_pragma", "query_only(1)")
+	db, err := sql.Open("sqlite", "file:"+path+"?"+q.Encode())
+	if err != nil {
+		return err
+	}
+	defer func() { _ = db.Close() }()
+	db.SetMaxOpenConns(1)
+
+	if err := quickCheck(ctx, db); err != nil {
+		return err
+	}
+
+	var migrations int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&migrations); err != nil {
+		return fmt.Errorf("not an analytics database: %w", err)
+	}
+	if migrations == 0 {
+		return errors.New("not an analytics database: no migrations applied")
+	}
+	return nil
+}
+
+func quickCheck(ctx context.Context, db *sql.DB) error {
+	rows, err := db.QueryContext(ctx, `PRAGMA quick_check`)
+	if err != nil {
+		return fmt.Errorf("quick_check: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var problems []string
+	for rows.Next() {
+		var msg string
+		if err := rows.Scan(&msg); err != nil {
+			return err
+		}
+		if msg != "ok" {
+			problems = append(problems, msg)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("quick_check: %w", err)
+	}
+	if len(problems) > 0 {
+		return fmt.Errorf("quick_check: %s", strings.Join(problems, "; "))
+	}
+	return nil
 }
 
 // Close closes the database.

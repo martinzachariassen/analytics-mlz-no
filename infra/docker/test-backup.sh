@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Verifies the standalone backup (backup.sh): writes events, replicates them with Litestream to a
-# local volume, runs the backup script against that replica and checks that the gzipped file it
-# produces is a SQLite database with every event.
+# Verifies the standalone backup (backup.sh): writes events, kills the server without a chance to
+# shut down (so only what the server waited for is in the replica), runs the backup script
+# against that replica and checks that the gzipped files it produces, including the off-site copy
+# of the daily one, are databases with every event.
 #
 #   make docker && infra/docker/test-backup.sh
 #
@@ -15,10 +16,11 @@ name=analytics-backup-test
 data=$name-data
 replica=$name-replica
 out=$name-out
+offsite=$name-offsite
 work=$(mktemp -d)
 cleanup() {
   docker rm -f "$name" >/dev/null 2>&1 || true
-  docker volume rm "$data" "$replica" "$out" >/dev/null 2>&1 || true
+  docker volume rm "$data" "$replica" "$out" "$offsite" >/dev/null 2>&1 || true
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -26,11 +28,13 @@ trap cleanup EXIT
 docker volume create "$data" >/dev/null
 docker volume create "$replica" >/dev/null
 docker volume create "$out" >/dev/null
-docker run --rm --user root -v "$replica:/replica" -v "$out:/out" --entrypoint chown "$IMAGE" 10001 /replica /out
+docker volume create "$offsite" >/dev/null
+docker run --rm --user root -v "$replica:/replica" -v "$out:/out" -v "$offsite:/offsite" \
+  --entrypoint chown "$IMAGE" 10001 /replica /out /offsite
 
 run_backup() {
-  docker run --rm -v "$replica:/replica" -v "$out:/out" \
-    -e LITESTREAM_REPLICA_URL=file:///replica -e BACKUP_DEST_DIR=/out \
+  docker run --rm -v "$replica:/replica" -v "$out:/out" -v "$offsite:/offsite" \
+    -e LITESTREAM_REPLICA_URL=file:///replica -e BACKUP_DEST_DIR=/out -e OFFSITE_BACKUP_DEST_DIR=/offsite \
     --entrypoint /usr/local/bin/backup.sh "$IMAGE" "$@"
 }
 
@@ -64,34 +68,56 @@ if [ "$up" != 1 ]; then
   exit 1
 fi
 site=$(docker exec "$name" analytics sites add -domain example.com | sed -n 's/^Site ID: //p')
+# A site row is written outside POST /api/event, so give Litestream's interval time for it.
+# The events get no such grace: SIGKILL leaves no final sync, so they are in the replica only
+# because each request waited for it.
+sleep 2
 for i in $(seq 1 "$EVENTS"); do
   curl -fsS -A "Mozilla/5.0 (X11; Linux x86_64) Firefox/130.0" -H "Origin: https://example.com" \
     --data "{\"site\":\"$site\",\"url\":\"https://example.com/page-$i\"}" \
     "http://127.0.0.1:$PORT/api/event" >/dev/null
 done
-sleep 2
-docker stop -t 10 "$name" >/dev/null
+docker kill -s KILL "$name" >/dev/null
 
 echo "==> running backup.sh (BACKUP_EXPECT_DATA=1 passes now that there is data)"
 run_backup hourly
-docker run --rm -v "$replica:/replica" -v "$out:/out" \
-  -e LITESTREAM_REPLICA_URL=file:///replica -e BACKUP_DEST_DIR=/out -e BACKUP_EXPECT_DATA=1 \
-  -e CLOUD_RUN_EXECUTION=analytics-backup-abc12 \
+docker run --rm -v "$replica:/replica" -v "$out:/out" -v "$offsite:/offsite" \
+  -e LITESTREAM_REPLICA_URL=file:///replica -e BACKUP_DEST_DIR=/out -e OFFSITE_BACKUP_DEST_DIR=/offsite \
+  -e BACKUP_EXPECT_DATA=1 -e CLOUD_RUN_EXECUTION=analytics-backup-abc12 \
   --entrypoint /usr/local/bin/backup.sh "$IMAGE" daily
 if ! docker run --rm -v "$out:/out" --entrypoint sh "$IMAGE" -c 'ls /out/daily/*-abc12.db.gz' >/dev/null; then
   echo "FAIL: the execution id is not part of the file name" >&2
   exit 1
 fi
 
-for prefix in hourly daily; do
-  file=$(docker run --rm -v "$out:/out" --entrypoint sh "$IMAGE" -c "ls /out/$prefix/*.db.gz")
+echo "==> only the daily backup goes off-site"
+if docker run --rm -v "$offsite:/offsite" --entrypoint sh "$IMAGE" -c 'ls /offsite/hourly' >/dev/null 2>&1; then
+  echo "FAIL: an hourly backup was written off-site" >&2
+  exit 1
+fi
+
+for copy in out/hourly out/daily offsite/daily; do
+  vol=$out
+  [ "${copy%%/*}" = offsite ] && vol=$offsite
+  file=$(docker run --rm -v "$vol:/${copy%%/*}" --entrypoint sh "$IMAGE" -c "ls /$copy/*.db.gz")
   rm -rf "$work/o" && mkdir "$work/o"
-  docker run --rm -v "$out:/out" --entrypoint cat "$IMAGE" "$file" | gunzip > "$work/o/$prefix.db"
-  count=$(sqlite3 "$work/o/$prefix.db" 'SELECT count(*) FROM events')
-  echo "    $prefix: $file has $count events"
+  docker run --rm -v "$vol:/${copy%%/*}" --entrypoint cat "$IMAGE" "$file" | gunzip > "$work/o/backup.db"
+  count=$(sqlite3 "$work/o/backup.db" 'SELECT count(*) FROM events')
+  echo "    $copy: $file has $count events"
   if [ "$count" -ne "$EVENTS" ]; then
-    echo "FAIL: expected $EVENTS events in the $prefix backup, got $count" >&2
+    echo "FAIL: expected $EVENTS events in $copy, got $count" >&2
     exit 1
   fi
 done
-echo "OK: both backups are valid SQLite databases with all $EVENTS events"
+
+echo "==> a damaged database must fail the check backup.sh runs before uploading"
+docker run --rm -v "$replica:/replica" --entrypoint sh "$IMAGE" -c '
+  litestream restore -o /tmp/a.db file:///replica >/dev/null 2>&1
+  size=$(wc -c < /tmp/a.db)
+  # Overwrite everything after the first page with 0xff.
+  dd if=/dev/zero bs=4096 count=$((size / 4096 - 1)) 2>/dev/null | tr "\000" "\377" |
+    dd of=/tmp/a.db bs=4096 seek=1 conv=notrunc 2>/dev/null
+  ! analytics db check -path /tmp/a.db >/dev/null 2>&1' ||
+  { echo "FAIL: analytics db check passed a damaged database" >&2; exit 1; }
+
+echo "OK: every backup, off-site copy included, has all $EVENTS events, sent right before a SIGKILL"

@@ -31,6 +31,10 @@ type Config struct {
 	// flood of events cannot fill the disk, or memory on Cloud Run where the disk is in memory.
 	// The dashboard keeps working; delete events or raise the limit to resume. 0 disables it.
 	MaxDatabaseMB int
+	// LitestreamSocket is the control socket of the Litestream process that replicates the
+	// database. When set, an accepted event is answered only once it is in the replica.
+	// infra/docker/entrypoint.sh sets it whenever it runs Litestream.
+	LitestreamSocket string
 
 	// PublicURL is the URL where users open the dashboard, e.g. https://analytics.example.com.
 	// It is used for the OAuth callback and post-login redirect, and https enables Secure cookies.
@@ -61,6 +65,7 @@ func (c Config) LogValue() slog.Value {
 		slog.Int("retention_days", c.RetentionDays),
 		slog.Int("ingest_rate_limit", c.IngestRate),
 		slog.Int("max_database_mb", c.MaxDatabaseMB),
+		slog.Bool("replica_sync", c.LitestreamSocket != ""),
 		slog.Bool("github", c.GitHubEnabled()),
 		slog.Bool("dev_login", c.DevLogin),
 	)
@@ -77,6 +82,7 @@ func Load() (Config, error) {
 		GitHubClientSecret: os.Getenv("GITHUB_CLIENT_SECRET"),
 		AllowedGitHubUsers: splitList(os.Getenv("ALLOWED_GITHUB_USERS")),
 		DevLogin:           os.Getenv("DEV_LOGIN") == "1",
+		LitestreamSocket:   os.Getenv("LITESTREAM_SOCKET"),
 	}
 	var err error
 	if c.LogLevel, err = logLevel(env("LOG_LEVEL", "info")); err != nil {

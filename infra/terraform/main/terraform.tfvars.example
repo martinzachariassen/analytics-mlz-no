@@ -13,3 +13,7 @@ retention_days       = 0
 # max_database_mb    = 200                 # pause ingestion above this (disk is in memory on Cloud Run)
 # backup_hourly_retention_days = 3         # hourly standalone backups (gs://<project>-backups/hourly/)
 # backup_daily_retention_days  = 90        # daily standalone backups (gs://<project>-backups/daily/)
+# offsite_backup_project        = "my-analytics-offsite"   # existing project for an off-site copy of the daily backup
+# offsite_backup_location       = "europe-west4"           # must differ from region
+# offsite_backup_retention_days = 90                       # files cannot be deleted before this
+# offsite_backup_locked         = false                    # IRREVERSIBLE once true (Bucket Lock); see the deploy guide

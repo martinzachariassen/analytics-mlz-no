@@ -88,14 +88,22 @@ cp deploy/docker/.env.example deploy/docker/.env   # then fill it in
 docker compose -f deploy/docker/docker-compose.yml up -d --build
 ```
 
-Then add your site in the dashboard and put the script on every page:
+Signing in to the dashboard needs a GitHub OAuth app and HTTPS in front;
+[self-hosting](docs/self-hosting.md) sets up both. Until then, the server already counts: add
+your site from the command line, which prints its id,
+
+```sh
+docker compose -f deploy/docker/docker-compose.yml exec analytics analytics sites add -domain example.com
+```
+
+and put the script on every page:
 
 ```html
 <script defer src="https://analytics.example.com/api/script.js" data-site="YOUR_SITE_ID"></script>
 ```
 
 [Self-hosting](docs/self-hosting.md) walks through the settings, GitHub sign-in, HTTPS and
-backups. [Google Cloud](deploy/gcp/README.md) is the reference setup behind mlz.no, with
+backups, including the bucket for the every-second copy. [Google Cloud](deploy/gcp/README.md) is the reference setup behind mlz.no, with
 Terraform.
 
 ## What you get

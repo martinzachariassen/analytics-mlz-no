@@ -26,7 +26,14 @@ var (
 // Limits on site fields.
 const (
 	maxDomainLen = 253
+	maxLabelLen  = 63
 	maxNameLen   = 100
+)
+
+// Site ids: 12 characters from an alphabet without look-alikes (no 0/o, 1/l).
+const (
+	idAlphabet = "abcdefghijkmnopqrstuvwxyz23456789"
+	siteIDLen  = 12
 )
 
 // Site is a tracked website.
@@ -41,21 +48,31 @@ type Site struct {
 // lowercase ASCII hostname ingest compares against ("example.com", "xn--r-1fa8s.no").
 // It returns "" for input that is not a hostname.
 func NormalizeDomain(in string) string {
-	d := strings.ToLower(strings.TrimSpace(in))
-	if i := strings.Index(d, "://"); i >= 0 {
-		d = d[i+3:]
+	host := strings.ToLower(strings.TrimSpace(in))
+
+	_, afterScheme, hasScheme := strings.Cut(host, "://")
+	if hasScheme {
+		host = afterScheme
 	}
-	if i := strings.IndexAny(d, "/?#"); i >= 0 {
-		d = d[:i]
+
+	pathStart := strings.IndexAny(host, "/?#")
+	if pathStart >= 0 {
+		host = host[:pathStart]
 	}
-	if i := strings.LastIndex(d, ":"); i >= 0 && !strings.Contains(d, "]") {
-		d = d[:i]
+
+	portStart := strings.LastIndex(host, ":")
+	isIPv6 := strings.Contains(host, "]")
+	if portStart >= 0 && !isIPv6 {
+		host = host[:portStart]
 	}
-	d = strings.TrimSuffix(strings.TrimPrefix(d, "www."), ".")
-	if d == "" {
+
+	host = strings.TrimPrefix(host, "www.")
+	host = strings.TrimSuffix(host, ".")
+	if host == "" {
 		return ""
 	}
-	ascii, err := idna.Lookup.ToASCII(d)
+
+	ascii, err := idna.Lookup.ToASCII(host)
 	if err != nil || !validDomain(ascii) {
 		return ""
 	}
@@ -63,24 +80,39 @@ func NormalizeDomain(in string) string {
 }
 
 // validDomain accepts lowercase ASCII hostnames with at least one dot, plus "localhost" and
-// its subdomains for local development. A bare TLD would match every site under it. Every
-// label is 1 to 63 letters, digits and hyphens, and does not start or end with a hyphen.
-func validDomain(d string) bool {
-	if d == "" || len(d) > maxDomainLen {
+// its subdomains for local development. A bare TLD would match every site under it.
+func validDomain(domain string) bool {
+	if domain == "" || len(domain) > maxDomainLen {
 		return false
 	}
-	for label := range strings.SplitSeq(d, ".") {
-		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+	for label := range strings.SplitSeq(domain, ".") {
+		if !validLabel(label) {
 			return false
 		}
-		for i := 0; i < len(label); i++ {
-			c := label[i]
-			if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' {
-				return false
-			}
+	}
+	if domain == "localhost" || strings.HasSuffix(domain, ".localhost") {
+		return true
+	}
+	return strings.Contains(domain, ".")
+}
+
+// validLabel accepts 1 to 63 letters, digits and hyphens that do not start or end with a hyphen.
+func validLabel(label string) bool {
+	if label == "" || len(label) > maxLabelLen {
+		return false
+	}
+	if label[0] == '-' || label[len(label)-1] == '-' {
+		return false
+	}
+	for i := 0; i < len(label); i++ {
+		char := label[i]
+		isLetter := char >= 'a' && char <= 'z'
+		isDigit := char >= '0' && char <= '9'
+		if !isLetter && !isDigit && char != '-' {
+			return false
 		}
 	}
-	return d == "localhost" || strings.HasSuffix(d, ".localhost") || strings.Contains(d, ".")
+	return true
 }
 
 // ValidSiteID reports whether id has the shape of an id this store generates.
@@ -96,23 +128,45 @@ func ValidSiteID(id string) bool {
 	return true
 }
 
+// newID draws each character uniformly: bytes that would bias the modulo are redrawn.
+func newID(length int) string {
+	const unbiasedLimit = 256 - 256%len(idAlphabet)
+	out := make([]byte, 0, length)
+	buf := make([]byte, 2*length)
+	for len(out) < length {
+		_, _ = rand.Read(buf) // crypto/rand.Read never returns an error
+		for _, randomByte := range buf {
+			if int(randomByte) >= unbiasedLimit {
+				continue
+			}
+			out = append(out, idAlphabet[int(randomByte)%len(idAlphabet)])
+			if len(out) == length {
+				break
+			}
+		}
+	}
+	return string(out)
+}
+
 func cleanName(name, domain string) string {
-	name = text.Truncate(strings.TrimSpace(text.Clean(name)), maxNameLen)
+	name = strings.TrimSpace(text.Clean(name))
+	name = text.Truncate(name, maxNameLen)
 	if name == "" {
 		return domain
 	}
 	return name
 }
 
+// normalizeInput returns the cleaned name and the normalised domain.
 func normalizeInput(name, domain string) (string, string, error) {
 	if strings.TrimSpace(domain) == "" {
 		return "", "", ErrDomainRequired
 	}
-	d := NormalizeDomain(domain)
-	if d == "" {
+	normalized := NormalizeDomain(domain)
+	if normalized == "" {
 		return "", "", ErrDomainInvalid
 	}
-	return cleanName(name, d), d, nil
+	return cleanName(name, normalized), normalized, nil
 }
 
 // CreateSite adds a new site and returns it.
@@ -121,7 +175,13 @@ func (s *Store) CreateSite(ctx context.Context, name, domain string) (Site, erro
 	if err != nil {
 		return Site{}, err
 	}
-	site := Site{ID: newID(siteIDLen), Name: name, Domain: domain, CreatedAt: time.Now().UTC()}
+
+	site := Site{
+		ID:        newID(siteIDLen),
+		Name:      name,
+		Domain:    domain,
+		CreatedAt: time.Now().UTC(),
+	}
 	_, err = s.db.ExecContext(ctx,
 		`INSERT INTO sites (id, name, domain, created_at) VALUES (?, ?, ?, ?)`,
 		site.ID, site.Name, site.Domain, site.CreatedAt.UnixMilli())
@@ -138,19 +198,21 @@ func (s *Store) CreateSite(ctx context.Context, name, domain string) (Site, erro
 // GetSite returns a site by id. Results, including "not found", are cached briefly.
 func (s *Store) GetSite(ctx context.Context, id string) (Site, error) {
 	now := time.Now()
-	if site, found, ok := s.sites.get(id, now); ok {
-		if !found {
-			return Site{}, ErrNotFound
-		}
-		return site, nil
+	cached, found, cachedOK := s.sites.get(id, now)
+	if cachedOK && !found {
+		return Site{}, ErrNotFound
 	}
-	gen := s.sites.generation()
+	if cachedOK {
+		return cached, nil
+	}
+
+	generation := s.sites.generation()
 	site, err := s.getSite(ctx, id)
 	switch {
 	case err == nil:
-		s.sites.put(id, site, true, now, gen)
+		s.sites.put(id, site, true, now, generation)
 	case errors.Is(err, ErrNotFound):
-		s.sites.put(id, Site{}, false, now, gen)
+		s.sites.put(id, Site{}, false, now, generation)
 	}
 	return site, err
 }
@@ -214,7 +276,8 @@ const allSiteActivitySQL = `SELECT id,
 
 // SiteActivity returns the site's Activity.
 func (s *Store) SiteActivity(ctx context.Context, siteID string) (Activity, error) {
-	var first, last sql.NullInt64
+	var first sql.NullInt64
+	var last sql.NullInt64
 	err := s.rdb.QueryRowContext(ctx, siteActivitySQL, siteID).Scan(&first, &last)
 	if err != nil {
 		return Activity{}, err
@@ -233,7 +296,8 @@ func (s *Store) AllSiteActivity(ctx context.Context) (map[string]Activity, error
 	out := map[string]Activity{}
 	for rows.Next() {
 		var id string
-		var first, last sql.NullInt64
+		var first sql.NullInt64
+		var last sql.NullInt64
 		if err := rows.Scan(&id, &first, &last); err != nil {
 			return nil, err
 		}
@@ -243,39 +307,14 @@ func (s *Store) AllSiteActivity(ctx context.Context) (map[string]Activity, error
 }
 
 func toActivity(first, last sql.NullInt64) Activity {
-	var a Activity
+	var activity Activity
 	if first.Valid {
-		a.FirstEvent = time.UnixMilli(first.Int64).UTC()
+		activity.FirstEvent = time.UnixMilli(first.Int64).UTC()
 	}
 	if last.Valid {
-		a.LastEvent = time.UnixMilli(last.Int64).UTC()
+		activity.LastEvent = time.UnixMilli(last.Int64).UTC()
 	}
-	return a
-}
-
-// Site ids: 12 characters from an alphabet without look-alikes (no 0/o, 1/l).
-const (
-	idAlphabet = "abcdefghijkmnopqrstuvwxyz23456789"
-	siteIDLen  = 12
-)
-
-// newID draws each character uniformly: bytes that would bias the modulo are redrawn.
-func newID(n int) string {
-	const limit = 256 - 256%len(idAlphabet)
-	out := make([]byte, 0, n)
-	buf := make([]byte, 2*n)
-	for len(out) < n {
-		_, _ = rand.Read(buf) // crypto/rand.Read never returns an error
-		for _, b := range buf {
-			if int(b) < limit {
-				out = append(out, idAlphabet[int(b)%len(idAlphabet)])
-				if len(out) == n {
-					break
-				}
-			}
-		}
-	}
-	return string(out)
+	return activity
 }
 
 // UpdateSite changes a site's name and domain. An empty domain keeps the current one; an
@@ -299,7 +338,8 @@ func (s *Store) UpdateSite(ctx context.Context, id, name, domain string) (Site, 
 		}
 		return Site{}, err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	updated, _ := res.RowsAffected()
+	if updated == 0 {
 		return Site{}, ErrNotFound
 	}
 	s.sites.clear()
@@ -313,13 +353,17 @@ func (s *Store) DeleteSite(ctx context.Context, id string) error {
 		return err
 	}
 	s.sites.clear()
-	if n, _ := res.RowsAffected(); n == 0 {
+	deleted, _ := res.RowsAffected()
+	if deleted == 0 {
 		return ErrNotFound
 	}
 	return nil
 }
 
 func isUniqueViolation(err error) bool {
-	var se *sqlite.Error
-	return errors.As(err, &se) && se.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE
+	var sqliteErr *sqlite.Error
+	if !errors.As(err, &sqliteErr) {
+		return false
+	}
+	return sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE
 }

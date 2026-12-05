@@ -1,0 +1,460 @@
+# Google Cloud reference deployment
+
+This folder holds the Google Cloud setup that runs the analytics for mlz.no. It is an example, not
+the main way to run the project: most people should run the Docker image on a server of their own
+([self-hosting](../../docs/self-hosting.md)). Read on if you want the same setup on Google Cloud,
+or if you operate mlz.no and something needs attention.
+
+On this page:
+
+- [What it is](#what-it-is)
+- [Architecture](#architecture)
+- [Setup](#setup)
+- [How deploys happen](#how-deploys-happen)
+- [Terraform variables](#terraform-variables)
+- [Backups](#backups)
+- [Monitoring](#monitoring)
+- [Runbook](#runbook)
+
+## What it is
+
+Two Terraform stacks create everything: [`terraform/bootstrap`](terraform/bootstrap/main.tf)
+makes the project and the bucket for Terraform state, and [`terraform/main`](terraform/main/main.tf)
+makes the rest. The server runs on Cloud Run, the dashboard on Firebase Hosting, and the database
+is a SQLite file that Litestream copies to Cloud Storage.
+
+Cost is kept low by design rather than by a number we can promise:
+
+- **Scale to zero.** Cloud Run starts an instance on the first request and stops it when idle,
+  with request-based billing (`cpu_idle = true`), so an idle site costs almost nothing.
+- **At most one instance** (`max_instance_count = 1`). SQLite allows one writer, and Litestream
+  must be the only process writing the replica. The cap also limits what a flood can cost.
+- **A budget alert.** The bootstrap stack emails the billing admins at 50 % and 90 % of
+  `monthly_budget` (default 5, in `budget_currency`) and when forecast spend reaches 100 %.
+- **Small storage.** Old server images are deleted after 7 days (the newest 3 are kept) to stay
+  inside Artifact Registry's free storage, and the off-site copy uses Coldline.
+
+The price of scaling to zero is a cold start: the first request after an idle period waits while
+Litestream restores the database.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  browser["Visitors and dashboard users"] --> hosting["Firebase Hosting"]
+  hosting -- "/api/** rewrite" --> run["Cloud Run: Litestream + analytics, max 1 instance"]
+  secret["Secret Manager"] --> run
+  run -- "replicates every change" --> db[("Replica bucket")]
+  db --> job["Backup job, hourly and daily"]
+  job --> backups[("Backups bucket")]
+  job -- "daily, optional" --> offsite[("Off-site bucket, other project")]
+  gha["GitHub Actions"] -- "Workload Identity Federation" --> run
+  gha --> hosting
+  run --> monitoring["Cloud Monitoring alerts"]
+```
+
+Firebase Hosting serves the dashboard's files and passes every `/api/**` request to Cloud Run
+([`apps/web/firebase.json`](../../apps/web/firebase.json)). The dashboard, the API and the tracking
+script therefore share one origin. Firebase forwards only a cookie named `__session`, which is why
+the dashboard's session cookie has that name. The container ([`deploy/docker`](../docker/Dockerfile)) starts Litestream, which
+restores the database if the instance has none and then runs the server as a child process
+([`entrypoint.sh`](../docker/entrypoint.sh)).
+
+| Resource | File | Why |
+|---|---|---|
+| Project, APIs, billing budget | [`bootstrap/main.tf`](terraform/bootstrap/main.tf) | Everything else needs them. The project has `deletion_policy = "PREVENT"`. |
+| `PROJECT_ID-tfstate` bucket | [`bootstrap/main.tf`](terraform/bootstrap/main.tf) | Terraform state for both stacks, versioned (10 old versions kept), so a bad apply can be undone. |
+| Cloud Run service `analytics` | [`main/run.tf`](terraform/main/run.tf) | Runs the server: 1 CPU, 512 MiB, at most one instance, probes on `/healthz`. |
+| Artifact Registry `analytics` | [`main/main.tf`](terraform/main/main.tf) | Server images. Kept 7 days or newest 3: that is the rollback window. |
+| `PROJECT_ID-db` bucket | [`main/main.tf`](terraform/main/main.tf) | The Litestream replica. Soft delete is off, because Litestream creates and deletes many small files. |
+| Secret `github-client-secret` | [`main/main.tf`](terraform/main/main.tf) | The GitHub OAuth client secret, read by Cloud Run as `latest`. Terraform only writes a placeholder, so the real value never enters Terraform state. |
+| Service accounts `analytics-run`, `analytics-backup`, `analytics-scheduler` | [`main/main.tf`](terraform/main/main.tf), [`main/backup.tf`](terraform/main/backup.tf) | One identity per job, each with only the access it needs. The default compute account loses its project-wide editor role. |
+| Firebase Hosting site and custom domains | [`main/hosting.tf`](terraform/main/hosting.tf) | Serves the dashboard, the HTTPS certificate and the `/api/**` rewrite. DNS stays outside Terraform. |
+| Backup job, two schedules, `PROJECT_ID-backups` bucket | [`main/backup.tf`](terraform/main/backup.tf) | Plain gzipped copies of the database, independent of the replica. |
+| `PROJECT_ID-backups-offsite` bucket | [`main/offsite.tf`](terraform/main/offsite.tf) | Optional copy of the daily backup in another project and region. |
+| Alerts, uptime check | [`main/monitoring.tf`](terraform/main/monitoring.tf) | Email when something breaks. Only with `alert_email`. |
+| Operations dashboard | [`main/dashboard.tf`](terraform/main/dashboard.tf) | Requests, latency, memory, instances, backups and server warnings on one page. |
+| Identity pool `github`, account `analytics-deploy` | [`main/deploy.tf`](terraform/main/deploy.tf) | Lets GitHub Actions deploy without a stored key. Only with `github_repository`. |
+
+## Setup
+
+Allow about an hour; most of it is waiting for DNS and the certificate.
+
+**1. Prerequisites.** Install `gcloud`, Docker with `buildx`, and the pinned Terraform and Bun
+(`mise install && bun install`, which also brings the Firebase CLI). You need a Google Cloud
+billing account and a domain whose DNS you control. Sign in:
+
+```sh
+gcloud auth login
+gcloud auth application-default login
+bunx firebase-tools login
+```
+
+**2. Bootstrap.** Create `deploy/gcp/terraform/bootstrap/terraform.tfvars` with `project_id`
+(globally unique), `billing_account` (`gcloud billing accounts list`) and, if your billing account
+is not in US dollars, `budget_currency`. Then:
+
+```sh
+cd deploy/gcp/terraform/bootstrap
+terraform init
+terraform apply
+```
+
+**3. Move the bootstrap state into the bucket.** The state starts on your machine and is the only
+record of the project and budget. Keep a copy, then migrate it:
+
+```sh
+cp terraform.tfstate ~/terraform.tfstate.bootstrap-backup
+cp backend.tf.example backend.tf
+terraform init -migrate-state -backend-config=bucket=PROJECT_ID-tfstate
+terraform plan   # must say: No changes
+```
+
+`backend.tf` is git-ignored because on a first run the bucket does not exist yet.
+
+**4. Create a GitHub OAuth app** (GitHub: Settings, Developer settings, OAuth Apps). Set the
+homepage to `https://DOMAIN` and the callback URL to exactly
+`https://DOMAIN/api/auth/github/callback`. Keep the client id and generate a client secret.
+
+**5. Configure and apply the main stack.**
+
+```sh
+cd ../main
+cp terraform.tfvars.example terraform.tfvars
+terraform init -backend-config=bucket=PROJECT_ID-tfstate
+terraform apply
+```
+
+Set at least `project_id`, `domain`, `github_client_id` and `allowed_github_users` in
+`terraform.tfvars` first; each user is `"login:id"` with the numeric GitHub account id, which the
+first sign-in needs ([self-hosting](../../docs/self-hosting.md#create-a-github-oauth-app) shows how to find it). The first
+apply runs a placeholder image; Terraform ignores the image from then on, because deploys own it.
+
+**6. Store the client secret.** Read it without echo, so it ends up neither on screen nor in your
+shell history, and without a trailing newline, which would become part of the secret:
+
+```sh
+read -rs secret && printf '%s' "$secret" | \
+  gcloud secrets versions add github-client-secret --data-file=- --project PROJECT_ID
+```
+
+**7. Point the domain.** Create the records from `terraform output dns_records` at your DNS
+provider. Firebase verifies the domain and issues a certificate, which can take up to about an
+hour. Sign-in only works on `domain`, because an OAuth app has one callback URL.
+
+**8. Deploy once by hand.** This builds and pushes the image, rolls out the service and the backup
+job, then publishes the dashboard:
+
+```sh
+gcloud auth configure-docker europe-north1-docker.pkg.dev   # once; use your region
+make deploy PROJECT=PROJECT_ID
+```
+
+`make deploy` refuses unless the tree is clean, you are on `main` and `main` matches `origin/main`
+(`FORCE=1` skips those checks for an emergency), and it runs the quality gate first. If you change
+`region` or `service_name`, pass `REGION=` and `SERVICE=` too, and change the `/api/**` rewrite in
+[`apps/web/firebase.json`](../../apps/web/firebase.json), which names them.
+
+**9. Verify.**
+
+```sh
+curl -s -o /dev/null -w '%{http_code}\n' https://DOMAIN/api/auth/me   # 401: the API is up
+curl -sI https://DOMAIN/api/script.js | head -1                       # 200
+```
+
+Then sign in at `https://DOMAIN`, add a site and embed the script. Check `proxy_hops`: Firebase
+Hosting in front of Cloud Run adds two proxies, so the default is 2. The server takes the
+visitor's address from `X-Forwarded-For`, counting `proxy_hops` entries from the right; a wrong
+value makes it read a proxy's address, or one the client can forge. Visit a tracked site yourself
+and check that the realtime view shows your own country. If it does not, see
+[Wrong countries or every visitor looks the same](#wrong-countries-or-every-visitor-looks-the-same).
+
+**10. Protect the data.** Once the service has data, set `require_replica = true` and apply. From
+then on an instance with an empty replica refuses to start, and the backup job fails on one,
+instead of both quietly starting over with nothing. Set `alert_email` too.
+
+**11. Deploy from GitHub Actions (optional).** Set `github_repository = "owner/name"` and apply.
+This creates the identity pool and the `analytics-deploy` account. Create a `production`
+environment in the repository that only `main` may deploy to
+([`scripts/github-settings.sh`](../../scripts/github-settings.sh) does it for this repository).
+Then set the repository variables that [`deploy.yml`](../../.github/workflows/deploy.yml) reads:
+`GCP_PROJECT_ID`, `GCP_REGION`, `GCP_SERVICE`, `GCP_WORKLOAD_IDENTITY_PROVIDER` and
+`GCP_DEPLOY_SERVICE_ACCOUNT`, all from `terraform output github_deploy_variables`. No secrets are needed. A
+renamed service or another region also needs the `/api/**` rewrite in `apps/web/firebase.json`
+changed, as in step 8, or the dashboard's API calls go to the old service. Optionally set
+`TRACKER_ORIGIN` (such as `https://t.example.com`) to make the dashboard's "Tracking code" page
+hand out a short host from `extra_domains`.
+
+```sh
+terraform output -json github_deploy_variables |
+  jq -r 'to_entries[] | "\(.key) \(.value)"' |
+  while read -r name value; do gh variable set "$name" --body "$value"; done
+```
+
+Without `GCP_PROJECT_ID` the workflow skips itself, so forks are not affected.
+
+## How deploys happen
+
+Every merge to `main` deploys itself. When CI passes on a push to `main`,
+[`deploy.yml`](../../.github/workflows/deploy.yml) checks that the commit is still the head of
+`main` (so a slow run never rolls production back), signs in to Google Cloud through Workload
+Identity Federation, and runs `make deploy-server` and then `make deploy-web`. The server goes
+first, so a new dashboard never goes live before the API it needs. Google Cloud only
+accepts tokens from this repository's `production` environment on `refs/heads/main`, so pull
+requests never get deploy credentials. Deploys share one concurrency group and never overlap.
+
+`make deploy PROJECT=PROJECT_ID` is the manual fallback, for example when GitHub Actions is down.
+
+> [!WARNING]
+> Never run `make deploy` while a Deploy run is in progress. The two share no lock, and two
+> rollouts at once can leave two instances replicating to the same replica.
+
+Terraform is never run by CI. Run `terraform plan` and `terraform apply` by hand in
+`deploy/gcp/terraform/main` when you change a variable. Applying rolls out a new revision with the
+same image.
+
+## Terraform variables
+
+Every variable of the main stack ([`variables.tf`](terraform/main/variables.tf)). Copy
+[`terraform.tfvars.example`](terraform/main/terraform.tfvars.example) to start.
+
+| Variable | Default | What it is for |
+|---|---|---|
+| `project_id` | (required) | The project the bootstrap stack created. |
+| `region` | `europe-north1` | Cloud Run, Artifact Registry and the buckets. |
+| `scheduler_region` | `europe-west1` | Cloud Scheduler for the backups; it is not offered in every region. The job still runs in `region`. |
+| `service_name` | `analytics` | Cloud Run service name. Also in `apps/web/firebase.json`. |
+| `domain` | `""` | Custom domain for the dashboard and tracking. Empty means only `PROJECT_ID.web.app`. Becomes `PUBLIC_URL`. |
+| `extra_domains` | `[]` | More hostnames for the same site, such as a short host for the script. No redirect, because a redirect breaks `POST /api/event`. |
+| `github_client_id` | `""` | The OAuth app's client id. The secret goes in Secret Manager. |
+| `allowed_github_users` | `[]` | Who may sign in, each `"login:id"`. |
+| `retention_days` | `0` | Delete events older than this. 0 keeps them forever. |
+| `proxy_hops` | `2` | Trusted proxies in front of the server (`PROXY_HOPS`). |
+| `ingest_rate_limit` | `50` | Events per second across all clients. The excess gets 503. |
+| `max_database_mb` | `200` | Pause ingestion above this size. The disk is in the instance's 512 MiB of memory, so the limit is 1 to 350. |
+| `replica_path` | `analytics` | Path of the replica in `PROJECT_ID-db`. Change it only to restore. |
+| `require_replica` | `false` | Refuse to start from, or back up, an empty replica. Set `true` once there is data. |
+| `log_level` | `info` | `debug` also logs every rejected event; use it while debugging. |
+| `alert_email` | `""` | Where alerts go. Empty turns alerting off. |
+| `backup_hourly_retention_days` | `3` | Days to keep `hourly/` backups. |
+| `backup_daily_retention_days` | `90` | Days to keep `daily/` backups. |
+| `github_repository` | `""` | `owner/name` allowed to deploy through Workload Identity Federation. Empty means only `make deploy`. |
+| `offsite_backup_project` | `""` | An existing, separate project for the off-site copy. Empty turns it off. |
+| `offsite_backup_location` | `""` | Its location, such as `europe-west4`. Must differ from `region`. |
+| `offsite_backup_retention_days` | `90` | Days each off-site file is kept and cannot be deleted. |
+| `offsite_backup_locked` | `false` | Lock that retention with Bucket Lock. Irreversible. |
+
+The environment variables these become are described in
+[configuration](../../docs/reference/configuration.md).
+
+## Backups
+
+There are three copies, each guarding against a different loss.
+
+| Copy | Where | Written | Kept | Protects against |
+|---|---|---|---|---|
+| Litestream replica | `gs://PROJECT_ID-db/analytics` | every change, within a second | as long as the service runs | losing the instance (every cold start restores from it) |
+| Standalone backups | `gs://PROJECT_ID-backups/hourly/` and `daily/` | at minute 17 of every hour, and at 03:43 UTC | 3 and 90 days | a damaged or deleted replica |
+| Off-site copy | `gs://PROJECT_ID-backups-offsite/daily/` in another project | with the daily backup | 90 days, cannot be deleted earlier | losing the project or the region |
+
+An event is answered only after the server has asked Litestream to replicate it and waited up to
+two seconds ([`internal/replica`](../../apps/server/internal/replica/replica.go)), so an accepted
+event is almost always in the bucket already. The backup job never touches the running service: it
+restores the replica into its own memory, runs `analytics db check` on the result, gzips it and
+uploads it ([`backup.sh`](../docker/backup.sh)). It may only add files, never overwrite or delete
+them, so a compromised job cannot destroy old backups. A backup file restores with `gunzip`.
+
+The off-site bucket has a retention policy, so nobody can delete a file early. With
+`offsite_backup_locked = false` a project owner can still remove the policy first; locking prevents
+that, and cannot be undone. Turn the copy on by creating the second project, setting
+`offsite_backup_project` and `offsite_backup_location`, applying, and running the daily backup by
+hand to check that a file arrives:
+
+```sh
+gcloud run jobs execute analytics-backup --args daily --region REGION --project PROJECT_ID --wait
+gcloud storage ls gs://PROJECT_ID-backups-offsite/daily/
+```
+
+Restoring is in the runbook:
+[Restore the database from a backup](#restore-the-database-from-a-backup).
+
+## Monitoring
+
+`terraform output dashboard_url` opens the operations dashboard, and `terraform output logs_url`
+opens the server's warnings and errors. With `alert_email` set, these alerts email you:
+
+| Alert | Fires when | What to do |
+|---|---|---|
+| Memory above 80 % | p99 memory over 80 % for 5 minutes | [A flood of events](#a-flood-of-events) |
+| Shedding load (503) | more than one 503 a second for 5 minutes | [A flood of events](#a-flood-of-events), or [the size guard](#the-database-size-guard-paused-ingestion) |
+| Backup job failed | a backup execution failed | [A backup failed or did not run](#a-backup-failed-or-did-not-run) |
+| No successful backup for 2 hours | no successful execution in 2 hours | [A backup failed or did not run](#a-backup-failed-or-did-not-run) |
+| `DOMAIN` is down | the uptime check on `/api/auth/me` (expects 401) fails from two or more regions for 10 minutes; only with `domain` | [The service is down](#the-service-is-down) |
+| Litestream reported a problem | Litestream logs an error, or an instance started without finding a backup | [Litestream compaction fails](#litestream-compaction-fails), or [Restore the database from a backup](#restore-the-database-from-a-backup) |
+| Server logged an error | any server log line at `ERROR`; at most one email an hour | read the line in `logs_url`; it often names one of the cases below |
+
+## Runbook
+
+Commands use `PROJECT_ID`, `REGION` (default `europe-north1`) and `DOMAIN` from your
+`terraform.tfvars`. Read logs with
+`gcloud run services logs read analytics --region REGION --project PROJECT_ID --limit 100`.
+
+### Restore the database from a backup
+
+**Symptom:** an empty dashboard, an instance that refuses to start because the replica is empty,
+a backup that fails with "the replica is empty", or the Litestream alert saying no backup was
+found. **Cause:** the replica was lost or damaged. Litestream must be installed locally.
+
+1. Stop deploying. Every new revision restores from the replica, so it would start from the same
+   bad state.
+2. Pick the newest good file:
+   `gcloud storage ls gs://PROJECT_ID-backups/hourly/ gs://PROJECT_ID-backups/daily/`. If this
+   project cannot be trusted, use the off-site bucket instead.
+3. Fetch and check it:
+   ```sh
+   gcloud storage cp gs://PROJECT_ID-backups/daily/FILE.db.gz . && gunzip FILE.db.gz
+   go run ./apps/server/cmd/analytics db check -path FILE.db
+   ```
+4. Seed a new replica path from it, so nothing old is restored over it:
+   ```sh
+   litestream replicate FILE.db gs://PROJECT_ID-db/analytics-YYYYMMDD
+   ```
+   Wait until `gcloud storage ls -r gs://PROJECT_ID-db/analytics-YYYYMMDD` lists files, then stop
+   it with Ctrl+C.
+5. Set `replica_path = "analytics-YYYYMMDD"` and run `terraform apply`. The new revision and the
+   backup job restore from the new path; no image build is needed.
+6. Run a backup by hand and check that the dashboard shows data. Delete the old path after a day.
+
+> [!WARNING]
+> Stop the local `litestream replicate` before you apply. If it still runs when the service
+> starts, two processes replicate to the same path and the replica breaks
+> ([Litestream compaction fails](#litestream-compaction-fails)).
+
+Events between the backup file and the restore are lost.
+
+### Litestream compaction fails
+
+**Symptom:** the Litestream alert, and `compaction failed ... non-contiguous transaction ids` in
+the log at every compaction of the next level (levels run every 5 minutes, hour and 6 hours,
+[`litestream.yml`](../docker/litestream.yml)). **Cause:** two instances replicated at once, during a
+deploy or when a burst on a cold start briefly ran a second instance despite the cap. One level now
+has overlapping files. Restores and backups still work; the higher levels stop advancing.
+
+1. Find the overlap (read-only): `scripts/check-replica.sh gs://PROJECT_ID-db/analytics`.
+2. Take a backup now and check it, so you know the restore is sound:
+   `gcloud run jobs execute analytics-backup --args daily --region REGION --project PROJECT_ID --wait`,
+   then fetch the newest `daily/` file and run `analytics db check` on it.
+3. Copy the replica, because the bucket has no versioning:
+   `gcloud storage cp -r gs://PROJECT_ID-db/analytics ./replica-copy`.
+4. If the script reports no gap, delete the files it lists with `gcloud storage rm`, and run it
+   again until it prints `ok`. A file of 191 bytes holds no page changes, so dropping it loses
+   nothing.
+5. At the next compaction of that level the log shows `compaction complete` and the alert stops.
+
+Doing nothing also works in the end: Litestream ages out the overlapping files after a few days,
+and the alert emails at most once an hour until then.
+
+### A flood of events
+
+**Symptom:** the memory or 503 alert, or a spike on one page, referrer or country. **Cause:**
+spam or a bot. The server's rate limits absorb it, and the instance cap limits the bill.
+
+1. Use the dashboard's filters to isolate the junk and count it.
+2. Delete it with `POST /api/sites/{id}/purge` and a narrow time window while signed in
+   ([API](../../docs/reference/api.md#deleting-events)). Purging cannot be undone.
+3. If it keeps coming, lower `ingest_rate_limit` and apply.
+
+### The database size guard paused ingestion
+
+**Symptom:** 503s, the error alert, and `database is over MAX_DATABASE_MB; ingestion paused` in
+the log. **Cause:** the used size of the database passed `max_database_mb`. The server checks it
+at most every 30 seconds ([`sizeguard.go`](../../apps/server/internal/server/sizeguard.go)),
+because on Cloud Run the database's disk is the instance's 512 MiB of memory.
+Dashboards keep working; new events are refused.
+
+1. If a flood caused it, purge the junk as in [A flood of events](#a-flood-of-events). Ingestion
+   resumes on its own within 30 seconds of the size dropping.
+2. If it is real growth, set `retention_days`, or raise the memory in `run.tf` before raising
+   `max_database_mb`.
+
+### A backup failed or did not run
+
+**Symptom:** one of the backup alerts. Read the job's logs in Cloud Run, Jobs.
+
+| Message or situation | Cause | What to do |
+|---|---|---|
+| Fails right after the first `terraform apply` | the job still has the placeholder image | deploy once |
+| `the replica is empty but BACKUP_EXPECT_DATA=1` | the replica lost its data | [Restore the database from a backup](#restore-the-database-from-a-backup) |
+| `restored database failed the integrity check` | the replica holds a damaged database; nothing was uploaded | restore from the newest existing file |
+| Daily run fails after `wrote daily/...` | the off-site upload failed | check that the off-site bucket exists and `terraform plan` shows no drift |
+| No execution at all | the schedule cannot start the job | check `resource.type="cloud_scheduler_job"` in Logs Explorer |
+
+Run a backup by hand at any time:
+
+```sh
+gcloud run jobs execute analytics-backup --args hourly --region REGION --project PROJECT_ID
+```
+
+### The service is down
+
+1. `curl -s -o /dev/null -w '%{http_code}\n' https://DOMAIN/api/auth/me` should print 401.
+2. Read the startup logs: Litestream restores, then the server starts. A revision that fails its
+   startup probe never gets traffic, so the previous one keeps serving.
+3. Check memory and instances on the operations dashboard.
+
+`/healthz` answers 404 on the `run.app` URL, because Cloud Run reserves paths ending in `z` there.
+The probes inside the container still work.
+
+### Sign-in fails
+
+The dashboard shows the reason from `?auth_error=`:
+
+| Error | Cause | What to do |
+|---|---|---|
+| `redirect_uri` mismatch at GitHub | the OAuth app's callback URL is not `https://DOMAIN/api/auth/github/callback` | fix it in GitHub; sign in on `DOMAIN`, not an extra domain |
+| `not_allowed` | the login is not in `allowed_github_users`, or a first sign-in lacks the `:id` | add `"login:id"` and apply |
+| `conflict` | the login is bound to a different GitHub account | check the id in `allowed_github_users` |
+| `state` | the sign-in took too long, or its cookie was lost | start again |
+| `failed` | GitHub or the server failed, often a wrong client secret | check the logs; store the secret again (setup step 6) and deploy |
+
+### Events are rejected
+
+Set `log_level = "debug"` and apply to see every rejected event; each log line `event rejected`
+names a `reason`, the Origin's hostname and the site id, never the IP address.
+
+| Reason | Cause | What to do |
+|---|---|---|
+| `unknown site` | the `data-site` value is not a site in the dashboard | copy the snippet from the dashboard again |
+| `origin does not match the site's domain` | the page is on a host that is not the site's domain or a subdomain of it | fix the site's domain in the dashboard |
+| `page url does not match the site's domain` | the same, for the page URL in the event | as above |
+| `missing origin` | not sent by a browser | expected for scripts and bots |
+
+Set `log_level` back to `info` afterwards.
+
+### Wrong countries or every visitor looks the same
+
+**Cause:** `proxy_hops` does not match the proxies in front of the server, so the server reads a
+proxy's address instead of the visitor's. It also weakens the per-client rate limits. Set it to the
+number of proxies (2 for Firebase Hosting and Cloud Run), apply, and check your own visit again.
+
+### A deploy failed
+
+Open the run under Actions, Deploy. The failed step tells you how far it got.
+
+| Failed at | State of production | What to do |
+|---|---|---|
+| Authenticate to Google Cloud, or `unauthorized_client` at the first push | unchanged | `github_repository` must match the repository exactly, and the run must be in `production` on `main`; compare `terraform output github_deploy_variables` with `gh variable list` |
+| Server to Cloud Run | the previous revision keeps serving | fix and merge, or re-run the job for a passing hiccup |
+| Dashboard to Firebase Hosting | new server, previous dashboard; safe | re-run the job; a 403 names a role missing in `deploy.tf` |
+| Deploy only the commit CI tested | unchanged | nothing: a newer commit deploys in its own run |
+
+If a new revision is broken and did not migrate the database, send traffic back while you fix it:
+
+```sh
+gcloud run revisions list --service analytics --region REGION --project PROJECT_ID
+gcloud run services update-traffic analytics --to-revisions PREVIOUS=100 --region REGION --project PROJECT_ID
+```
+
+Traffic then stays pinned; undo it with `--to-latest` once the fix is live. Images exist for 7
+days, so roll back within that window. If the revision migrated the database, an older binary
+may not work with it; see upgrading in [self-hosting](../../docs/self-hosting.md#upgrading).

@@ -16,31 +16,32 @@ import (
 
 // ClientIP returns the client's IP address in canonical form.
 //
-// With proxyHops == 0 the TCP remote address is used. With proxyHops == n the
-// n-th entry from the right of X-Forwarded-For is used, i.e. the address the
-// outermost trusted proxy saw. Entries further left are client-controlled and
-// ignored. Examples: Cloud Run directly = 1, Firebase Hosting -> Cloud Run = 2.
+// With proxyHops == 0 the TCP remote address is used. With proxyHops == n the n-th entry from
+// the right of X-Forwarded-For is used: the address the outermost trusted proxy saw. Examples:
+// Cloud Run directly = 1, Firebase Hosting -> Cloud Run = 2.
 //
-// If a request bypasses one of the proxies (for example a direct request to the
-// run.app URL when Firebase Hosting is expected in front), the entry ClientIP
-// picks can be client-controlled. Callers that rate limit should also limit by
-// PeerIP, which cannot be spoofed. An entry that is not an IP address is never
-// returned: the result is always a parsed address, so it is safe as a map key.
+// A request that bypasses a proxy (say, straight to the run.app URL) can choose that entry, so
+// rate limiters must also limit by PeerIP, which cannot be spoofed. The result is always a
+// parsed address, never raw header text, so it is safe as a map key.
 func ClientIP(r *http.Request, proxyHops int) string {
-	if proxyHops > 0 {
-		if hops := forwardedFor(r); len(hops) > 0 {
-			i := len(hops) - proxyHops
-			if i < 0 {
-				// Fewer entries than expected: never fall back to a client-controlled
-				// entry, use what the nearest proxy saw.
-				i = len(hops) - 1
-			}
-			if ip, ok := parseIP(hops[i]); ok {
-				return ip
-			}
-		}
+	if proxyHops <= 0 {
+		return remoteHost(r)
 	}
-	return remoteHost(r)
+	hops := forwardedFor(r)
+	if len(hops) == 0 {
+		return remoteHost(r)
+	}
+	index := len(hops) - proxyHops
+	if index < 0 {
+		// Fewer entries than expected: never fall back to a client-controlled entry, use what
+		// the nearest proxy saw.
+		index = len(hops) - 1
+	}
+	ip, ok := parseIP(hops[index])
+	if !ok {
+		return remoteHost(r)
+	}
+	return ip
 }
 
 // PeerIP returns the address that connected to the nearest trusted proxy: the
@@ -48,22 +49,27 @@ func ClientIP(r *http.Request, proxyHops int) string {
 // address. Clients cannot forge it. Behind a CDN it is the CDN's edge address,
 // so it is only suitable as a coarse, generous rate-limit key.
 func PeerIP(r *http.Request, proxyHops int) string {
-	if proxyHops > 0 {
-		if hops := forwardedFor(r); len(hops) > 0 {
-			if ip, ok := parseIP(hops[len(hops)-1]); ok {
-				return ip
-			}
-		}
+	if proxyHops <= 0 {
+		return remoteHost(r)
 	}
-	return remoteHost(r)
+	hops := forwardedFor(r)
+	if len(hops) == 0 {
+		return remoteHost(r)
+	}
+	ip, ok := parseIP(hops[len(hops)-1])
+	if !ok {
+		return remoteHost(r)
+	}
+	return ip
 }
 
 func forwardedFor(r *http.Request) []string {
 	var hops []string
-	for _, h := range r.Header.Values("X-Forwarded-For") {
-		for _, p := range strings.Split(h, ",") {
-			if p = strings.TrimSpace(p); p != "" {
-				hops = append(hops, p)
+	for _, header := range r.Header.Values("X-Forwarded-For") {
+		for _, hop := range strings.Split(header, ",") {
+			hop = strings.TrimSpace(hop)
+			if hop != "" {
+				hops = append(hops, hop)
 			}
 		}
 	}
@@ -73,10 +79,12 @@ func forwardedFor(r *http.Request) []string {
 // parseIP canonicalises an address from a header: IPv4-mapped IPv6 becomes IPv4, zones and
 // ports are dropped, and anything that is not an address is rejected.
 func parseIP(s string) (string, bool) {
-	if h, _, err := net.SplitHostPort(s); err == nil {
-		s = h
+	host, _, err := net.SplitHostPort(s)
+	if err == nil {
+		s = host
 	}
-	s = strings.TrimSuffix(strings.TrimPrefix(s, "["), "]")
+	s = strings.TrimPrefix(s, "[")
+	s = strings.TrimSuffix(s, "]")
 	addr, err := netip.ParseAddr(s)
 	if err != nil {
 		return "", false
@@ -85,10 +93,11 @@ func parseIP(s string) (string, bool) {
 }
 
 func remoteHost(r *http.Request) string {
-	if ip, ok := parseIP(r.RemoteAddr); ok {
-		return ip
+	ip, ok := parseIP(r.RemoteAddr)
+	if !ok {
+		return r.RemoteAddr
 	}
-	return r.RemoteAddr
+	return ip
 }
 
 // RateLimiter limits requests per key (typically client IP).
@@ -101,10 +110,10 @@ type RateLimiter struct {
 	lastSweep time.Time
 }
 
-// Memory bounds for RateLimiter. Idle keys are swept at most once per sweepEvery once the
-// map passes sweepAbove; if a flood of distinct keys pushes it past maxKeys anyway, it is
-// reset, which briefly forgives everyone rather than letting memory grow without bound.
-// Keys are capped in length so a caller cannot pass arbitrarily large strings.
+// Memory bounds for RateLimiter, kept without a background goroutine. Past sweepAbove keys, idle
+// ones are swept at most once per sweepEvery. Past maxKeys the map is reset, which briefly
+// forgives everyone rather than letting a flood of distinct keys grow memory without bound.
+// Keys are capped in length so a caller cannot store arbitrarily large strings.
 const (
 	sweepAbove = 10_000
 	sweepEvery = time.Minute
@@ -114,8 +123,8 @@ const (
 )
 
 type entry struct {
-	lim  *rate.Limiter
-	seen time.Time
+	limiter *rate.Limiter
+	seen    time.Time
 }
 
 // NewRateLimiter allows perSecond requests per key with the given burst.
@@ -134,23 +143,32 @@ func (rl *RateLimiter) Allow(key string) bool {
 
 	e, ok := rl.limiters[key]
 	if !ok {
-		// Opportunistic cleanup keeps memory bounded without a background goroutine.
-		if len(rl.limiters) > sweepAbove && now.Sub(rl.lastSweep) > sweepEvery {
-			rl.lastSweep = now
-			for k, v := range rl.limiters {
-				if now.Sub(v.seen) > idleAfter {
-					delete(rl.limiters, k)
-				}
-			}
-		}
-		if len(rl.limiters) >= maxKeys {
-			rl.limiters = map[string]*entry{}
-		}
-		e = &entry{lim: rate.NewLimiter(rl.rate, rl.burst)}
-		rl.limiters[key] = e
+		e = rl.add(key, now)
 	}
 	e.seen = now
-	return e.lim.Allow()
+	return e.limiter.Allow()
+}
+
+// add makes room as the memory bounds say and starts a limiter for key. The caller holds mu.
+func (rl *RateLimiter) add(key string, now time.Time) *entry {
+	if len(rl.limiters) > sweepAbove && now.Sub(rl.lastSweep) > sweepEvery {
+		rl.sweepIdle(now)
+	}
+	if len(rl.limiters) >= maxKeys {
+		rl.limiters = map[string]*entry{}
+	}
+	e := &entry{limiter: rate.NewLimiter(rl.rate, rl.burst)}
+	rl.limiters[key] = e
+	return e
+}
+
+func (rl *RateLimiter) sweepIdle(now time.Time) {
+	rl.lastSweep = now
+	for key, e := range rl.limiters {
+		if now.Sub(e.seen) > idleAfter {
+			delete(rl.limiters, key)
+		}
+	}
 }
 
 // Len returns the number of tracked keys.
@@ -167,14 +185,21 @@ func AcceptsGzip(header string) bool {
 		if !strings.EqualFold(strings.TrimSpace(coding), "gzip") {
 			continue
 		}
-		for _, p := range strings.Split(params, ";") {
-			k, v, _ := strings.Cut(strings.TrimSpace(p), "=")
-			if strings.EqualFold(k, "q") {
-				q, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
-				return err == nil && q > 0
-			}
-		}
-		return true
+		return gzipQualityAllows(params)
 	}
 	return false
+}
+
+// gzipQualityAllows reports whether the parameters of a gzip coding leave it acceptable: a
+// q-value must parse and be above zero, and no q-value means q=1.
+func gzipQualityAllows(params string) bool {
+	for _, param := range strings.Split(params, ";") {
+		name, value, _ := strings.Cut(strings.TrimSpace(param), "=")
+		if !strings.EqualFold(name, "q") {
+			continue
+		}
+		quality, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+		return err == nil && quality > 0
+	}
+	return true
 }

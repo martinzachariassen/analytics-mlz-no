@@ -3,8 +3,11 @@ package server
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -23,68 +26,128 @@ import (
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/web"
 )
 
+// Rate limits, in requests per second with a burst on top.
+const (
+	// A real visitor sends a handful of events per page; the burst covers fast navigation.
+	clientEventsPerSecond = 10
+	clientEventBurst      = 30
+
+	// Behind a CDN the peer is an edge address shared by many visitors, so this is generous.
+	// It only matters when a request bypasses a proxy and forges X-Forwarded-For.
+	peerEventsPerSecond = 50
+	peerEventBurst      = 200
+
+	// One visitor (site + daily hash of IP and user agent): about one event a second sustained.
+	visitorEventsPerSecond = 1
+	visitorEventBurst      = 60
+
+	// Sign-in is public; these keep it from being used to hammer the OAuth provider or the
+	// session table.
+	clientSignInsPerSecond = 5
+	clientSignInBurst      = 30
+	peerSignInsPerSecond   = 20
+	peerSignInBurst        = 100
+)
+
+const (
+	// SQLite has one writer; more concurrent inserts would only queue on its lock.
+	concurrentInserts = 32
+
+	databaseSizeCheckInterval = 30 * time.Second
+
+	// Longer than the event handler's own wait, so a slow upload still finishes for later events.
+	replicaSyncTimeout = 5 * time.Second
+
+	healthCheckTimeout = 2 * time.Second
+)
+
 // New returns the root HTTP handler.
 func New(cfg config.Config, st *store.Store, authn *auth.Service, loc *geo.Locator, log *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
 
-	events := &ingest.Handler{
-		Store:    st,
-		Visitors: visitor.NewHasher(st),
-		Geo:      loc,
-		// A real visitor sends a handful of events per page; bursts cover fast navigation.
-		Limiter: httpx.NewRateLimiter(10, 30),
-		// Behind a CDN the peer is an edge address shared by many visitors, so this is generous.
-		// It only matters when a request bypasses a proxy and forges X-Forwarded-For.
-		PeerLimiter: httpx.NewRateLimiter(50, 200),
-		// One visitor (site + daily hash of IP and user agent): at most ~1 event/s sustained.
-		VisitorLimiter: httpx.NewRateLimiter(1, 60),
-		// SQLite has one writer; more concurrent inserts only queue on its lock.
-		WriteSlots: make(chan struct{}, 32),
-		ProxyHops:  cfg.ProxyHops,
-		Log:        log,
-	}
-	if cfg.MaxDatabaseMB > 0 {
-		g := &sizeGuard{size: st.Size, max: int64(cfg.MaxDatabaseMB) << 20, interval: 30 * time.Second, log: log}
-		events.Paused = g.Paused
-	}
-	if cfg.LitestreamSocket != "" {
-		// Longer than the handler's own wait, so a slow upload still finishes for later events.
-		if r, err := replica.New(cfg.LitestreamSocket, cfg.DatabasePath, 5*time.Second, log); err != nil {
-			log.Error("replica sync disabled", "err", err)
-		} else {
-			events.Replica = r
-		}
-	}
-	if cfg.IngestRate > 0 {
-		events.Global = rate.NewLimiter(rate.Limit(cfg.IngestRate), 2*cfg.IngestRate)
-	}
+	events := newEventHandler(cfg, st, loc, log)
 	mux.Handle("POST /api/event", events)
 	mux.Handle("OPTIONS /api/event", events)
 	mux.Handle("GET /api/script.js", script.Handler())
 
-	// Sign-in endpoints are public; limit them per client so they can't be used to hammer
-	// the OAuth provider or the session table.
 	csrf := crossOrigin(cfg.PublicURL, log)
+
 	authMux := http.NewServeMux()
 	authn.Register(authMux)
-	mux.Handle("/api/auth/", limit(httpx.NewRateLimiter(5, 30), httpx.NewRateLimiter(20, 100), cfg.ProxyHops, csrf.Handler(authMux)))
+	signInLimits := limit(
+		httpx.NewRateLimiter(clientSignInsPerSecond, clientSignInBurst),
+		httpx.NewRateLimiter(peerSignInsPerSecond, peerSignInBurst),
+		cfg.ProxyHops,
+		csrf.Handler(fallback(authMux, nil)),
+	)
+	mux.Handle("/api/auth/", signInLimits)
 
-	(&api.API{Store: st, Log: log}).Register(mux, func(h http.Handler) http.Handler {
+	dashboardAPI := &api.API{Store: st, Log: log}
+	dashboardAPI.Register(mux, func(h http.Handler) http.Handler {
 		return csrf.Handler(authn.Require(h))
 	})
 
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	mux.HandleFunc("GET /healthz", healthz(st, log))
+
+	return recoverPanics(log, secure(cfg, fallback(mux, web.Handler(web.Files))))
+}
+
+func newEventHandler(cfg config.Config, st *store.Store, loc *geo.Locator, log *slog.Logger) *ingest.Handler {
+	events := &ingest.Handler{
+		Store:          st,
+		Visitors:       visitor.NewHasher(st),
+		Geo:            loc,
+		Limiter:        httpx.NewRateLimiter(clientEventsPerSecond, clientEventBurst),
+		PeerLimiter:    httpx.NewRateLimiter(peerEventsPerSecond, peerEventBurst),
+		VisitorLimiter: httpx.NewRateLimiter(visitorEventsPerSecond, visitorEventBurst),
+		WriteSlots:     make(chan struct{}, concurrentInserts),
+		ProxyHops:      cfg.ProxyHops,
+		Log:            log,
+	}
+
+	if cfg.MaxDatabaseMB > 0 {
+		guard := &sizeGuard{
+			size:     st.Size,
+			max:      int64(cfg.MaxDatabaseMB) * 1024 * 1024,
+			interval: databaseSizeCheckInterval,
+			log:      log,
+		}
+		events.Paused = guard.Paused
+	}
+
+	if cfg.LitestreamSocket != "" {
+		syncer, err := replica.New(cfg.LitestreamSocket, cfg.DatabasePath, replicaSyncTimeout, log)
+		if err != nil {
+			log.Error("replica sync disabled", "err", err)
+		} else {
+			events.Replica = syncer
+		}
+	}
+
+	if cfg.IngestRate > 0 {
+		burst := 2 * cfg.IngestRate
+		events.Global = rate.NewLimiter(rate.Limit(cfg.IngestRate), burst)
+	}
+
+	return events
+}
+
+func healthz(st *store.Store, log *slog.Logger) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), healthCheckTimeout)
 		defer cancel()
-		if err := st.Ping(ctx); err != nil {
+
+		err := st.Ping(ctx)
+		if err != nil {
 			log.Error("health check failed", "err", err)
-			httpx.WriteJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "unavailable", "error": "database unavailable"})
+			httpx.WriteJSON(w, http.StatusServiceUnavailable, map[string]string{
+				"status": "unavailable",
+				"error":  "database unavailable",
+			})
 			return
 		}
 		httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
-	})
-
-	return secure(cfg, fallback(mux, web.Handler(web.Files)))
+	}
 }
 
 // crossOrigin is the CSRF protection for the dashboard and sign-in routes. It rejects
@@ -93,15 +156,18 @@ func New(cfg config.Config, st *store.Store, authn *auth.Service, loc *geo.Locat
 // explicitly because behind Firebase Hosting the Host header can be the Cloud Run address.
 // POST /api/event and the tracking script are cross-origin by design and are not wrapped.
 func crossOrigin(publicURL string, log *slog.Logger) *http.CrossOriginProtection {
-	c := http.NewCrossOriginProtection()
-	if err := c.AddTrustedOrigin(publicURL); err != nil {
+	protection := http.NewCrossOriginProtection()
+
+	err := protection.AddTrustedOrigin(publicURL)
+	if err != nil {
 		// config.Load has already validated PUBLIC_URL as an origin.
 		log.Error("PUBLIC_URL is not a valid origin for the CSRF check", "err", err)
 	}
-	c.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+
+	protection.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		httpx.Error(w, http.StatusForbidden, "cross-origin request")
 	}))
-	return c
+	return protection
 }
 
 // secure adds the response headers every response gets, whether or not a CDN in front
@@ -111,14 +177,14 @@ func crossOrigin(publicURL string, log *slog.Logger) *http.CrossOriginProtection
 func secure(cfg config.Config, next http.Handler) http.Handler {
 	hsts := strings.HasPrefix(cfg.PublicURL, "https://")
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := w.Header()
-		h.Set("X-Robots-Tag", "noindex, nofollow")
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Referrer-Policy", "no-referrer")
-		h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
-		h.Set("X-Frame-Options", "DENY")
+		header := w.Header()
+		header.Set("X-Robots-Tag", "noindex, nofollow")
+		header.Set("X-Content-Type-Options", "nosniff")
+		header.Set("Referrer-Policy", "no-referrer")
+		header.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+		header.Set("X-Frame-Options", "DENY")
 		if hsts {
-			h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+			header.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains") // one year
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -129,18 +195,23 @@ func secure(cfg config.Config, next http.Handler) http.Handler {
 // or 405 instead of the mux's text ones, keeping the Allow header the mux sets on a 405.
 func fallback(mux *http.ServeMux, dashboard http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, pattern := mux.Handler(r); pattern != "" {
+		_, pattern := mux.Handler(r)
+		if pattern != "" {
 			mux.ServeHTTP(w, r)
 			return
 		}
-		if dashboard != nil && (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
-			r.URL.Path != "/api" && !strings.HasPrefix(r.URL.Path, "/api/") {
+
+		isRead := r.Method == http.MethodGet || r.Method == http.MethodHead
+		isAPI := r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/")
+		if dashboard != nil && isRead && !isAPI {
 			dashboard.ServeHTTP(w, r)
 			return
 		}
+
 		probe := &headerOnly{header: http.Header{}}
 		mux.ServeHTTP(probe, r)
-		if allow := probe.header.Get("Allow"); allow != "" {
+		allow := probe.header.Get("Allow")
+		if allow != "" {
 			w.Header().Set("Allow", allow)
 		}
 		if probe.status == http.StatusMethodNotAllowed {
@@ -149,6 +220,75 @@ func fallback(mux *http.ServeMux, dashboard http.Handler) http.Handler {
 		}
 		httpx.Error(w, http.StatusNotFound, "not found")
 	})
+}
+
+// recoverPanics answers a handler panic with a 500 and logs it without the client's address.
+// Left to net/http, the panic would be logged as "http: panic serving <remote address>", which
+// is the visitor's IP address when no proxy is in front.
+func recoverPanics(log *slog.Logger, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tracked := &startedWriter{ResponseWriter: w}
+		defer func() {
+			recovered := recover()
+			if recovered == nil {
+				return
+			}
+			err, isError := recovered.(error)
+			if isError && errors.Is(err, http.ErrAbortHandler) {
+				panic(recovered)
+			}
+			log.Error("panic serving request",
+				"method", r.Method,
+				"route", r.Pattern,
+				"panic", fmt.Sprint(recovered),
+				"stack", string(debug.Stack()),
+			)
+			// Once part of the response is out, a 500 would be glued onto it. Aborting the
+			// connection tells the client that the response is incomplete.
+			if tracked.started {
+				panic(http.ErrAbortHandler)
+			}
+			discardBodyHeaders(w.Header())
+			httpx.Error(w, http.StatusInternalServerError, "internal error")
+		}()
+		next.ServeHTTP(tracked, r)
+	})
+}
+
+// discardBodyHeaders removes headers that described the body the handler meant to send, so they
+// do not travel with the error that replaces it.
+func discardBodyHeaders(header http.Header) {
+	header.Del("Content-Encoding")
+	header.Del("Content-Disposition")
+	header.Del("Content-Length")
+	header.Del("ETag")
+}
+
+// startedWriter notes whether a handler has begun its response.
+type startedWriter struct {
+	http.ResponseWriter
+	started bool
+}
+
+func (w *startedWriter) WriteHeader(status int) {
+	w.started = true
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *startedWriter) Write(body []byte) (int, error) {
+	w.started = true
+	return w.ResponseWriter.Write(body)
+}
+
+// Flush counts as starting the response: it sends the headers.
+func (w *startedWriter) Flush() {
+	w.started = true
+	_ = http.NewResponseController(w.ResponseWriter).Flush()
+}
+
+// Unwrap lets http.ResponseController reach the underlying writer.
+func (w *startedWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
 }
 
 // headerOnly records a response's status and headers and discards its body.
@@ -166,7 +306,8 @@ func (h *headerOnly) WriteHeader(status int)      { h.status = status }
 func limit(client, peer *httpx.RateLimiter, proxyHops int, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ip := httpx.ClientIP(r, proxyHops)
-		if p := httpx.PeerIP(r, proxyHops); p != ip && !peer.Allow(p) {
+		peerIP := httpx.PeerIP(r, proxyHops)
+		if peerIP != ip && !peer.Allow(peerIP) {
 			httpx.Error(w, http.StatusTooManyRequests, "too many requests")
 			return
 		}

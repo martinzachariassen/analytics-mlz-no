@@ -44,13 +44,26 @@ type Profile struct {
 // longTail returns n paths built by name(i), weighted 1/(i+1) and scaled to sum to total,
 // so a few are popular and most are seen now and then.
 func longTail(n int, total float64, name func(i int) string) []weighted[string] {
-	var h float64
+	var harmonicSum float64
 	for i := range n {
-		h += 1 / float64(i+1)
+		harmonicSum += 1 / float64(i+1)
 	}
 	out := make([]weighted[string], n)
 	for i := range n {
-		out[i] = weighted[string]{name(i), total / h / float64(i+1)}
+		out[i] = weighted[string]{name(i), total / harmonicSum / float64(i+1)}
+	}
+	return out
+}
+
+// smallReferrerWeight is the weight of the most popular small referrer; the rest get a half,
+// a third or a quarter of it.
+const smallReferrerWeight = 0.6
+
+// smallReferrerSources turns referrer hostnames into sources with small, varying weights.
+func smallReferrerSources(hosts []string) []weighted[source] {
+	out := make([]weighted[source], len(hosts))
+	for i, host := range hosts {
+		out[i] = weighted[source]{source{ref: host}, smallReferrerWeight / float64(1+i%4)}
 	}
 	return out
 }
@@ -65,45 +78,44 @@ var (
 		return fmt.Sprintf("/blog/notes-on-%s-%d", blogTopics[i%len(blogTopics)], i/len(blogTopics)+1)
 	})
 	docsSections = []string{"guides", "reference", "integrations", "self-hosting", "api", "cli"}
-	docsPages    = []string{"install", "configure", "upgrade", "troubleshooting", "overview", "examples", "faq", "limits", "security", "migrate"}
-	docsTail     = longTail(len(docsSections)*len(docsPages), 25, func(i int) string {
+	docsPages    = []string{
+		"install", "configure", "upgrade", "troubleshooting", "overview", "examples", "faq", "limits",
+		"security", "migrate",
+	}
+	docsTail = longTail(len(docsSections)*len(docsPages), 25, func(i int) string {
 		return "/docs/" + docsSections[i%len(docsSections)] + "/" + docsPages[i/len(docsSections)]
 	})
 	// A long tail of small referrers, so the sources report has more than the top ten.
-	smallReferrers = func() []weighted[source] {
-		names := []string{
-			"lobste.rs", "dev.to", "hashnode.com", "medium.com", "substack.com", "mastodon.social", "fosstodon.org",
-			"hachyderm.io", "bsky.app", "threads.net", "facebook.com", "instagram.com", "youtube.com", "slack.com",
-			"discord.com", "teams.microsoft.com", "notion.so", "feedly.com", "inoreader.com", "newsblur.com",
-			"kagi.com", "ecosia.org", "search.brave.com", "startpage.com", "yandex.ru", "baidu.com", "naver.com",
-			"qwant.com", "perplexity.ai", "chatgpt.com", "claude.ai", "gemini.google.com", "golangweekly.com",
-			"changelog.com", "tldr.tech", "hn.algolia.com", "tildes.net", "kode24.no", "digi.no", "vg.no",
-		}
-		out := make([]weighted[source], len(names))
-		for i, n := range names {
-			out[i] = weighted[source]{source{ref: n}, 0.6 / float64(1+i%4)}
-		}
-		return out
-	}()
+	smallReferrers = smallReferrerSources([]string{
+		"lobste.rs", "dev.to", "hashnode.com", "medium.com", "substack.com", "mastodon.social", "fosstodon.org",
+		"hachyderm.io", "bsky.app", "threads.net", "facebook.com", "instagram.com", "youtube.com", "slack.com",
+		"discord.com", "teams.microsoft.com", "notion.so", "feedly.com", "inoreader.com", "newsblur.com",
+		"kagi.com", "ecosia.org", "search.brave.com", "startpage.com", "yandex.ru", "baidu.com", "naver.com",
+		"qwant.com", "perplexity.ai", "chatgpt.com", "claude.ai", "gemini.google.com", "golangweekly.com",
+		"changelog.com", "tldr.tech", "hn.algolia.com", "tildes.net", "kode24.no", "digi.no", "vg.no",
+	})
 )
 
+// weighted is one choice for pick: value is chosen with a probability proportional to weight.
 type weighted[T any] struct {
-	v T
-	w float64
+	value  T
+	weight float64
 }
 
+// pick draws one value from items, each with a probability proportional to its weight.
 func pick[T any](r *rand.Rand, items []weighted[T]) T {
 	var total float64
-	for _, it := range items {
-		total += it.w
+	for _, item := range items {
+		total += item.weight
 	}
-	x := r.Float64() * total
-	for _, it := range items {
-		if x -= it.w; x < 0 {
-			return it.v
+	remaining := r.Float64() * total
+	for _, item := range items {
+		remaining -= item.weight
+		if remaining < 0 {
+			return item.value
 		}
 	}
-	return items[len(items)-1].v
+	return items[len(items)-1].value
 }
 
 // Blog is a personal blog: mostly search and social traffic.
@@ -164,10 +176,17 @@ var Docs = &Profile{
 
 // Portfolio is a small personal portfolio.
 var Portfolio = &Profile{
-	entryPages: []weighted[string]{{"/", 60}, {"/work", 15}, {"/work/fjord-labs", 10}, {"/cv", 10}, {"/contact", 5}},
-	nextPages:  []weighted[string]{{"/work", 30}, {"/work/fjord-labs", 20}, {"/work/mlz", 15}, {"/cv", 20}, {"/contact", 15}},
+	entryPages: []weighted[string]{
+		{"/", 60}, {"/work", 15}, {"/work/fjord-labs", 10}, {"/cv", 10}, {"/contact", 5},
+	},
+	nextPages: []weighted[string]{
+		{"/work", 30}, {"/work/fjord-labs", 20}, {"/work/mlz", 15}, {"/cv", 20}, {"/contact", 15},
+	},
 	sources: []weighted[source]{
-		{source{}, 40}, {source{ref: "google.com"}, 25}, {source{ref: "linkedin.com"}, 25}, {source{ref: "github.com"}, 10},
+		{source{}, 40},
+		{source{ref: "google.com"}, 25},
+		{source{ref: "linkedin.com"}, 25},
+		{source{ref: "github.com"}, 10},
 	},
 	spikeRef: "linkedin.com",
 }
@@ -209,12 +228,24 @@ var (
 	}
 
 	// Relative traffic per hour of day (local time).
-	hourly = []float64{1, 0.6, 0.4, 0.3, 0.3, 0.5, 1.2, 2.5, 4, 5, 5.5, 5.5, 5.2, 5.2, 5, 4.8, 4.5, 4.2, 4.5, 5, 4.8, 4, 3, 1.8}
+	hourly = []float64{
+		1, 0.6, 0.4, 0.3, 0.3, 0.5, 1.2, 2.5, 4, 5, 5.5, 5.5,
+		5.2, 5.2, 5, 4.8, 4.5, 4.2, 4.5, 5, 4.8, 4, 3, 1.8,
+	}
+	hourTotal = sum(hourly)
 
 	outboundURLs = []weighted[string]{
-		{"https://github.com/martinzachariassen", 5}, {"https://www.linkedin.com/", 2}, {"https://litestream.io/", 3},
+		{"https://github.com/martinzachariassen", 5},
+		{"https://www.linkedin.com/", 2},
+		{"https://litestream.io/", 3},
 		{"https://cloud.google.com/run", 2},
 	}
+
+	contactTopics       = []weighted[string]{{"work", 3}, {"question", 2}, {"other", 1}}
+	newsletterPositions = []weighted[string]{{"footer", 3}, {"hero", 2}, {"sidebar", 1}, {"popup", 0.5}}
+	plans               = []weighted[string]{{"hobby", 5}, {"pro", 3}, {"team", 1}}
+	seatCounts          = []weighted[string]{{"1", 5}, {"3", 2}, {"10", 1}}
+	codeLanguages       = []weighted[string]{{"go", 4}, {"sql", 2}, {"sh", 2}, {"hcl", 1}}
 )
 
 type source struct{ ref, utmSource, utmMedium, utmCampaign string }
@@ -228,24 +259,71 @@ type visitor struct {
 	client  client
 }
 
-var hourTotal = func() float64 {
-	var t float64
-	for _, w := range hourly {
-		t += w
+func sum(values []float64) float64 {
+	var total float64
+	for _, value := range values {
+		total += value
 	}
-	return t
-}()
+	return total
+}
 
-// returnRate is the share of visits made by someone who already visited that day.
-const returnRate = 0.25
+const (
+	defaultDays        = 730
+	defaultDailyVisits = 80
 
-// withDefaults fills in the options left at their zero value.
+	// returnRate is the share of visits made by someone who already visited that day.
+	returnRate = 0.25
+	// visitJitter is the standard deviation of a day's visits, as a share of the expected number.
+	visitJitter = 0.15
+
+	// bigSpikeDaysAgo puts the big spike (a post on Hacker News, say) three weeks back, so it
+	// shows in "Last 30 days" without skewing "Last 7 days" against the week before.
+	bigSpikeDaysAgo  = 20
+	bigSpikeFactor   = 3.5
+	afterSpikeFactor = 1.6
+	smallSpikeFactor = 2
+	smallSpikeRef    = "reddit.com"
+	// shortHistoryDays is the longest history that gets only the big spike, halfway back.
+	shortHistoryDays = 30
+	noSpike          = -1
+	// spikeReferrerShare is the share of a spike day's visits that come from the spike's referrer.
+	spikeReferrerShare = 0.55
+
+	spamDaysAgo   = 3
+	spamRequests  = 48
+	spamInterval  = 25 * time.Second
+	spamVisitorID = 4242
+
+	minRealtimeVisitors   = 3
+	extraRealtimeVisitors = 4
+	realtimeSpacingSecs   = 40
+
+	growthStart    = 0.35
+	weekendFactor  = 0.65
+	julyFactor     = 0.7
+	christmasDip   = 0.55
+	bounceRate     = 0.45
+	maxExtraPages  = 4
+	minPageGapSecs = 10
+	pageGapSecs    = 170
+	// reopenRate is the share of page views after which the visitor leaves the tab open and
+	// comes back past store.SessionTimeout, starting a second session.
+	reopenRate     = 0.01
+	maxReopenMins  = 60
+	minEventDelay  = 5
+	eventDelaySecs = 60
+
+	// searchQuerySpread sets how far down searchQueries the search event reaches; most
+	// searches use the first few.
+	searchQuerySpread = 6
+)
+
 func withDefaults(o Options) Options {
 	if o.Days <= 0 {
-		o.Days = 730
+		o.Days = defaultDays
 	}
 	if o.DailyVisits <= 0 {
-		o.DailyVisits = 80
+		o.DailyVisits = defaultDailyVisits
 	}
 	if o.Profile == nil {
 		o.Profile = Blog
@@ -271,88 +349,144 @@ func Seed(ctx context.Context, st *store.Store, siteID string, o Options) (int, 
 		r = rand.New(rand.NewPCG(1, 2)) //nolint:gosec // synthetic test data, not security-sensitive
 	}
 
-	// A big spike (e.g. a post on Hacker News) three weeks ago, so it shows in "Last 30 days"
-	// without skewing "Last 7 days" vs the week before, and a smaller one earlier.
-	bigSpike, smallSpike := 20, o.Days/4
-	if o.Days <= 30 {
-		bigSpike, smallSpike = o.Days/2, -1
-	}
-
-	n := 0
 	now := o.Now.In(o.Location)
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, o.Location)
-	for d := o.Days - 1; d >= 0; d-- {
-		day := today.AddDate(0, 0, -d)
-		mean := float64(o.DailyVisits) * dayFactor(day, d, o.Days)
-		spikeRef := ""
-		switch d {
-		case bigSpike:
-			mean, spikeRef = mean*3.5, o.Profile.spikeRef
-		case bigSpike - 1:
-			mean, spikeRef = mean*1.6, o.Profile.spikeRef // the long tail the day after
-		case smallSpike:
-			mean, spikeRef = mean*2, "reddit.com"
-		}
-		visits := int(math.Max(0, mean+r.NormFloat64()*mean*0.15))
-
-		// Start times in order, so returning visitors come back after their first visit.
-		starts := make([]time.Time, 0, visits)
-		for range visits {
-			x := r.Float64() * hourTotal
-			hour := 0
-			for h, w := range hourly {
-				if x -= w; x < 0 {
-					hour = h
-					break
-				}
-			}
-			start := day.Add(time.Duration(hour)*time.Hour + time.Duration(r.IntN(3600))*time.Second)
-			if !start.After(o.Now) {
-				starts = append(starts, start)
-			}
-		}
-		slices.SortFunc(starts, func(a, b time.Time) int { return a.Compare(b) })
-
-		var seen []visitor
-		for _, start := range starts {
-			v, src := newVisitor(r), pick(r, o.Profile.sources)
-			if len(seen) > 0 && r.Float64() < returnRate {
-				v, src = seen[r.IntN(len(seen))], source{} // returning visitors mostly come back directly
-			} else {
-				seen = append(seen, v)
-			}
-			if spikeRef != "" && r.Float64() < 0.55 {
-				src = source{ref: spikeRef}
-			}
-			k, err := visit(ctx, st, r, siteID, o, v, start, src)
-			n += k
-			if err != nil {
-				return n, err
-			}
-		}
+	written, err := seedHistory(ctx, st, r, siteID, o, today)
+	if err != nil {
+		return written, err
 	}
 
-	if o.Spam && o.Days > 3 {
-		k, err := seedSpam(ctx, st, r, siteID, o, today.AddDate(0, 0, -3))
-		n += k
+	if o.Spam && o.Days > spamDaysAgo {
+		spam, err := seedSpam(ctx, st, r, siteID, o, today.AddDate(0, 0, -spamDaysAgo))
+		written += spam
 		if err != nil {
-			return n, err
+			return written, err
 		}
 	}
 	if quiet {
-		return n, nil
+		return written, nil
 	}
 
-	// A few visitors right now, so the realtime counter shows something.
-	for i := range 3 + r.IntN(4) {
-		start := o.Now.Add(-time.Duration(i*40+r.IntN(40)) * time.Second)
-		k, err := visit(ctx, st, r, siteID, o, newVisitor(r), start, pick(r, o.Profile.sources))
-		n += k
+	realtime, err := seedRealtime(ctx, st, r, siteID, o)
+	written += realtime
+	return written, err
+}
+
+// spikeDays are how many days before today the traffic spikes fall.
+type spikeDays struct {
+	big   int
+	small int
+}
+
+func spikeDaysFor(days int) spikeDays {
+	if days <= shortHistoryDays {
+		return spikeDays{big: days / 2, small: noSpike}
+	}
+	return spikeDays{big: bigSpikeDaysAgo, small: days / 4}
+}
+
+func seedHistory(ctx context.Context, st *store.Store, r *rand.Rand, siteID string, o Options, today time.Time) (int, error) {
+	spikes := spikeDaysFor(o.Days)
+	written := 0
+	for daysAgo := o.Days - 1; daysAgo >= 0; daysAgo-- {
+		day := today.AddDate(0, 0, -daysAgo)
+		count, err := seedDay(ctx, st, r, siteID, o, day, daysAgo, spikes)
+		written += count
 		if err != nil {
-			return n, err
+			return written, err
 		}
 	}
-	return n, nil
+	return written, nil
+}
+
+// seedDay writes one day's visits, some of them by visitors coming back the same day.
+func seedDay(ctx context.Context, st *store.Store, r *rand.Rand, siteID string, o Options, day time.Time, daysAgo int, spikes spikeDays) (int, error) {
+	mean, spikeRef := dayTraffic(o, day, daysAgo, spikes)
+	visits := int(math.Max(0, mean+r.NormFloat64()*mean*visitJitter))
+	starts := visitStarts(r, day, visits, o.Now)
+
+	var seen []visitor
+	written := 0
+	for _, start := range starts {
+		guest := newVisitor(r)
+		src := pick(r, o.Profile.sources)
+		if len(seen) > 0 && r.Float64() < returnRate {
+			guest = seen[r.IntN(len(seen))]
+			src = source{} // returning visitors mostly come back directly
+		} else {
+			seen = append(seen, guest)
+		}
+		if spikeRef != "" && r.Float64() < spikeReferrerShare {
+			src = source{ref: spikeRef}
+		}
+		count, err := visit(ctx, st, r, siteID, o, guest, start, src)
+		written += count
+		if err != nil {
+			return written, err
+		}
+	}
+	return written, nil
+}
+
+// dayTraffic returns the expected number of visits on day and, on a spike day, the
+// referrer behind the spike.
+func dayTraffic(o Options, day time.Time, daysAgo int, spikes spikeDays) (float64, string) {
+	mean := float64(o.DailyVisits) * dayFactor(day, daysAgo, o.Days)
+	switch daysAgo {
+	case spikes.big:
+		return mean * bigSpikeFactor, o.Profile.spikeRef
+	case spikes.big - 1:
+		return mean * afterSpikeFactor, o.Profile.spikeRef // the long tail the day after
+	case spikes.small:
+		return mean * smallSpikeFactor, smallSpikeRef
+	}
+	return mean, ""
+}
+
+// visitStarts draws when each visit on day starts, leaving out any after until. They are
+// sorted so returning visitors come back after their first visit.
+func visitStarts(r *rand.Rand, day time.Time, visits int, until time.Time) []time.Time {
+	starts := make([]time.Time, 0, visits)
+	for range visits {
+		hour := pickHour(r)
+		second := r.IntN(int(time.Hour / time.Second))
+		start := day.Add(time.Duration(hour)*time.Hour + time.Duration(second)*time.Second)
+		if !start.After(until) {
+			starts = append(starts, start)
+		}
+	}
+	slices.SortFunc(starts, func(a, b time.Time) int { return a.Compare(b) })
+	return starts
+}
+
+// pickHour draws an hour of the day, weighted by hourly.
+func pickHour(r *rand.Rand) int {
+	remaining := r.Float64() * hourTotal
+	for hour, weight := range hourly {
+		remaining -= weight
+		if remaining < 0 {
+			return hour
+		}
+	}
+	return 0
+}
+
+// seedRealtime adds a few visitors right now, so the realtime counter shows something.
+func seedRealtime(ctx context.Context, st *store.Store, r *rand.Rand, siteID string, o Options) (int, error) {
+	visitors := minRealtimeVisitors + r.IntN(extraRealtimeVisitors)
+	written := 0
+	for i := range visitors {
+		secondsAgo := i*realtimeSpacingSecs + r.IntN(realtimeSpacingSecs)
+		start := o.Now.Add(-time.Duration(secondsAgo) * time.Second)
+		guest := newVisitor(r)
+		src := pick(r, o.Profile.sources)
+		count, err := visit(ctx, st, r, siteID, o, guest, start, src)
+		written += count
+		if err != nil {
+			return written, err
+		}
+	}
+	return written, nil
 }
 
 // seedSpam adds a scanner probing for well-known admin paths: one visitor, a few dozen
@@ -360,41 +494,54 @@ func Seed(ctx context.Context, st *store.Store, siteID string, o Options) (int, 
 func seedSpam(ctx context.Context, st *store.Store, r *rand.Rand, siteID string, o Options, day time.Time) (int, error) {
 	paths := []string{"/wp-login.php", "/.env", "/xmlrpc.php", "/wp-admin/", "/.git/config", "/phpmyadmin/"}
 	start := day.Add(3*time.Hour + 12*time.Minute)
-	n := 0
-	for i := range 48 {
+	written := 0
+	for i := range spamRequests {
 		ev := store.Event{
-			SiteID: siteID, Time: start.Add(time.Duration(i*25) * time.Second), Type: "pageview", Hostname: o.Hostname,
-			Path: paths[r.IntN(len(paths))], Country: "US", Browser: "Chrome", OS: "Linux", Device: "desktop", VisitorID: 4242,
+			SiteID:    siteID,
+			Time:      start.Add(time.Duration(i) * spamInterval),
+			Type:      "pageview",
+			Hostname:  o.Hostname,
+			Path:      paths[r.IntN(len(paths))],
+			Country:   "US",
+			Browser:   "Chrome",
+			OS:        "Linux",
+			Device:    "desktop",
+			VisitorID: spamVisitorID,
 		}
 		if err := st.InsertEvent(ctx, ev); err != nil {
-			return n, err
+			return written, err
 		}
-		n++
+		written++
 	}
-	return n, nil
+	return written, nil
 }
 
-// dayFactor scales traffic for a day d days before today: growth over the period, quieter
-// weekends, a summer dip and a quiet Christmas.
-func dayFactor(day time.Time, d, days int) float64 {
-	f := 0.35 + 0.65*float64(days-d)/float64(days)
-	if wd := day.Weekday(); wd == time.Saturday || wd == time.Sunday {
-		f *= 0.65
+// dayFactor scales traffic for a day daysAgo days before today: growth over the period,
+// quieter weekends, a summer dip and a quiet Christmas.
+func dayFactor(day time.Time, daysAgo, days int) float64 {
+	factor := growthStart + (1-growthStart)*float64(days-daysAgo)/float64(days)
+	weekday := day.Weekday()
+	if weekday == time.Saturday || weekday == time.Sunday {
+		factor *= weekendFactor
 	}
-	switch m, dd := day.Month(), day.Day(); {
-	case m == time.July:
-		f *= 0.7
-	case m == time.December && dd >= 20, m == time.January && dd <= 2:
-		f *= 0.55
+	month := day.Month()
+	dayOfMonth := day.Day()
+	switch {
+	case month == time.July:
+		factor *= julyFactor
+	case month == time.December && dayOfMonth >= 20, month == time.January && dayOfMonth <= 2:
+		factor *= christmasDip
 	}
-	return f
+	return factor
 }
 
 func newVisitor(r *rand.Rand) visitor {
-	return visitor{id: r.Int64(), country: pick(r, countries), client: pick(r, clients)}
+	id := r.Int64()
+	country := pick(r, countries)
+	visitorClient := pick(r, clients)
+	return visitor{id: id, country: country, client: visitorClient}
 }
 
-// visitHost is the hostname one visit arrives on.
 func visitHost(r *rand.Rand, p *Profile, domain string) string {
 	if len(p.hostPrefixes) == 0 {
 		return domain
@@ -404,17 +551,17 @@ func visitHost(r *rand.Rand, p *Profile, domain string) string {
 
 // visit writes the part of one session that has happened by o.Now.
 func visit(ctx context.Context, st *store.Store, r *rand.Rand, siteID string, o Options, v visitor, start time.Time, src source) (int, error) {
-	n := 0
+	written := 0
 	for _, ev := range visitEvents(r, siteID, o.Hostname, o.Profile, v, start, src) {
 		if ev.Time.After(o.Now) {
 			continue
 		}
 		if err := st.InsertEvent(ctx, ev); err != nil {
-			return n, err
+			return written, err
 		}
-		n++
+		written++
 	}
-	return n, nil
+	return written, nil
 }
 
 // visitEvents builds one session: an entry page view, maybe more page views,
@@ -430,31 +577,34 @@ func visitEvents(r *rand.Rand, siteID, hostname string, p *Profile, v visitor, s
 		VisitorID: v.id,
 	}
 
-	// About 45% bounce; the rest view a few more pages.
 	pages := 1
-	if r.Float64() > 0.45 {
-		pages += 1 + r.IntN(4)
+	if r.Float64() > bounceRate {
+		pages += 1 + r.IntN(maxExtraPages)
 	}
 
 	var events []store.Event
-	t := start
+	at := start
 	path := pick(r, p.entryPages)
 	for i := range pages {
 		ev := base
-		ev.Time, ev.Type, ev.Path = t, "pageview", path
+		ev.Time = at
+		ev.Type = "pageview"
+		ev.Path = path
 		if i == 0 {
-			ev.ReferrerHost, ev.UTMSource, ev.UTMMedium, ev.UTMCampaign = src.ref, src.utmSource, src.utmMedium, src.utmCampaign
+			ev.ReferrerHost = src.ref
+			ev.UTMSource = src.utmSource
+			ev.UTMMedium = src.utmMedium
+			ev.UTMCampaign = src.utmCampaign
 		}
 		events = append(events, ev)
-		if ev2, ok := maybeEvent(r, base, path, t); ok {
-			events = append(events, ev2)
+		if custom, ok := maybeEvent(r, base, path, at); ok {
+			events = append(events, custom)
 		}
-		gap := time.Duration(10+r.IntN(170)) * time.Second
-		if r.Float64() < 0.01 {
-			// Left the tab open and came back: past store.SessionTimeout, so a second session.
-			gap = store.SessionTimeout + time.Duration(1+r.IntN(60))*time.Minute
+		gap := time.Duration(minPageGapSecs+r.IntN(pageGapSecs)) * time.Second
+		if r.Float64() < reopenRate {
+			gap = store.SessionTimeout + time.Duration(1+r.IntN(maxReopenMins))*time.Minute
 		}
-		t = t.Add(gap)
+		at = at.Add(gap)
 		path = pick(r, p.nextPages)
 	}
 	return events
@@ -480,21 +630,25 @@ func Live(ctx context.Context, st *store.Store, siteID string, o Options) error 
 			return nil
 		case now = <-tick.C:
 		}
-		for k := poisson(r, liveRate(o, now)*now.Sub(last).Minutes()); k > 0; k-- {
-			queue = append(queue, visitEvents(r, siteID, o.Hostname, o.Profile, newVisitor(r), now, pick(r, o.Profile.sources))...)
+		arrivals := poisson(r, liveRate(o, now)*now.Sub(last).Minutes())
+		for range arrivals {
+			guest := newVisitor(r)
+			src := pick(r, o.Profile.sources)
+			queue = append(queue, visitEvents(r, siteID, o.Hostname, o.Profile, guest, now, src)...)
 		}
 		last = now
 		slices.SortFunc(queue, func(a, b store.Event) int { return a.Time.Compare(b.Time) })
-		i := 0
-		for ; i < len(queue) && !queue[i].Time.After(now); i++ {
-			if err := st.InsertEvent(ctx, queue[i]); err != nil {
+		due := 0
+		for due < len(queue) && !queue[due].Time.After(now) {
+			if err := st.InsertEvent(ctx, queue[due]); err != nil {
 				if ctx.Err() != nil {
 					return nil
 				}
 				return err
 			}
+			due++
 		}
-		queue = queue[i:]
+		queue = queue[due:]
 	}
 }
 
@@ -510,38 +664,54 @@ func liveRate(o Options, t time.Time) float64 {
 
 // poisson draws how many visits start in an interval where mean are expected.
 func poisson(r *rand.Rand, mean float64) int {
-	limit, p, k := math.Exp(-mean), r.Float64(), 0
-	for p > limit {
-		p *= r.Float64()
-		k++
+	limit := math.Exp(-mean)
+	product := r.Float64()
+	count := 0
+	for product > limit {
+		product *= r.Float64()
+		count++
 	}
-	return k
+	return count
 }
 
-func maybeEvent(r *rand.Rand, base store.Event, path string, t time.Time) (store.Event, bool) {
+// maybeEvent returns the custom event a page view at path sometimes leads to, if it does.
+func maybeEvent(r *rand.Rand, base store.Event, path string, at time.Time) (store.Event, bool) {
 	ev := base
-	ev.Type, ev.Path, ev.Time = "event", path, t.Add(time.Duration(5+r.IntN(60))*time.Second)
-	x := r.Float64()
+	ev.Type = "event"
+	ev.Path = path
+	ev.Time = at.Add(time.Duration(minEventDelay+r.IntN(eventDelaySecs)) * time.Second)
+	roll := r.Float64()
 	switch {
-	case path == "/contact" && x < 0.3:
-		ev.Name, ev.Props = "contact-submit", map[string]string{"topic": pick(r, []weighted[string]{{"work", 3}, {"question", 2}, {"other", 1}})}
-	case path == "/" && x < 0.04:
-		ev.Name, ev.Props = "newsletter-signup", map[string]string{"position": pick(r, []weighted[string]{{"footer", 3}, {"hero", 2}, {"sidebar", 1}, {"popup", 0.5}})}
-	case path == "/pricing" && x < 0.15:
-		ev.Name, ev.Props = "plan-selected", map[string]string{
-			"plan":  pick(r, []weighted[string]{{"hobby", 5}, {"pro", 3}, {"team", 1}}),
-			"seats": pick(r, []weighted[string]{{"1", 5}, {"3", 2}, {"10", 1}}),
-		}
-	case path == "/pricing" && x < 0.25:
+	case path == "/contact" && roll < 0.3:
+		ev.Name = "contact-submit"
+		ev.Props = map[string]string{"topic": pick(r, contactTopics)}
+	case path == "/" && roll < 0.04:
+		ev.Name = "newsletter-signup"
+		ev.Props = map[string]string{"position": pick(r, newsletterPositions)}
+	case path == "/pricing" && roll < 0.15:
+		plan := pick(r, plans)
+		seats := pick(r, seatCounts)
+		ev.Name = "plan-selected"
+		ev.Props = map[string]string{"plan": plan, "seats": seats}
+	case path == "/pricing" && roll < 0.25:
 		ev.Name = "signup-start" // an event without properties
-	case strings.HasPrefix(path, "/docs/") && x < 0.05:
-		ev.Name, ev.Props = "search", map[string]string{"query": searchQueries[min(len(searchQueries)-1, int(r.ExpFloat64()*6))]}
-	case (strings.HasPrefix(path, "/blog/") || strings.HasPrefix(path, "/docs/")) && x < 0.08:
-		ev.Name, ev.Props = "copy-code", map[string]string{"lang": pick(r, []weighted[string]{{"go", 4}, {"sql", 2}, {"sh", 2}, {"hcl", 1}})}
-	case x < 0.06:
-		ev.Name, ev.Props = "outbound-link", map[string]string{"url": pick(r, outboundURLs)}
+	case strings.HasPrefix(path, "/docs/") && roll < 0.05:
+		ev.Name = "search"
+		ev.Props = map[string]string{"query": searchQuery(r)}
+	case (strings.HasPrefix(path, "/blog/") || strings.HasPrefix(path, "/docs/")) && roll < 0.08:
+		ev.Name = "copy-code"
+		ev.Props = map[string]string{"lang": pick(r, codeLanguages)}
+	case roll < 0.06:
+		ev.Name = "outbound-link"
+		ev.Props = map[string]string{"url": pick(r, outboundURLs)}
 	default:
 		return ev, false
 	}
 	return ev, true
+}
+
+// searchQuery draws a search term, most often one of the first few in searchQueries.
+func searchQuery(r *rand.Rand) string {
+	index := int(r.ExpFloat64() * searchQuerySpread)
+	return searchQueries[min(len(searchQueries)-1, index)]
 }

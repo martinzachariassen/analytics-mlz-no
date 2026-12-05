@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "e2e": "playwright test",
-    "check-size": "node check-size.mjs"
+    "check-size": "node check-size.mjs",
+    "screenshots": "bun scripts/screenshots.ts"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.0",

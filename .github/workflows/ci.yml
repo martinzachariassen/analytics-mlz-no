@@ -44,7 +44,7 @@ jobs:
           persist-credentials: false
       - name: Install the pinned tools (mise)
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-      - name: Vet, test with the race detector and build the server
+      - name: Vet, test with the race detector, golangci-lint
         run: ./scripts/verify.sh go
 
   docs:
@@ -76,7 +76,7 @@ jobs:
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
       - name: Install JavaScript packages
         run: bun install --frozen-lockfile
-      - name: Types, tests, committed script.js is fresh, 1 KB gzip budget
+      - name: Types, tests, committed script.js is fresh, 1100 B gzip budget
         run: ./scripts/verify.sh tracker
 
   web:
@@ -153,14 +153,14 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: infra/docker/Dockerfile
+          file: deploy/docker/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: false
       - name: Build (host platform, loaded for the tests)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: infra/docker/Dockerfile
+          file: deploy/docker/Dockerfile
           load: true
           tags: analytics-mlz-no:local
       - name: Scan the image for known vulnerabilities
@@ -171,13 +171,13 @@ jobs:
           exit-code: "1"
           ignore-unfixed: true
           severity: HIGH,CRITICAL
-          trivyignores: .trivyignore.yaml
+          trivyignores: deploy/docker/.trivyignore.yaml
       - name: Install sqlite3 for the backup tests
         run: sudo apt-get install -y --no-install-recommends sqlite3
       - name: Litestream restore works
-        run: infra/docker/test-restore.sh
+        run: deploy/docker/test-restore.sh
       - name: Standalone backup works
-        run: infra/docker/test-backup.sh
+        run: deploy/docker/test-backup.sh
 
   security:
     name: Dependency audit

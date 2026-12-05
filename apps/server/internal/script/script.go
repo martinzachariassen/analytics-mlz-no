@@ -1,4 +1,4 @@
-// Package script serves the embedded tracking script (built from apps/tracker with `npm run build`).
+// Package script serves the embedded tracking script (built from apps/tracker with `make tracker`).
 package script
 
 import (
@@ -17,41 +17,49 @@ import (
 var script []byte
 
 // scriptGz is the script compressed once at startup; most clients accept gzip.
-var scriptGz = func() []byte {
+var scriptGz = compress(script)
+
+var etag = contentTag(script)
+
+func compress(data []byte) []byte {
 	var buf bytes.Buffer
 	zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression) // error only for an invalid level
-	_, _ = zw.Write(script)                                  // writes to a bytes.Buffer don't fail
+	_, _ = zw.Write(data)                                    // writes to a bytes.Buffer don't fail
 	_ = zw.Close()
 	return buf.Bytes()
-}()
+}
 
-var etag = func() string {
-	sum := sha256.Sum256(script)
+// contentTag is a strong ETag from the first 8 bytes of the content's SHA-256.
+func contentTag(data []byte) string {
+	sum := sha256.Sum256(data)
 	return `"` + hex.EncodeToString(sum[:8]) + `"`
-}()
+}
 
 // etagGz differs from etag because the encoded bytes differ (RFC 9110 §8.8.3).
 var etagGz = etag[:len(etag)-1] + `-gz"`
 
 // Handler serves GET /api/script.js.
 func Handler() http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := w.Header()
-		h.Set("Content-Type", "text/javascript; charset=utf-8")
-		// Short cache so tracker updates roll out quickly; ETag makes revalidation cheap.
-		// s-maxage lets a CDN in front (Firebase Hosting) serve it, so floods of script
-		// requests stay at the edge instead of reaching the server.
-		h.Set("Cache-Control", "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400")
-		h.Set("Access-Control-Allow-Origin", "*")
-		h.Set("Cross-Origin-Resource-Policy", "cross-origin")
-		h.Add("Vary", "Accept-Encoding")
+	return http.HandlerFunc(serve)
+}
 
-		body, tag := script, etag
-		if httpx.AcceptsGzip(r.Header.Get("Accept-Encoding")) {
-			body, tag = scriptGz, etagGz
-			h.Set("Content-Encoding", "gzip")
-		}
-		h.Set("ETag", tag)
-		http.ServeContent(w, r, "script.js", time.Time{}, bytes.NewReader(body))
-	})
+func serve(w http.ResponseWriter, r *http.Request) {
+	header := w.Header()
+	header.Set("Content-Type", "text/javascript; charset=utf-8")
+	// Short cache so tracker updates roll out quickly, with a cheap ETag revalidation. s-maxage
+	// lets the CDN in front (Firebase Hosting) absorb floods of script requests.
+	header.Set("Cache-Control", "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400")
+	header.Set("Access-Control-Allow-Origin", "*")
+	header.Set("Cross-Origin-Resource-Policy", "cross-origin")
+	header.Add("Vary", "Accept-Encoding")
+
+	body := script
+	tag := etag
+	if httpx.AcceptsGzip(r.Header.Get("Accept-Encoding")) {
+		body = scriptGz
+		tag = etagGz
+		header.Set("Content-Encoding", "gzip")
+	}
+	header.Set("ETag", tag)
+	http.ServeContent(w, r, "script.js", time.Time{}, bytes.NewReader(body))
 }

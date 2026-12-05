@@ -1,60 +1,25 @@
 # Documentation
 
-> **TL;DR** — analytics-mlz-no is a small, self-hostable, cookie-free web analytics service.
-> A ~1.1 KB script on your site sends page views and events to a Go server, which stores them in
-> SQLite without IP addresses. A React dashboard shows the numbers. Try everything locally with
-> `make dev`.
+Start with the question you have. Each page answers one of them, and links to the others where
+they meet.
 
-## Start here: pick your path
+| I want to... | Read |
+|---|---|
+| Understand what this is and how it counts visitors without cookies | [How it works](how-it-works.md) |
+| Know what is stored about visitors, and what to tell them | [Privacy](privacy.md) |
+| Add the script to my website, count events and goals | [Tracking a site](tracking.md) |
+| Run it on my own server | [Self-hosting](self-hosting.md) |
+| Run it on Google Cloud, like mlz.no | [Google Cloud reference deployment](../deploy/gcp/README.md) |
+| Change the code | [Development](development.md) and [contributing](../.github/CONTRIBUTING.md) |
+| Report a security problem | [Security policy](../.github/SECURITY.md) |
 
-| I want to… | Read, in order | Time |
-|---|---|---|
-| **Understand what this is** | [README](../README.md) → [concepts](concepts.md) | 10 min |
-| **Track my website** | [Tracking your site](guides/tracking.md) | 5 min |
-| **Host it myself** | [Self-hosting](guides/self-hosting.md) or [Deploy to Google Cloud](guides/deploy-gcp.md) → [Runbook](operations/runbook.md) | 1 h |
-| **Take over and operate it** | [Getting started](getting-started.md) → [Concepts](concepts.md) → [Architecture](../ARCHITECTURE.md) → [Runbook](operations/runbook.md) → [Reference](#reference) | 1 day |
-| **Change the code** | [Getting started](getting-started.md) → [Architecture](../ARCHITECTURE.md) → [Development](#development) → [CONTRIBUTING](../CONTRIBUTING.md) | 2 h |
+Reference pages, complete and exact:
 
-## All pages
+| Page | Lists |
+|---|---|
+| [Configuration](reference/configuration.md) | Every environment variable, with its default and why it exists |
+| [API](reference/api.md) | Every HTTP endpoint, with parameters, responses and status codes |
+| [CLI](reference/cli.md) | Every command and flag of the `analytics` binary |
 
-### Learn
-- [Getting started](getting-started.md): run everything locally and take a tour, in 10 minutes
-- [Concepts](concepts.md): how it works, and what visitor, visit, bounce rate and the daily salt mean
-- [Architecture](../ARCHITECTURE.md): code map, invariants and the path of an event through the system
-
-### Guides
-- [Tracking your site](guides/tracking.md): the script tag, custom events, options, CSP
-- [Self-hosting](guides/self-hosting.md): Docker or binary, GitHub sign-in, reverse proxy, backups
-- [Deploying to Google Cloud](guides/deploy-gcp.md): Terraform, Cloud Run, Firebase Hosting
-- [Upgrading and rolling back](guides/upgrading.md)
-
-### Reference
-- [HTTP API](reference/api.md): event collection, auth, sites, stats, breakdowns
-- [Configuration](reference/configuration.md): every environment and Terraform variable
-- [CLI](reference/cli.md): `analytics serve`, `sites`, `events purge`, `sessions revoke`, `db check`, `seed`, `version`
-
-### Operations
-- [Runbook](operations/runbook.md): health checks, logs, alerts, and playbooks for incidents
-- [Bots, scanners and robots](operations/bots.md): what is filtered and what is not
-
-### Development
-- [Backend (Go)](development/backend.md)
-- [Dashboard (React)](development/dashboard.md)
-- [Colours](development/colours.md): what each colour means, the palette, and how to change it
-- [Seed data](development/seed-data.md): the demo sites from `make dev`, and which data shows which feature
-- [Tracking script (TypeScript)](development/tracker.md)
-- [Releasing](development/releasing.md)
-
-### Background
-- [Privacy](privacy.md): exactly what is stored, and what never is
-- [Decisions](decisions.md): architectural decisions, open items and the roadmap
-- [Changelog](../CHANGELOG.md) · [Contributing](../CONTRIBUTING.md) · [Security policy](../SECURITY.md)
-
-## How these docs are written
-
-Every page starts with a **TL;DR**, then the basics, then details. Advanced material is folded
-into collapsible sections. Code paths such as `apps/server/internal/ingest` are named so you can
-check every statement against the code. If you change behaviour, update the page that describes it
-(see [CONTRIBUTING](../CONTRIBUTING.md#documentation)). CI checks that every relative link and
-anchor resolves, and Go tests check that every environment variable and API dimension is
-documented.
+The pages are written from the code. If a page and the code disagree, the code is right and the
+page is a bug: please [open an issue](https://github.com/martinzachariassen/analytics-mlz-no/issues).

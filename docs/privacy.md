@@ -1,117 +1,172 @@
 # Privacy
 
-> **TL;DR** — No cookies on tracked sites, no IP addresses, no raw user agents. Each event keeps
-> only the path, referrer host, UTM tags, country, browser, OS, device type and an anonymous
-> visitor id. That id is a hash with a salt that is replaced and deleted every day, so a person
-> cannot be followed from one day to the next.
+This page lists everything the server keeps about the people who visit a tracked site, what it
+never keeps, what ends up in its logs, and how long data lives. It is for site owners who need to
+write a privacy notice or answer a question, and for anyone who wants to check the claims. Every
+statement here comes from the code, with a link where you can check it.
 
-**Read this if:** you need to answer a privacy question, write a privacy notice, or change what
-is stored (then update this page in the same pull request).
+The goal is to answer "how many people read what" without being able to follow one person. The
+tracking script sets no cookies and stores nothing in the visitor's browser.
 
-The goal is to answer "how many people read what" without being able to follow an individual.
-This page describes exactly what the server stores. Each statement below is enforced in code;
-the file in parentheses is where to check it.
+On this page:
 
-## No cookies, no client-side storage
-
-The tracking script sets no cookies and does not use `localStorage` to identify visitors. The only
-thing it reads from `localStorage` is the opt-out key `mlz_ignore` (see [tracking.md](guides/tracking.md#excluding-your-own-visits)). The dashboard
-uses one session cookie, `__session`, for signed-in users only.
+- [What is stored for each event](#what-is-stored-for-each-event)
+- [What is never stored](#what-is-never-stored)
+- [The daily salt](#the-daily-salt)
+- [Dashboard users and the session cookie](#dashboard-users-and-the-session-cookie)
+- [Logs](#logs)
+- [Retention and deletion](#retention-and-deletion)
+- [Third parties](#third-parties)
+- [What to tell your visitors](#what-to-tell-your-visitors)
 
 ## What is stored for each event
 
-(`apps/server/internal/store/migrations/0001_init.sql`, `apps/server/internal/ingest/ingest.go`)
+Each page view or event is one row in the `events` table
+([migration 0001](../apps/server/internal/store/migrations/0001_init.sql)). The server builds it
+in [`ingest/event.go`](../apps/server/internal/ingest/event.go).
 
-| Field | Content |
-|---|---|
-| time | When the event arrived |
-| hostname, path | Of the page. The **query string is not stored**, and the tracker does not even send it, except the `utm_*` tags. The fragment is dropped too, unless it names a route in a hash-based router (`#/docs`, `#!/docs`), which is kept as part of the path without any query inside it (`#/reset?token=…` is stored as `#/reset`) |
-| referrer | The referrer's **hostname only**, and only when it is another site. The tracker sends only the referrer's scheme and host |
-| `utm_source`, `utm_medium`, `utm_campaign` | Read from the page URL |
-| country | Two-letter code from a local DB-IP Lite database. No city or region |
-| browser, OS, device type | Derived from the user agent, e.g. "Firefox", "macOS", "mobile" |
-| visitor id | A one-way hash, see below |
-| session id | A random number, reused while the visitor stays active (30 minutes) |
-| custom event name and properties | Whatever **you** send with `mlz.track()` or `data-mlz-event` |
-| outbound links | The automatic `outbound-link` event stores the link's **origin and path only**: query string, fragment and any credentials in the link are removed by the tracker and again by the server |
+| Field | Example | Where it comes from | Why |
+|---|---|---|---|
+| `ts` | `1796376600000` | The server's clock when the event arrives | Charts over time |
+| `type`, `name` | `event`, `signup` | `pageview`, or the event name you send (cut to 64 bytes) | Count page views and events |
+| `hostname` | `blog.example.com` | The page URL, lowercased, `www.` removed | Sites with subdomains |
+| `path` | `/pricing` | The page URL's path, cut to 1024 bytes. No query string, no fragment, except a hash-router route (`/#/docs`) | Top pages, goals |
+| `referrer_host` | `news.ycombinator.com` | The referrer's hostname, only when it is another site | Where visitors come from |
+| `utm_source`, `utm_medium`, `utm_campaign` | `newsletter`, `email`, `Spring` | The page URL's `utm_*` tags, cut to 256 bytes | Campaigns |
+| `country` | `NO` | Two-letter code looked up from the IP address in a local file. No city or region | Where visitors are |
+| `browser`, `os`, `device` | `Firefox`, `macOS`, `mobile` | Parsed from the user agent: name only, no version | What visitors use |
+| `visitor_id` | a 63-bit number | Hash of the daily salt, site id, IP address and user agent ([`visitor`](../apps/server/internal/visitor/visitor.go)) | Count unique visitors for one day |
+| `session_id` | a 63-bit number | Random; reused while the visitor's last event is under 30 minutes old ([`store/events.go`](../apps/server/internal/store/events.go)) | Count visits, bounce rate, visit duration |
+
+Custom event properties go in `event_props` (event id, key, value): at most 20 per event, keys cut
+to 64 bytes and values to 256 bytes. Numbers and booleans are stored as text. The automatic
+`outbound-link` event keeps only the origin and path of the link (`https://github.com/mlz`); the
+tracker strips the rest, and the server strips it again.
+
+Before anything is stored, the server removes control characters, invalid UTF-8 and text-direction
+overrides from every string ([`text`](../apps/server/internal/text/text.go)), so a stored value
+cannot break a log line or reorder text in the dashboard.
+
+> [!WARNING]
+> Event names and properties are stored as you send them. Never put personal data in them: no
+> email addresses, names, or user ids. The server cannot tell that a value identifies someone.
 
 ## What is never stored
 
-- IP addresses, in the database or in the application's own logs.
-- Raw user agent strings, in the database or in the application's own logs. Only the derived
-  browser, OS and device are kept. A log line about a rejected event has only the reason, the
-  status, the Origin's hostname and the site id.
-- Full URLs with query strings, or referrer paths.
-- Anything that identifies a person across days or across sites.
+| Never stored | What happens instead |
+|---|---|
+| IP address | Used in memory for the visitor hash and the country lookup. Rate limiters keep it in memory as a key until the entry is swept or the server restarts; it is never written to disk |
+| User agent | Used in memory for the bot filter, browser/OS/device and the visitor hash, then dropped |
+| Query strings | The tracker sends only `utm_*` tags; the server reads them into their own fields |
+| Fragments (`#section`) | Not sent unless `data-hash="true"`; even then only a route such as `#/docs` is kept, without its own query |
+| Referrer path and query | The tracker sends only the referrer's scheme and host |
+| Cookies or browser storage | The script sets none. It reads one `localStorage` key, `mlz_ignore`, to let you [exclude yourself](tracking.md#exclude-yourself) |
+| Anything that links days or sites | The salt changes daily and the site id is part of the hash |
 
-**Infrastructure logs are outside the application's control.** A reverse proxy or hosting
-platform may log client IPs in its own access logs (for example nginx access logs, or Cloud Run
-request logs). Check the retention of those logs, or disable them, if you want the "no IPs
-anywhere" guarantee end to end.
+Requests from bots are answered but nothing is stored
+([`ingest/bots.go`](../apps/server/internal/ingest/bots.go)).
 
-## How visitors are counted
+## The daily salt
 
-The visitor id is `SHA-256(daily salt, site id, IP address, user agent)`, truncated to 63 bits
-(`apps/server/internal/visitor`).
+The `salts` table holds one random 32-byte salt and the UTC day it belongs to. When a new UTC day
+starts, the server creates a new salt and deletes every other one in the same transaction
+([`Store.SaltForDay`](../apps/server/internal/store/events.go)). SQLite overwrites deleted rows
+with zeros (`secure_delete`), so the old salt does not linger in free space in the database
+file. The server's maintenance run does this just after midnight UTC, even when no event arrives
+([`maintenance.go`](../apps/server/cmd/analytics/maintenance.go)).
 
-- The salt is random, stored in the database and **replaced every UTC day**. The previous
-  salt is deleted just after midnight UTC by the server's maintenance run, whether or not
-  any traffic arrives (`maintain` in `cmd/analytics`, `Store.SaltForDay`).
-- Without the old salt, a stored id cannot be recomputed, so the same person cannot be linked
-  from one day to the next, and the IP address cannot be recovered from stored data.
-- The site id is part of the hash, so the same person has different ids on different sites.
-- Consequence: "unique visitors" over several days is the sum of daily uniques. A returning
-  visitor counts once per day.
+Without yesterday's salt, nobody can recompute yesterday's visitor ids, so the same person cannot
+be linked across days and the IP address cannot be recovered from the hash. The cost: a person who
+comes back tomorrow counts as a new visitor. [How it works](how-it-works.md#visitors-and-visits) explains what that
+means for the numbers.
 
-On hosts that pause the CPU between requests (Cloud Run with request-based billing) the
-maintenance run happens at the first request after midnight; the Terraform setup's uptime check
-makes one every 5 minutes. A server that is not running at midnight rotates the salt when it
-starts. Backups and Litestream replicas contain the salt table as it was at the time they were
-taken, so keep backups as access-controlled as the database.
+### Where an old salt can still be
 
-## Bots
+A deleted salt is gone from the database file at once, but copies of the file outlive it for a
+while. Whoever can read one of them can recompute that day's visitor ids, and by trying every IP
+address, find the address behind one. Protect them as you protect the database.
 
-Requests from known crawlers and automation are dropped before anything is stored. See
-[bots.md](operations/bots.md) for what is filtered, how floods are limited and what cannot be stopped.
+| Copy | How long yesterday's salt can survive in it |
+|---|---|
+| The write-ahead log (`analytics.db-wal`) next to the database | Until later writes overwrite its older frames, usually minutes |
+| The Litestream replica | About two days: Litestream takes a snapshot every 24 hours and keeps each for 24 hours |
+| Backups written by [`backup.sh`](../deploy/docker/backup.sh) | Never: it removes the salts from every copy before upload ([`db strip-salts`](reference/cli.md#db-strip-salts)) |
+| A copy you make yourself, such as a file copied from the volume | As long as you keep it. Run `analytics db strip-salts -path FILE` on it first |
 
-## Custom events: your responsibility
+Restoring a backup without a salt costs a little accuracy: the server creates a new salt, and
+visitors already counted that day are counted again.
 
-Event properties are stored as sent. Do not put personal data (email addresses, names, user ids)
-in event names or properties.
+## Dashboard users and the session cookie
 
-## Exports
+Tracked sites get no cookies. The dashboard sets one, `__session`, for people who sign in
+([`auth`](../apps/server/internal/auth/auth.go)). It is `HttpOnly`, `SameSite=Lax`, and `Secure`
+when the dashboard runs on `https`. During sign-in the same cookie holds the short-lived OAuth
+state; the name is fixed because Firebase Hosting forwards no other cookie.
 
-CSV exports contain the same aggregates the dashboard shows (counts, rates and durations per
-value or per time bucket), never single events or visitor ids. They are only available to
-signed-in dashboard users.
+| Table | Holds | Why |
+|---|---|---|
+| `users` | Provider (`github`), the account's numeric id and username, first and last sign-in time | Match a sign-in to the allowlist, and survive a username change |
+| `sessions` | A SHA-256 hash of the session token, the user, when it was created and when it expires | Keep you signed in; a database leak does not leak usable tokens |
 
-## Goals
+No passwords, email addresses or GitHub access tokens are stored; the access token is used once to
+read the username and then discarded. A session lasts 7 days without use and renews while used,
+for at most 30 days. `analytics sessions revoke` ends sessions at once; see the
+[CLI reference](reference/cli.md#sessions-revoke).
 
-A goal stores only the site, an event name or a path pattern, and when it was created. Goals
-are computed from the stored events when the dashboard asks, so they add no data about
-visitors.
+## Logs
 
-## Retention
+The server writes JSON lines to standard output. It has no access log: it does not log each
+request, and never logs an IP address or a user agent.
 
-Events are kept forever by default. Set `RETENTION_DAYS` to delete events older than N days; the
-server checks hourly.
+| Logged | Contains |
+|---|---|
+| A rejected event | The reason, the HTTP status, the hostname from the `Origin` header and the site id. Floods (rate limits, bots) only at `LOG_LEVEL=debug` |
+| A sign-in, a refused sign-in, a revoked session | The provider and the username; for a first sign-in that the allowlist refuses, also the account id |
+| A change made in the dashboard | The username and what changed (sites, goals, purged events) |
+| Start-up, errors, retention runs | Configuration (without secrets), error messages, number of events deleted |
 
-## Dashboard users
+If a request crashes, the server logs the route and the error, not the client's address
+([`recoverPanics`](../apps/server/internal/server/server.go)).
 
-Signing in uses GitHub OAuth. The database stores the GitHub username and numeric account id for
-each user who has signed in, with when they first and last signed in, and a SHA-256 hash of each session token with when it was created and
-when it expires. No passwords, emails or access tokens are stored. A session lasts 7 days without
-use and is extended while it is used, for at most 30 days after the sign-in;
-removing a user from `ALLOWED_GITHUB_USERS` ends their sessions at their next request, and
-`analytics sessions revoke` ends them at once.
+A reverse proxy or hosting platform in front of the server may log IP addresses in its own access
+logs. Check or turn off those logs if you want no IP addresses anywhere.
 
-## Third-party data
+## Retention and deletion
 
-Country lookup uses [DB-IP Lite](https://db-ip.com) (CC BY 4.0), downloaded when the Docker image
-is built. Lookups happen locally; no IP address leaves the server.
+Events are kept forever by default. Set `RETENTION_DAYS` to delete older events (see
+[configuration](reference/configuration.md#storage-and-retention)). The maintenance run checks at start-up, every hour
+and just after midnight UTC. It also deletes expired dashboard sessions.
 
-## Legal note
+| To delete | Do this |
+|---|---|
+| A whole site, its events and goals | **Site settings, Delete site** in the dashboard |
+| Events in a time range, optionally one path | `analytics events purge -site ID -from 2026-11-01 -to 2026-11-02 [-path /x]`, or `POST /api/sites/{id}/purge` ([API](reference/api.md#deleting-events)) |
+| Events older than N days | `RETENTION_DAYS` |
 
-Not storing personal data and not using cookies means that, in most jurisdictions, no consent
-banner is needed for this kind of measurement. That is not legal advice; check the rules that
-apply to you.
+Deletion is not instant everywhere: replicas and backups keep older copies until their own
+retention removes them. A visitor cannot ask for "their" events, because nothing stored can be tied
+to them: the visitor id cannot be recomputed after the day ends.
+
+CSV exports from the dashboard contain the same totals the dashboard shows, per value or per time
+bucket. They never contain single events or visitor ids.
+
+## Third parties
+
+- **Country lookup** reads a local DB-IP Lite file (CC BY 4.0) that the Docker image downloads
+  when it is built. No IP address leaves the server.
+- **The tracking script** talks only to your analytics server. It loads nothing else.
+- **Sign-in** goes through GitHub OAuth; GitHub sees who signs in to the dashboard, not your
+  visitors.
+- **The mlz.no deployment** runs on Google Cloud; see [deploy/gcp](../deploy/gcp/README.md) for
+  where data and logs live there.
+
+## What to tell your visitors
+
+This is not legal advice. Check the rules that apply to you. You can adapt this paragraph:
+
+> We count visits to this site with a self-hosted analytics tool. It sets no cookies and stores no
+> IP addresses. For each page view it stores the page, the site that linked to it, the country,
+> and the browser, operating system and device type. To count unique visitors it keeps a one-way
+> code that changes every day, so we cannot recognise you from one day to the next. The data stays
+> on our own server and is not shared with anyone. [If you set RETENTION_DAYS: It is deleted after
+> N days.]

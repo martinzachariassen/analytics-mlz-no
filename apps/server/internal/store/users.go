@@ -26,11 +26,9 @@ type User struct {
 
 // LoginUser records a successful sign-in from an identity provider and returns the user.
 //
-// Users are identified by their stable provider id. On first sign-in the login
-// name is bound to that id; a later sign-in with the same login but another id
-// fails with ErrIdentityConflict. Renames at the provider update the stored login.
-// A first sign-in only creates the user when create is true, otherwise it fails with
-// ErrNotBound, so a login name that nobody has claimed yet cannot be claimed by name alone.
+// Users are identified by their stable provider id, and the login name is bound to it on first
+// sign-in: the same login with another id fails with ErrIdentityConflict, and a first sign-in
+// fails with ErrNotBound unless create is set, so nobody claims an unused login by name alone.
 func (s *Store) LoginUser(ctx context.Context, provider, providerID, login string, create bool, now time.Time) (User, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -38,62 +36,86 @@ func (s *Store) LoginUser(ctx context.Context, provider, providerID, login strin
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	u, err := scanUser(tx.QueryRowContext(ctx,
+	user, err := scanUser(tx.QueryRowContext(ctx,
 		`SELECT id, provider, provider_id, login FROM users WHERE provider = ? AND provider_id = ?`,
 		provider, providerID))
 	switch {
 	case err == nil:
-		var other int64
-		err := tx.QueryRowContext(ctx,
-			`SELECT id FROM users WHERE provider = ? AND login = ? AND id <> ?`, provider, login, u.ID).Scan(&other)
-		if err == nil {
-			return User{}, ErrIdentityConflict
-		} else if !errors.Is(err, sql.ErrNoRows) {
-			return User{}, err
-		}
-		if _, err := tx.ExecContext(ctx,
-			`UPDATE users SET login = ?, last_login_at = ? WHERE id = ?`, login, now.UnixMilli(), u.ID); err != nil {
-			return User{}, err
-		}
-		u.Login = login
-
+		user, err = signInKnownUser(ctx, tx, user, login, now)
 	case errors.Is(err, ErrNotFound):
-		var existing int64
-		err := tx.QueryRowContext(ctx,
-			`SELECT id FROM users WHERE provider = ? AND login = ?`, provider, login).Scan(&existing)
-		if err == nil {
-			return User{}, ErrIdentityConflict
-		} else if !errors.Is(err, sql.ErrNoRows) {
-			return User{}, err
-		}
-		if !create {
-			return User{}, ErrNotBound
-		}
-		res, err := tx.ExecContext(ctx,
-			`INSERT INTO users (provider, provider_id, login, created_at, last_login_at) VALUES (?, ?, ?, ?, ?)`,
-			provider, providerID, login, now.UnixMilli(), now.UnixMilli())
-		if err != nil {
-			return User{}, err
-		}
-		id, err := res.LastInsertId()
-		if err != nil {
-			return User{}, err
-		}
-		u = User{ID: id, Provider: provider, ProviderID: providerID, Login: login}
-
-	default:
+		user, err = signInNewUser(ctx, tx, provider, providerID, login, create, now)
+	}
+	if err != nil {
 		return User{}, err
 	}
-	return u, tx.Commit()
+	return user, tx.Commit()
+}
+
+// signInKnownUser updates the stored login, which follows renames at the provider.
+func signInKnownUser(ctx context.Context, tx *sql.Tx, user User, login string, now time.Time) (User, error) {
+	var other int64
+	err := tx.QueryRowContext(ctx,
+		`SELECT id FROM users WHERE provider = ? AND login = ? AND id <> ?`, user.Provider, login, user.ID).Scan(&other)
+	if err == nil {
+		return User{}, ErrIdentityConflict
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return User{}, err
+	}
+
+	_, err = tx.ExecContext(ctx,
+		`UPDATE users SET login = ?, last_login_at = ? WHERE id = ?`, login, now.UnixMilli(), user.ID)
+	if err != nil {
+		return User{}, err
+	}
+	user.Login = login
+	return user, nil
+}
+
+// signInNewUser creates the user, or fails with ErrNotBound when create is false.
+func signInNewUser(ctx context.Context, tx *sql.Tx, provider, providerID, login string, create bool, now time.Time) (User, error) {
+	err := loginUnclaimed(ctx, tx, provider, login)
+	if err != nil {
+		return User{}, err
+	}
+	if !create {
+		return User{}, ErrNotBound
+	}
+
+	res, err := tx.ExecContext(ctx,
+		`INSERT INTO users (provider, provider_id, login, created_at, last_login_at) VALUES (?, ?, ?, ?, ?)`,
+		provider, providerID, login, now.UnixMilli(), now.UnixMilli())
+	if err != nil {
+		return User{}, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return User{}, err
+	}
+	return User{ID: id, Provider: provider, ProviderID: providerID, Login: login}, nil
+}
+
+// loginUnclaimed returns ErrIdentityConflict when a user with the login already exists.
+func loginUnclaimed(ctx context.Context, tx *sql.Tx, provider, login string) error {
+	var existing int64
+	err := tx.QueryRowContext(ctx,
+		`SELECT id FROM users WHERE provider = ? AND login = ?`, provider, login).Scan(&existing)
+	if err == nil {
+		return ErrIdentityConflict
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	return nil
 }
 
 func scanUser(row *sql.Row) (User, error) {
-	var u User
-	err := row.Scan(&u.ID, &u.Provider, &u.ProviderID, &u.Login)
+	var user User
+	err := row.Scan(&user.ID, &user.Provider, &user.ProviderID, &user.Login)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrNotFound
 	}
-	return u, err
+	return user, err
 }
 
 // Session is when a sign-in started and when it expires.
@@ -112,20 +134,25 @@ func (s *Store) CreateSession(ctx context.Context, tokenHash []byte, userID int6
 
 // UserBySession returns the user owning an unexpired session, and the session.
 func (s *Store) UserBySession(ctx context.Context, tokenHash []byte, now time.Time) (User, Session, error) {
-	var u User
-	var created, expires int64
+	var user User
+	var created int64
+	var expires int64
 	err := s.rdb.QueryRowContext(ctx,
 		`SELECT u.id, u.provider, u.provider_id, u.login, s.created_at, s.expires_at FROM sessions s
 		 JOIN users u ON u.id = s.user_id
 		 WHERE s.token_hash = ? AND s.expires_at > ?`, tokenHash, now.UnixMilli()).
-		Scan(&u.ID, &u.Provider, &u.ProviderID, &u.Login, &created, &expires)
+		Scan(&user.ID, &user.Provider, &user.ProviderID, &user.Login, &created, &expires)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, Session{}, ErrNotFound
 	}
 	if err != nil {
 		return User{}, Session{}, err
 	}
-	return u, Session{Created: time.UnixMilli(created).UTC(), Expires: time.UnixMilli(expires).UTC()}, nil
+	session := Session{
+		Created: time.UnixMilli(created).UTC(),
+		Expires: time.UnixMilli(expires).UTC(),
+	}
+	return user, session, nil
 }
 
 // DeleteSession removes a session (logout).
@@ -149,13 +176,15 @@ func (s *Store) DeleteUserSessions(ctx context.Context, userID int64) error {
 // RevokeSessions deletes sessions: all of them when login is empty, otherwise those of the
 // user with that login (case-insensitive). It returns the number deleted.
 func (s *Store) RevokeSessions(ctx context.Context, login string) (int64, error) {
-	var res sql.Result
-	var err error
 	if login == "" {
-		res, err = s.db.ExecContext(ctx, `DELETE FROM sessions`)
-	} else {
-		res, err = s.db.ExecContext(ctx, `DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE login = ?)`, login)
+		res, err := s.db.ExecContext(ctx, `DELETE FROM sessions`)
+		if err != nil {
+			return 0, err
+		}
+		return res.RowsAffected()
 	}
+
+	res, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE login = ?)`, login)
 	if err != nil {
 		return 0, err
 	}

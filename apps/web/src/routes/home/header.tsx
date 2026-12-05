@@ -1,0 +1,71 @@
+import { Moon, Sun } from "lucide-react"
+import { Link } from "react-router"
+
+import { Wordmark } from "@/components/brand-mark"
+import { GitHubIcon } from "@/components/github-icon"
+import { useTheme } from "@/components/theme-provider"
+import { Button } from "@/components/ui/button"
+
+import { REPO } from "./links"
+import type { SignInOptions } from "./sign-in"
+
+export function Header({ signIn }: { signIn: SignInOptions }) {
+  const { github, dev, loginURL } = signIn
+  const preferredProvider = dev ? "dev" : "github"
+
+  return (
+    <header className="mx-auto flex w-full max-w-[1200px] items-center justify-between px-4 pt-7 pb-4 sm:px-8">
+      <Link to="/">
+        <Wordmark />
+      </Link>
+      <nav aria-label="Main" className="flex items-center gap-5 text-sm">
+        {dev && (
+          <span className="eyebrow max-sm:hidden">Local development</span>
+        )}
+        <a
+          href="#how-it-works"
+          className="text-fg-secondary hover:text-fg max-md:hidden"
+        >
+          How it works
+        </a>
+        <a
+          href="#self-host"
+          className="text-fg-secondary hover:text-fg max-md:hidden"
+        >
+          Self-host
+        </a>
+        <a
+          href={REPO}
+          aria-label="Source code on GitHub"
+          className="text-fg-secondary hover:text-fg [&_svg]:size-5"
+        >
+          <GitHubIcon />
+        </a>
+        <ThemeToggle />
+        {(dev || github) && (
+          <Button asChild size="sm" variant="outline">
+            <a href={loginURL(preferredProvider)}>Sign in</a>
+          </Button>
+        )}
+      </nav>
+    </header>
+  )
+}
+
+/** The landing page has no user menu, so the theme switch sits in its header. */
+function ThemeToggle() {
+  const { resolvedTheme, toggleTheme } = useTheme()
+  const dark = resolvedTheme === "dark"
+  return (
+    <Button
+      size="icon-sm"
+      variant="ghost"
+      onClick={toggleTheme}
+      aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
+      title={dark ? "Light mode (D)" : "Dark mode (D)"}
+      className="text-fg-secondary hover:text-fg"
+    >
+      {dark ? <Sun /> : <Moon />}
+    </Button>
+  )
+}

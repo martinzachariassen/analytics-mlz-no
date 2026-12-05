@@ -25,8 +25,8 @@ dist/
 .terraform/
 *.tfstate
 *.tfstate.*
-# Local copy of infra/terraform/bootstrap/backend.tf.example (the bucket does not exist on a first run)
-infra/terraform/bootstrap/backend.tf
+# Local copy of deploy/gcp/terraform/bootstrap/backend.tf.example (the bucket does not exist on a first run)
+deploy/gcp/terraform/bootstrap/backend.tf
 *.tfvars
 !*.tfvars.example
 tfplan
@@ -47,3 +47,6 @@ apps/web/playwright-report/
 
 # Credentials file written by google-github-actions/auth in the Deploy workflow
 gha-creds-*.json
+
+# The go command writes it in workspace mode; the Docker build and CI use apps/server/go.sum
+go.work.sum

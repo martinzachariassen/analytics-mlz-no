@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -339,6 +340,97 @@ func TestErrorsAreJSON(t *testing.T) {
 	w = call(h, "GET", "/api/event", "", nil, "")
 	if w.Code != http.StatusMethodNotAllowed || !strings.Contains(w.Header().Get("Allow"), "POST") || !strings.Contains(w.Body.String(), `"error"`) {
 		t.Fatalf("405 = %d allow=%q %q", w.Code, w.Header().Get("Allow"), w.Body)
+	}
+	w = call(h, "GET", "/api/auth/nope", "", nil, "")
+	if w.Code != http.StatusNotFound || w.Header().Get("Content-Type") != "application/json" {
+		t.Fatalf("auth 404 = %d %q %q", w.Code, w.Header().Get("Content-Type"), w.Body)
+	}
+	w = call(h, "POST", "/api/auth/me", "", nil, "")
+	if w.Code != http.StatusMethodNotAllowed || w.Header().Get("Content-Type") != "application/json" {
+		t.Fatalf("auth 405 = %d %q %q", w.Code, w.Header().Get("Content-Type"), w.Body)
+	}
+}
+
+func TestPanicIsRecoveredWithoutClientAddress(t *testing.T) {
+	var logged strings.Builder
+	log := slog.New(slog.NewJSONHandler(&logged, nil))
+	panicking := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		panic("boom")
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/api/sites", nil)
+	req.RemoteAddr = "198.51.100.7:4321"
+	w := httptest.NewRecorder()
+	recoverPanics(log, panicking).ServeHTTP(w, req)
+
+	if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), `"error"`) {
+		t.Fatalf("response = %d %q", w.Code, w.Body)
+	}
+	if !strings.Contains(logged.String(), "boom") {
+		t.Fatalf("panic not logged: %s", logged.String())
+	}
+	if strings.Contains(logged.String(), "198.51.100.7") {
+		t.Fatalf("log contains the client address: %s", logged.String())
+	}
+}
+
+func TestPanicAfterTheResponseStartedAbortsIt(t *testing.T) {
+	log := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	panicking := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Disposition", `attachment; filename="export.csv"`)
+		_, _ = w.Write([]byte("path,visitors\n"))
+		panic("boom")
+	})
+
+	defer func() {
+		recovered := recover()
+		err, isError := recovered.(error)
+		if !isError || !errors.Is(err, http.ErrAbortHandler) {
+			t.Fatalf("recovered %v, want http.ErrAbortHandler", recovered)
+		}
+	}()
+	w := httptest.NewRecorder()
+	recoverPanics(log, panicking).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/sites/x/export", nil))
+	t.Fatalf("no panic; response %d %q", w.Code, w.Body)
+}
+
+func TestPanicAfterAFlushAbortsTheResponse(t *testing.T) {
+	log := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	panicking := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		err := http.NewResponseController(w).Flush()
+		if err != nil {
+			t.Errorf("flush: %v", err)
+		}
+		panic("boom")
+	})
+
+	defer func() {
+		recovered := recover()
+		err, isError := recovered.(error)
+		if !isError || !errors.Is(err, http.ErrAbortHandler) {
+			t.Fatalf("recovered %v, want http.ErrAbortHandler", recovered)
+		}
+	}()
+	w := httptest.NewRecorder()
+	recoverPanics(log, panicking).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/sites/x/export", nil))
+	t.Fatalf("no panic; response %d %q", w.Code, w.Body)
+}
+
+func TestPanicBeforeTheResponseDropsBodyHeaders(t *testing.T) {
+	log := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	panicking := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Encoding", "gzip")
+		panic("boom")
+	})
+
+	w := httptest.NewRecorder()
+	recoverPanics(log, panicking).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/script.js", nil))
+
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", w.Code)
+	}
+	if encoding := w.Header().Get("Content-Encoding"); encoding != "" {
+		t.Fatalf("Content-Encoding = %q, want none", encoding)
 	}
 }
 

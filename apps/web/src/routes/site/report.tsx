@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react"
+import { lazy, type ReactNode, Suspense, useState } from "react"
 import { Link, useSearchParams } from "react-router"
 
 import { BarList } from "@/components/bar-list"
@@ -28,7 +28,9 @@ import { useDebounced } from "@/lib/use-debounced"
 import { MAX_FILTERS, useScope } from "@/lib/use-scope"
 
 const WorldMap = lazy(() =>
-  import("@/components/world-map").then((m) => ({ default: m.WorldMap }))
+  import("@/components/world-map").then((module) => ({
+    default: module.WorldMap,
+  }))
 )
 
 export type ReportConfig = {
@@ -65,20 +67,38 @@ export const REPORTS: Record<string, ReportConfig> = {
   },
 }
 
-const PAGE = 100
+const PAGE_SIZE = 100
+/** What "Load more" asks for: every row the server will return. */
+const MAX_ROWS = 1000
 const SEARCH_DEBOUNCE_MS = 250
+const EVENT_ROWS = 200
+const PROPERTY_ROWS = 50
+const TOP_SERIES_IN_STRIP = 5
+
+/**
+ * The value picked in the URL if this period's rows contain it, otherwise the top row's value.
+ */
+function pickListed(
+  picked: string | null,
+  rows: { value: string }[] | undefined
+): string | undefined {
+  const listed = picked !== null && rows?.some((row) => row.value === picked)
+  if (listed) return picked
+  return rows?.[0]?.value
+}
 
 /**
  * A full report for one area: the KPIs, the top five values over time, and a
  * table with every value and all metrics. Tabs pick the dimension (?tab=).
  */
 export function ReportPage({ report }: { report: keyof typeof REPORTS }) {
-  const cfg = REPORTS[report]!
+  const config = REPORTS[report]!
   const sc = useScope()
   const [params] = useSearchParams()
-  const t = params.get("tab")
-  const dim = cfg.tabs.find((x) => x.dim === t)?.dim ?? cfg.tabs[0]!.dim
-  const [limit, setLimit] = useState(PAGE)
+  const tabParam = params.get("tab")
+  const dim =
+    config.tabs.find((tab) => tab.dim === tabParam)?.dim ?? config.tabs[0]!.dim
+  const [limit, setLimit] = useState(PAGE_SIZE)
   const [search, setSearch] = useState("")
   const needle = useDebounced(search.trim(), SEARCH_DEBOUNCE_MS)
   const [metric, setMetric] = useMetricParam()
@@ -88,9 +108,8 @@ export function ReportPage({ report }: { report: keyof typeof REPORTS }) {
     limit,
     metrics: "full",
   })
-  // The table searches the rows it has. When the server has more than were loaded, a
-  // search also asks the server with a "contains" filter, so values past the first page are
-  // found too. Not for formatted values (countries), whose labels the server does not know.
+  // When the server has more rows than were loaded, a search also asks the server, so values
+  // past the first page are found. Not for formatted values (countries): the server only knows codes.
   const truncated = rows.data?.length === limit
   const searchable = !DIMS[dim].format && sc.filters.length < MAX_FILTERS
   const serverSearch = truncated && searchable
@@ -98,39 +117,43 @@ export function ReportPage({ report }: { report: keyof typeof REPORTS }) {
     ...sc.scope,
     filters: [...sc.filters, { dim, op: "contains" as const, value: needle }],
   }
+  const searching = serverSearch && needle !== ""
   const found = useBreakdown(
     sc.siteId,
     searchScope,
     dim,
-    { limit: PAGE, metrics: "full" },
-    serverSearch && needle !== ""
+    { limit: PAGE_SIZE, metrics: "full" },
+    searching
   )
-  const searching = serverSearch && needle !== ""
   const table = searching ? found : rows
+  const typedAheadOfSearch = search.trim() !== needle
   // While the server search catches up with what was typed, an empty list is not final.
   const pending =
     serverSearch &&
-    (search.trim() !== needle || (searching && found.isPlaceholderData))
+    (typedAheadOfSearch || (searching && found.isPlaceholderData))
+  const exportScope = searchable && needle !== "" ? searchScope : sc.scope
 
   const total = stats.data?.summary.visitors
-  const setTab = (d: FilterDim) => {
-    setLimit(PAGE)
+  const setTab = (nextDim: FilterDim) => {
+    setLimit(PAGE_SIZE)
     setSearch("")
-    sc.updateParams((q) => q.set("tab", d))
+    sc.updateParams((query) => query.set("tab", nextDim))
   }
 
-  const tabs =
-    cfg.tabs.length > 1 ? (
+  let tabs: ReactNode
+  if (config.tabs.length > 1) {
+    tabs = (
       <TextTabs
         label="Dimension"
         value={dim}
         onChange={setTab}
-        items={cfg.tabs.map((x) => ({
-          value: x.dim,
-          label: x.label ?? DIMS[x.dim].plural,
+        items={config.tabs.map((tab) => ({
+          value: tab.dim,
+          label: tab.label ?? DIMS[tab.dim].plural,
         }))}
       />
-    ) : undefined
+    )
+  }
 
   return (
     <div className="flex flex-col gap-3 lg:gap-4">
@@ -141,27 +164,12 @@ export function ReportPage({ report }: { report: keyof typeof REPORTS }) {
         now={stats.dataUpdatedAt}
       />
       <ErrorNote queries={[stats, rows, found]} />
-      {cfg.extra === "map" && (
-        <Panel
-          title="Visitor map"
-          description="Country from IP; the IP is never stored"
-        >
-          <Suspense fallback={<Skeleton className="aspect-2/1" />}>
-            {rows.isError ? (
-              <Unavailable className="aspect-2/1 h-auto" />
-            ) : rows.data ? (
-              <WorldMap
-                rows={rows.data}
-                total={total}
-                onSelect={(code) =>
-                  sc.openDetail({ dim: "country", value: code })
-                }
-              />
-            ) : (
-              <Skeleton className="aspect-2/1" />
-            )}
-          </Suspense>
-        </Panel>
+      {config.extra === "map" && (
+        <VisitorMapPanel
+          rows={rows}
+          total={total}
+          onSelect={(code) => sc.openDetail({ dim: "country", value: code })}
+        />
       )}
       <Panel
         title={`Top ${DIMS[dim].plural.toLowerCase()} over time`}
@@ -169,8 +177,12 @@ export function ReportPage({ report }: { report: keyof typeof REPORTS }) {
         tabs={tabs}
         action={<IntervalSelect sc={sc} />}
       >
-        {cfg.extra === "strip" && (
-          <ProportionStrip dim={dim} rows={rows.data} max={5} />
+        {config.extra === "strip" && (
+          <ProportionStrip
+            dim={dim}
+            rows={rows.data}
+            max={TOP_SERIES_IN_STRIP}
+          />
         )}
         {rows.isError ? (
           <Unavailable />
@@ -189,11 +201,7 @@ export function ReportPage({ report }: { report: keyof typeof REPORTS }) {
         action={
           <ExportLink
             // The file holds what the table shows, so a search narrows it too.
-            href={exportUrl.breakdown(
-              sc.siteId,
-              searchable && needle !== "" ? searchScope : sc.scope,
-              dim
-            )}
+            href={exportUrl.breakdown(sc.siteId, exportScope, dim)}
             label={DIMS[dim].plural.toLowerCase()}
           />
         }
@@ -207,9 +215,9 @@ export function ReportPage({ report }: { report: keyof typeof REPORTS }) {
             loading={table.isPending}
             searching={pending}
             total={total}
-            onOpen={(r) => sc.openDetail({ dim, value: r.value })}
-            canLoadMore={!searching && truncated && limit < 1000}
-            onLoadMore={() => setLimit(1000)}
+            onOpen={(row) => sc.openDetail({ dim, value: row.value })}
+            canLoadMore={!searching && truncated && limit < MAX_ROWS}
+            onLoadMore={() => setLimit(MAX_ROWS)}
             search={search}
             onSearch={setSearch}
           />
@@ -219,27 +227,57 @@ export function ReportPage({ report }: { report: keyof typeof REPORTS }) {
   )
 }
 
+function VisitorMapPanel({
+  rows,
+  total,
+  onSelect,
+}: {
+  rows: ReturnType<typeof useBreakdown>
+  total?: number
+  onSelect: (code: string) => void
+}) {
+  return (
+    <Panel
+      title="Visitor map"
+      description="Country from IP; the IP is never stored"
+    >
+      <Suspense fallback={<Skeleton className="aspect-2/1" />}>
+        <VisitorMap rows={rows} total={total} onSelect={onSelect} />
+      </Suspense>
+    </Panel>
+  )
+}
+
+function VisitorMap({
+  rows,
+  total,
+  onSelect,
+}: {
+  rows: ReturnType<typeof useBreakdown>
+  total?: number
+  onSelect: (code: string) => void
+}) {
+  if (rows.isError) return <Unavailable className="aspect-2/1 h-auto" />
+  if (!rows.data) return <Skeleton className="aspect-2/1" />
+  return <WorldMap rows={rows.data} total={total} onSelect={onSelect} />
+}
+
 /** Custom events: the table of events, and for one event its properties. */
 export function EventsPage() {
   const sc = useScope()
   const [metric, setMetric] = useMetricParam()
   const stats = useStats(sc.siteId, sc.scope, sc.interval)
   const events = useBreakdown(sc.siteId, sc.scope, "event", {
-    limit: 200,
+    limit: EVENT_ROWS,
     metrics: "full",
   })
   const total = stats.data?.summary.visitors
   const [params] = useSearchParams()
-  const picked = params.get("event")
-  // A picked event that is not in this period's list falls back to the top one.
-  const event =
-    picked !== null && events.data?.some((e) => e.value === picked)
-      ? picked
-      : events.data?.[0]?.value
+  const event = pickListed(params.get("event"), events.data)
   const setPicked = (value: string) =>
-    sc.updateParams((q) => {
-      q.set("event", value)
-      q.delete("prop")
+    sc.updateParams((query) => {
+      query.set("event", value)
+      query.delete("prop")
     })
 
   return (
@@ -288,39 +326,45 @@ export function EventsPage() {
               rows={events.data}
               loading={events.isPending}
               total={total}
-              onOpen={(r) => sc.openDetail({ dim: "event", value: r.value })}
+              onOpen={(row) =>
+                sc.openDetail({ dim: "event", value: row.value })
+              }
             />
           )}
         </Panel>
         {event !== undefined ? (
           <Properties
             event={event}
-            events={events.data?.map((e) => e.value) ?? []}
+            events={events.data?.map((row) => row.value) ?? []}
             onEvent={setPicked}
             className="lg:col-span-5"
             total={total}
           />
         ) : (
-          events.data?.length === 0 && (
-            <Panel title="No custom events yet" className="lg:col-span-5">
-              <div className="flex flex-col gap-3">
-                <p className="text-sm text-fg-secondary">
-                  Custom events count what page views can&apos;t: sign-ups,
-                  downloads, button clicks. They show up here within seconds.
-                </p>
-                <EventSnippets />
-                <Link
-                  to={`/sites/${sc.siteId}/settings#tracking`}
-                  className="self-start text-xs text-accent-deep underline"
-                >
-                  More in the tracking settings
-                </Link>
-              </div>
-            </Panel>
-          )
+          events.data?.length === 0 && <NoEventsPanel siteId={sc.siteId} />
         )}
       </div>
     </div>
+  )
+}
+
+function NoEventsPanel({ siteId }: { siteId: string }) {
+  return (
+    <Panel title="No custom events yet" className="lg:col-span-5">
+      <div className="flex flex-col gap-3">
+        <p className="text-sm text-fg-secondary">
+          Custom events count what page views can&apos;t: sign-ups, downloads,
+          button clicks. They show up here within seconds.
+        </p>
+        <EventSnippets />
+        <Link
+          to={`/sites/${siteId}/settings#tracking`}
+          className="self-start text-xs text-accent-deep underline"
+        >
+          More in the tracking settings
+        </Link>
+      </div>
+    </Panel>
   )
 }
 
@@ -340,38 +384,39 @@ function Properties({
 }) {
   const sc = useScope()
   const scope = { ...sc.scope, compare: undefined }
-  const keys = useBreakdown(sc.siteId, scope, "prop_key", { event, limit: 50 })
+  const keys = useBreakdown(sc.siteId, scope, "prop_key", {
+    event,
+    limit: PROPERTY_ROWS,
+  })
   const [params] = useSearchParams()
-  const picked = params.get("prop")
-  const key =
-    picked !== null && keys.data?.some((k) => k.value === picked)
-      ? picked
-      : keys.data?.[0]?.value
+  const key = pickListed(params.get("prop"), keys.data)
   const values = useBreakdown(
     sc.siteId,
     scope,
     "prop",
-    { event, key, limit: 50 },
+    { event, key, limit: PROPERTY_ROWS },
     key !== undefined
   )
+  const hasPicker = events.length > 1
+  const hasNoKeys = keys.data?.length === 0
 
   return (
     <Panel
       // With several events the picker names the event, so the title need not.
-      title={events.length > 1 ? "Properties" : formatValue("event", event)}
-      description={events.length > 1 ? undefined : "Properties"}
+      title={hasPicker ? "Properties" : formatValue("event", event)}
+      description={hasPicker ? undefined : "Properties"}
       className={className}
       action={
         <>
-          {events.length > 1 && (
+          {hasPicker && (
             <Select value={event} onValueChange={onEvent}>
               <SelectTrigger size="sm" className="w-36" aria-label="Event">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent align="end">
-                {events.map((e) => (
-                  <SelectItem key={e} value={e}>
-                    {formatValue("event", e)}
+                {events.map((name) => (
+                  <SelectItem key={name} value={name}>
+                    {formatValue("event", name)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -390,15 +435,17 @@ function Properties({
           {keys.data && keys.data.length > 0 && (
             <Select
               value={key}
-              onValueChange={(v) => sc.updateParams((q) => q.set("prop", v))}
+              onValueChange={(value) =>
+                sc.updateParams((query) => query.set("prop", value))
+              }
             >
               <SelectTrigger size="sm" className="w-40" aria-label="Property">
                 <SelectValue placeholder="Property" />
               </SelectTrigger>
               <SelectContent align="end">
-                {keys.data.map((k) => (
-                  <SelectItem key={k.value} value={k.value}>
-                    {k.value}
+                {keys.data.map((row) => (
+                  <SelectItem key={row.value} value={row.value}>
+                    {row.value}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -409,7 +456,7 @@ function Properties({
     >
       {keys.isError || values.isError ? (
         <ErrorNote queries={[keys, values]} />
-      ) : keys.data && keys.data.length === 0 ? (
+      ) : hasNoKeys ? (
         <p className="py-10 text-center text-xs text-fg-muted">
           This event has no properties.
         </p>
@@ -419,7 +466,7 @@ function Properties({
           rows={values.data}
           loading={keys.isPending || values.isPending}
           total={total}
-          rowsShown={50}
+          rowsShown={PROPERTY_ROWS}
           showCount
           countLabel="Events"
         />

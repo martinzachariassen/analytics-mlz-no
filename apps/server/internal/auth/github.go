@@ -27,8 +27,15 @@ type GitHub struct {
 	Client   *http.Client
 }
 
-// maxResponseBytes bounds what is read from the provider.
-const maxResponseBytes = 1 << 20
+const (
+	defaultAuthURL     = "https://github.com/login/oauth/authorize"
+	defaultExchangeURL = "https://github.com/login/oauth/access_token"
+	defaultAPIURL      = "https://api.github.com"
+	apiVersion         = "2022-11-28"
+	requestTimeout     = 10 * time.Second
+	// maxResponseBytes bounds what is read from the provider.
+	maxResponseBytes = 1 << 20
+)
 
 // Name implements Provider.
 func (g *GitHub) Name() string { return "github" }
@@ -36,7 +43,7 @@ func (g *GitHub) Name() string { return "github" }
 // AuthCodeURL implements Provider. No scope is requested: the public profile (id and
 // login) is all that is read.
 func (g *GitHub) AuthCodeURL(state, redirectURI, codeChallenge string) string {
-	q := url.Values{
+	query := url.Values{
 		"client_id":             {g.ClientID},
 		"redirect_uri":          {redirectURI},
 		"state":                 {state},
@@ -44,11 +51,19 @@ func (g *GitHub) AuthCodeURL(state, redirectURI, codeChallenge string) string {
 		"code_challenge":        {codeChallenge},
 		"code_challenge_method": {"S256"},
 	}
-	return or(g.AuthURL, "https://github.com/login/oauth/authorize") + "?" + q.Encode()
+	return orDefault(g.AuthURL, defaultAuthURL) + "?" + query.Encode()
 }
 
 // Identify implements Provider. The access token is used once and discarded.
 func (g *GitHub) Identify(ctx context.Context, code, redirectURI, codeVerifier string) (Identity, error) {
+	accessToken, err := g.exchangeCode(ctx, code, redirectURI, codeVerifier)
+	if err != nil {
+		return Identity{}, err
+	}
+	return g.fetchUser(ctx, accessToken)
+}
+
+func (g *GitHub) exchangeCode(ctx context.Context, code, redirectURI, codeVerifier string) (string, error) {
 	form := url.Values{
 		"client_id":     {g.ClientID},
 		"client_secret": {g.ClientSecret},
@@ -56,34 +71,38 @@ func (g *GitHub) Identify(ctx context.Context, code, redirectURI, codeVerifier s
 		"redirect_uri":  {redirectURI},
 		"code_verifier": {codeVerifier},
 	}
+	tokenURL := orDefault(g.TokenURL, defaultExchangeURL)
 	// Endpoints are fixed GitHub URLs; they are only overridden in tests.
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, //nolint:gosec // G704: not user-controlled
-		or(g.TokenURL, "https://github.com/login/oauth/access_token"), strings.NewReader(form.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, tokenURL, strings.NewReader(form.Encode())) //nolint:gosec // G704: not user-controlled
 	if err != nil {
-		return Identity{}, err
+		return "", err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
 
-	var tok struct {
+	var token struct {
 		AccessToken string `json:"access_token"`
 		Error       string `json:"error"`
 		Description string `json:"error_description"`
 	}
-	if err := g.do(req, &tok); err != nil {
-		return Identity{}, fmt.Errorf("token exchange: %w", err)
+	if err := g.do(req, &token); err != nil {
+		return "", fmt.Errorf("token exchange: %w", err)
 	}
-	if tok.AccessToken == "" {
-		return Identity{}, fmt.Errorf("token exchange: %s %s", tok.Error, tok.Description)
+	if token.AccessToken == "" {
+		return "", fmt.Errorf("token exchange: %s %s", token.Error, token.Description)
 	}
+	return token.AccessToken, nil
+}
 
-	req, err = http.NewRequestWithContext(ctx, http.MethodGet, or(g.APIURL, "https://api.github.com")+"/user", nil) //nolint:gosec // G704: not user-controlled
+func (g *GitHub) fetchUser(ctx context.Context, accessToken string) (Identity, error) {
+	userURL := orDefault(g.APIURL, defaultAPIURL) + "/user"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, userURL, nil) //nolint:gosec // G704: not user-controlled
 	if err != nil {
 		return Identity{}, err
 	}
-	req.Header.Set("Authorization", "Bearer "+tok.AccessToken)
+	req.Header.Set("Authorization", "Bearer "+accessToken)
 	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+	req.Header.Set("X-GitHub-Api-Version", apiVersion)
 
 	var user struct {
 		ID    int64  `json:"id"`
@@ -101,7 +120,7 @@ func (g *GitHub) Identify(ctx context.Context, code, redirectURI, codeVerifier s
 func (g *GitHub) do(req *http.Request, v any) error {
 	client := g.Client
 	if client == nil {
-		client = &http.Client{Timeout: 10 * time.Second}
+		client = &http.Client{Timeout: requestTimeout}
 	}
 	resp, err := client.Do(req) //nolint:gosec // G704: request URLs are fixed GitHub endpoints
 	if err != nil {
@@ -114,9 +133,9 @@ func (g *GitHub) do(req *http.Request, v any) error {
 	return json.NewDecoder(io.LimitReader(resp.Body, maxResponseBytes)).Decode(v)
 }
 
-func or(v, def string) string {
-	if v != "" {
-		return v
+func orDefault(value, fallback string) string {
+	if value != "" {
+		return value
 	}
-	return def
+	return fallback
 }

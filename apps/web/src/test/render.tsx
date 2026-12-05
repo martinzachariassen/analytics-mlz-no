@@ -5,7 +5,7 @@ import { createMemoryRouter, RouterProvider } from "react-router"
 
 import { useScope } from "@/lib/use-scope"
 
-type ScopedUi = (sc: ReturnType<typeof useScope>) => ReactElement
+type ScopedUi = (scope: ReturnType<typeof useScope>) => ReactElement
 
 function Host({ ui }: { ui: ScopedUi }) {
   return ui(useScope())
@@ -39,9 +39,20 @@ export function renderInSite(ui: ScopedUi, url = "/sites/abc") {
  */
 export type Handler = (init: RequestInit | undefined, url: URL) => unknown
 
+function notFound(): Response {
+  return new Response(JSON.stringify({ error: "not found" }), { status: 404 })
+}
+
+function jsonResponse(body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  })
+}
+
 /**
  * Replaces fetch with a handler keyed on path; unknown paths answer 404. A value is the
- * JSON body, or a Handler.
+ * JSON body, or a Handler. Returns the requested paths with their query strings.
  */
 export function mockFetch(routes: Record<string, unknown>) {
   const calls: string[] = []
@@ -52,14 +63,8 @@ export function mockFetch(routes: Record<string, unknown>) {
     const body =
       typeof route === "function" ? (route as Handler)(init, url) : route
     if (body instanceof Response) return body
-    if (body === undefined)
-      return new Response(JSON.stringify({ error: "not found" }), {
-        status: 404,
-      })
-    return new Response(JSON.stringify(body), {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
-    })
+    if (body === undefined) return notFound()
+    return jsonResponse(body)
   }) as typeof fetch
   return calls
 }

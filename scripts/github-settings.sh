@@ -5,7 +5,7 @@
 #   scripts/github-settings.sh           apply
 #   scripts/github-settings.sh --check   only compare; exit 1 on drift
 #
-# Needs `gh` signed in as a repository admin. See docs/development/releasing.md.
+# Needs `gh` signed in as a repository admin. See docs/development.md, "Repository settings".
 set -euo pipefail
 
 repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
@@ -19,9 +19,11 @@ checks=("Lint" "Go tests" "Docs links" "Tracker" "Dashboard" "Dashboard end-to-e
 admin='{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}' # role 5 = admin
 actions_app=15368 # GitHub Actions
 
-topics='["analytics","web-analytics","privacy","cookie-free","self-hosted","go","sqlite","react"]'
+topics='["analytics","web-analytics","privacy","privacy-friendly","cookie-free","gdpr","self-hosted",
+  "go","sqlite","litestream","react","typescript","cloud-run","terraform","open-source"]'
 
 repo_settings='{
+  "description": "Cookie-free, self-hostable web analytics. One Go binary, one SQLite file, a 1.1 KB tracking script and a React dashboard.",
   "has_wiki": false,
   "has_projects": false,
   "allow_merge_commit": false,
@@ -79,7 +81,7 @@ tag_ruleset=$(jq -n --argjson admin "$admin" '{
 }')
 
 # The `production` environment the Deploy workflow runs in: only main may deploy. GCP trusts
-# only tokens from this environment (infra/terraform/main/deploy.tf).
+# only tokens from this environment (deploy/gcp/terraform/main/deploy.tf).
 environment='{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}'
 
 env_state() {
@@ -102,7 +104,7 @@ state() {
   main_id=$(ruleset_id main)
   tag_id=$(ruleset_id "release tags")
   jq -n \
-    --argjson repo "$(gh api "repos/$repo" --jq '{has_wiki, has_projects, allow_merge_commit,
+    --argjson repo "$(gh api "repos/$repo" --jq '{description, has_wiki, has_projects, allow_merge_commit,
       allow_rebase_merge, allow_squash_merge, squash_merge_commit_title,
       squash_merge_commit_message, delete_branch_on_merge, allow_update_branch, allow_auto_merge,
       security_and_analysis: (.security_and_analysis | {secret_scanning, secret_scanning_push_protection}),

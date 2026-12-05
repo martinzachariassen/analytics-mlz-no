@@ -1,6 +1,6 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
-.PHONY: run verify test lint format build docker tracker web embed-web dev-web dev dev-api dev-live dev-reset deploy deploy-check deploy-server deploy-web
+.PHONY: run verify test lint format build docker tracker web embed-web dev-web dev dev-reset deploy deploy-check deploy-server deploy-web
 
 run:
 	go run ./apps/server/cmd/analytics serve
@@ -24,7 +24,7 @@ build: embed-web
 	CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=$(VERSION)" -o bin/analytics ./apps/server/cmd/analytics
 
 docker:
-	docker build -f infra/docker/Dockerfile --build-arg VERSION=$(VERSION) -t analytics-mlz-no:local .
+	docker build -f deploy/docker/Dockerfile --build-arg VERSION=$(VERSION) -t analytics-mlz-no:local .
 
 # Rebuild the embedded tracking script after changing apps/tracker/src.
 tracker:
@@ -36,23 +36,10 @@ dev-web:
 
 # ---------------------------------------------------------------- local test environment
 
-# Everything for trying the dashboard locally: a separate database with synthetic data for
-# every feature, automatic sign-in (DEV_LOGIN, localhost only), a demo site that sends real
-# events and a steady trickle of synthetic visits so Realtime moves. scripts/dev.sh starts
-# it all and prints what runs where; dev-api, dev-web and dev-live start one part each.
-#   dashboard  http://localhost:5173
-#   API        http://127.0.0.1:8080
-#   demo site  http://localhost:8081   (served by `seed -live -demo`)
-DEV_ENV = DATABASE_PATH=data/dev.db PUBLIC_URL=http://localhost:5173 DEV_LOGIN=1 GITHUB_CLIENT_ID= GITHUB_CLIENT_SECRET= ADDR=127.0.0.1:8080
-
+# API on 127.0.0.1:8080, dashboard on http://localhost:5173 and a demo site on
+# http://localhost:8081, with seeded data and one-click sign-in. Ctrl+C stops all three.
 dev:
 	@./scripts/dev.sh
-
-dev-api:
-	$(DEV_ENV) go run ./apps/server/cmd/analytics serve
-
-dev-live:
-	$(DEV_ENV) go run ./apps/server/cmd/analytics seed -live -demo 127.0.0.1:8081
 
 # Start over with fresh synthetic data on the next `make dev`.
 dev-reset:
@@ -71,9 +58,9 @@ embed-web: web
 	find $(WEB_EMBED) -mindepth 1 ! -name .gitkeep -delete
 	cp -R apps/web/dist/. $(WEB_EMBED)/
 
-# ---------------------------------------------------------------- production (see infra/terraform)
+# ---------------------------------------------------------------- production (see deploy/gcp/terraform)
 
-PROJECT ?= analytics-mlz-no
+PROJECT ?=
 REGION  ?= europe-north1
 SERVICE ?= analytics
 BACKUP_JOB ?= $(SERVICE)-backup
@@ -91,6 +78,7 @@ deploy: deploy-check
 # Refuses to deploy anything that is not a pushed commit on main, unless FORCE=1. Runs the
 # quality gate first, so what reaches production is what CI would have passed.
 deploy-check:
+	@test -n "$(PROJECT)" || { echo "error: set PROJECT to your Google Cloud project id, e.g. make deploy PROJECT=my-project"; exit 1; }
 ifneq ($(SKIP_CHECK),1)
 ifneq ($(FORCE),1)
 	@test -z "$(DIRTY)" || { echo "error: uncommitted changes (FORCE=1 to deploy anyway)"; exit 1; }
@@ -104,7 +92,7 @@ endif
 # Build for Cloud Run (amd64), push to Artifact Registry and roll out a new revision.
 # One-time setup: gcloud auth configure-docker $(REGION)-docker.pkg.dev
 deploy-server: deploy-check
-	docker buildx build --platform linux/amd64 --build-arg VERSION=$(VERSION) -f infra/docker/Dockerfile -t $(IMAGE) --push .
+	docker buildx build --platform linux/amd64 --build-arg VERSION=$(VERSION) -f deploy/docker/Dockerfile -t $(IMAGE) --push .
 	gcloud run deploy $(SERVICE) --image $(IMAGE) --region $(REGION) --project $(PROJECT) --quiet
 	gcloud run jobs update $(BACKUP_JOB) --image $(IMAGE) --region $(REGION) --project $(PROJECT) --quiet
 

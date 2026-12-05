@@ -45,12 +45,9 @@ export function init(cfg: Config): Api & { stop?(): void } {
     if (disabled) return;
     // Nothing here may throw into the host page: a tracker must never break a router or a click.
     try {
-      // A string body is sent as text/plain, a CORS-safelisted type: no preflight request is needed.
-      // undefined fields (name, referrer, props) are dropped by JSON.stringify.
-      // Only what the server stores leaves the browser: no query string beyond UTM tags (it can
-      // carry tokens), and the referrer's scheme and host only. Not URL.origin: that is "null"
-      // for app referrers such as android-app://com.google.android.gm/. document.referrer is a
-      // serialized URL without credentials, so everything after the third "/" is path and query.
+      // A string body is sent as text/plain, a CORS-safelisted type, so no preflight is needed.
+      // Only the referrer's scheme and host leave the browser. Not URL.origin: that is "null" for
+      // app referrers such as android-app://com.google.android.gm/.
       const body = JSON.stringify({
         site: cfg.site,
         ...p,
@@ -59,9 +56,7 @@ export function init(cfg: Config): Api & { stop?(): void } {
       if (!navigator.sendBeacon?.(cfg.endpoint, body)) {
         fetch(cfg.endpoint, { method: "POST", body, keepalive: true }).catch(() => {});
       }
-    } catch {
-      // ignore
-    }
+    } catch {}
   }
 
   function pageview(url = location.href): void {
@@ -83,7 +78,8 @@ export function init(cfg: Config): Api & { stop?(): void } {
   }
 
   function onClick(e: MouseEvent): void {
-    if (e.type === "auxclick" && e.button !== 1) return; // only middle-click
+    // auxclick also fires for the right button; only a middle-click opens a link.
+    if (e.type === "auxclick" && e.button !== 1) return;
     const target = e.target as Element | null;
 
     const tracked = target?.closest?.<HTMLElement>("[data-mlz-event]");
@@ -155,9 +151,8 @@ export function init(cfg: Config): Api & { stop?(): void } {
 }
 
 /**
- * The page URL as sent, resolved against the current page: query parameters other than utm_*
- * are dropped, and so is the hash unless `hash` is set. A query inside a hash route is dropped
- * by the server; stripping it here too would not fit the size budget.
+ * The page URL as sent: query parameters other than utm_* are dropped (they can carry tokens), and
+ * so is the hash unless `hash` is set. The server drops a query inside a hash route.
  */
 export function cleanUrl(href: string, hash?: boolean): string {
   const u = new URL(href, location.href);
@@ -191,7 +186,7 @@ function isDisabled(cfg: Config): boolean {
       localStorage.getItem("mlz_ignore") === "true"
     );
   } catch {
-    // storage unavailable (privacy mode, sandboxed iframe): only the opt-out check can throw, so track
+    // Only the localStorage opt-out check can throw (privacy mode, sandboxed iframe), so track.
     return false;
   }
 }

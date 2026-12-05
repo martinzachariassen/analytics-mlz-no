@@ -1,4 +1,4 @@
-# Only apps/server, apps/web (built in its own stage), the workspace manifests and infra/docker
+# Only apps/server, apps/web (built in its own stage), the workspace manifests and deploy/docker
 # are used by the build; keep the rest out of the build context so a build never ships a
 # database, a secret or a node_modules tree.
 .git
@@ -18,7 +18,7 @@ scripts
 **/*.db-*
 **/*.mmdb
 **/*.log
-infra/terraform
+deploy/gcp
 apps/web/e2e/.auth
 apps/web/test-results
 apps/web/playwright-report

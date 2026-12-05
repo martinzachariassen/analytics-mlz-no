@@ -21,12 +21,9 @@ import (
 //go:embed migrations/*.sql
 var migrationsFS embed.FS
 
-// Store is the application's data access layer.
-//
-// It holds two connection pools. db is the only one that writes: one connection, because
-// SQLite has one writer and more connections only queue on its lock. rdb is read-only and
-// serves statistics and lookups, so slow dashboard queries never hold the connection an
-// incoming event needs. WAL mode lets the readers run while the writer commits.
+// Store is the application's data access layer. db is the only writer, with one connection
+// because SQLite has one writer; rdb is a read-only pool, so slow dashboard queries never hold
+// the connection an incoming event needs.
 type Store struct {
 	db    *sql.DB
 	rdb   *sql.DB
@@ -37,44 +34,66 @@ type Store struct {
 // parallel; more would only compete for the same CPU.
 const readConns = 4
 
+const (
+	writeConns  = 1
+	memoryPath  = ":memory:"
+	dataDirPerm = 0o750
+	busyTimeout = "busy_timeout(5000)" // milliseconds
+)
+
 // Open opens (or creates) the SQLite database at path and applies pending migrations.
 func Open(ctx context.Context, path string) (*Store, error) {
-	if path != ":memory:" {
-		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+	if path != memoryPath {
+		err := os.MkdirAll(filepath.Dir(path), dataDirPerm)
+		if err != nil {
 			return nil, fmt.Errorf("create data dir: %w", err)
 		}
 	}
 
-	w := url.Values{}
-	w.Add("_pragma", "journal_mode(WAL)")
-	w.Add("_pragma", "busy_timeout(5000)")
-	w.Add("_pragma", "foreign_keys(1)")
-	w.Add("_pragma", "synchronous(NORMAL)")
-	w.Set("_txlock", "immediate")
-	db, err := openPool(ctx, "file:"+path+"?"+w.Encode(), 1)
+	db, err := openPool(ctx, writerDSN(path), writeConns)
 	if err != nil {
 		return nil, err
 	}
 
 	s := &Store{db: db, rdb: db}
-	if err := s.migrate(ctx); err != nil {
+	err = s.migrate(ctx)
+	if err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
 	// Each connection to :memory: is a separate database, so it has to share the writer.
-	if path == ":memory:" {
+	if path == memoryPath {
 		return s, nil
 	}
 
 	// Opened after the migrations, so the file exists and is already in WAL mode.
-	r := url.Values{}
-	r.Add("_pragma", "busy_timeout(5000)")
-	r.Add("_pragma", "query_only(1)")
-	if s.rdb, err = openPool(ctx, "file:"+path+"?"+r.Encode(), readConns); err != nil {
+	rdb, err := openPool(ctx, readerDSN(path), readConns)
+	if err != nil {
 		_ = db.Close()
 		return nil, err
 	}
+	s.rdb = rdb
 	return s, nil
+}
+
+func writerDSN(path string) string {
+	params := url.Values{}
+	params.Add("_pragma", "journal_mode(WAL)")
+	params.Add("_pragma", busyTimeout)
+	params.Add("_pragma", "foreign_keys(1)")
+	params.Add("_pragma", "synchronous(NORMAL)")
+	// Deleted rows, such as yesterday's visitor salt, are overwritten with zeros instead of being
+	// left readable in free pages.
+	params.Add("_pragma", "secure_delete(1)")
+	params.Set("_txlock", "immediate")
+	return "file:" + path + "?" + params.Encode()
+}
+
+func readerDSN(path string) string {
+	params := url.Values{}
+	params.Add("_pragma", busyTimeout)
+	params.Add("_pragma", "query_only(1)")
+	return "file:" + path + "?" + params.Encode()
 }
 
 func openPool(ctx context.Context, dsn string, conns int) (*sql.DB, error) {
@@ -84,7 +103,8 @@ func openPool(ctx context.Context, dsn string, conns int) (*sql.DB, error) {
 	}
 	db.SetMaxOpenConns(conns)
 	db.SetMaxIdleConns(conns)
-	if err := db.PingContext(ctx); err != nil {
+	err = db.PingContext(ctx)
+	if err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("open database: %w", err)
 	}
@@ -94,37 +114,41 @@ func openPool(ctx context.Context, dsn string, conns int) (*sql.DB, error) {
 // Size returns the bytes in use by the database: pages holding data, excluding free pages
 // (so it drops right after deleting events, without a VACUUM) and the WAL.
 func (s *Store) Size(ctx context.Context) (int64, error) {
-	var n int64
+	var bytes int64
 	err := s.rdb.QueryRowContext(ctx,
 		`SELECT (page_count - freelist_count) * page_size
-		 FROM pragma_page_count(), pragma_freelist_count(), pragma_page_size()`).Scan(&n)
-	return n, err
+		 FROM pragma_page_count(), pragma_freelist_count(), pragma_page_size()`).Scan(&bytes)
+	return bytes, err
 }
 
 // Check verifies that the file at path is a sound analytics database: SQLite's quick_check
 // finds no damage and the schema has been created. It never creates the file, runs no
 // migrations and writes nothing, so it is safe on a backup or a restored copy.
 func Check(ctx context.Context, path string) error {
-	if _, err := os.Stat(path); err != nil {
+	_, err := os.Stat(path)
+	if err != nil {
 		return err
 	}
-	q := url.Values{}
+
+	params := url.Values{}
 	// rw rather than ro: a WAL database needs its -shm file, which read-only mode cannot create.
-	q.Set("mode", "rw")
-	q.Add("_pragma", "query_only(1)")
-	db, err := sql.Open("sqlite", "file:"+path+"?"+q.Encode())
+	params.Set("mode", "rw")
+	params.Add("_pragma", "query_only(1)")
+	db, err := sql.Open("sqlite", "file:"+path+"?"+params.Encode())
 	if err != nil {
 		return err
 	}
 	defer func() { _ = db.Close() }()
 	db.SetMaxOpenConns(1)
 
-	if err := quickCheck(ctx, db); err != nil {
+	err = quickCheck(ctx, db)
+	if err != nil {
 		return err
 	}
 
 	var migrations int
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&migrations); err != nil {
+	err = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&migrations)
+	if err != nil {
 		return fmt.Errorf("not an analytics database: %w", err)
 	}
 	if migrations == 0 {
@@ -139,23 +163,59 @@ func quickCheck(ctx context.Context, db *sql.DB) error {
 		return fmt.Errorf("quick_check: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
+
 	var problems []string
 	for rows.Next() {
-		var msg string
-		if err := rows.Scan(&msg); err != nil {
+		var message string
+		err := rows.Scan(&message)
+		if err != nil {
 			return err
 		}
-		if msg != "ok" {
-			problems = append(problems, msg)
+		if message != "ok" {
+			problems = append(problems, message)
 		}
 	}
-	if err := rows.Err(); err != nil {
+	err = rows.Err()
+	if err != nil {
 		return fmt.Errorf("quick_check: %w", err)
 	}
 	if len(problems) > 0 {
 		return fmt.Errorf("quick_check: %s", strings.Join(problems, "; "))
 	}
 	return nil
+}
+
+// StripSalts deletes the visitor salts from the database file at path and rebuilds the file, so
+// no copy of a salt is left in it. The backup job runs it on each restored copy: a backup kept
+// for months must not let anyone recompute that day's visitor ids. A server restored from such a
+// copy creates a new salt, and visitors already counted that day are counted again.
+func StripSalts(ctx context.Context, path string) error {
+	_, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+
+	params := url.Values{}
+	params.Set("mode", "rw")
+	params.Add("_pragma", "secure_delete(1)")
+	db, err := sql.Open("sqlite", "file:"+path+"?"+params.Encode())
+	if err != nil {
+		return err
+	}
+	defer func() { _ = db.Close() }()
+	db.SetMaxOpenConns(1)
+
+	_, err = db.ExecContext(ctx, `DELETE FROM salts`)
+	if err != nil {
+		return fmt.Errorf("delete salts: %w", err)
+	}
+	// VACUUM writes a fresh copy of every live page, so the deleted salt survives neither in
+	// free pages nor in the write-ahead log, which is checkpointed and removed on close.
+	_, err = db.ExecContext(ctx, `VACUUM`)
+	if err != nil {
+		return fmt.Errorf("vacuum: %w", err)
+	}
+	return db.Close()
 }
 
 // Close closes the database.
@@ -166,13 +226,18 @@ func (s *Store) Close() error {
 	return s.db.Close()
 }
 
-// Ping checks database connectivity.
-// It uses the read pool, so a busy writer does not fail health checks.
-func (s *Store) Ping(ctx context.Context) error { return s.rdb.PingContext(ctx) }
+// Ping checks database connectivity. It uses the read pool, so a busy writer does not fail
+// health checks.
+func (s *Store) Ping(ctx context.Context) error {
+	return s.rdb.PingContext(ctx)
+}
 
+// migrate applies the embedded migrations that schema_migrations does not list yet, in
+// version order, each in its own transaction.
 func (s *Store) migrate(ctx context.Context) error {
-	if _, err := s.db.ExecContext(ctx,
-		`CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)`); err != nil {
+	_, err := s.db.ExecContext(ctx,
+		`CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)`)
+	if err != nil {
 		return err
 	}
 
@@ -182,47 +247,76 @@ func (s *Store) migrate(ctx context.Context) error {
 	}
 	sort.Strings(files)
 
-	seen := make(map[int]string, len(files))
-	for _, f := range files {
-		base := filepath.Base(f)
-		version, err := strconv.Atoi(strings.SplitN(base, "_", 2)[0])
+	fileByVersion := make(map[int]string, len(files))
+	for _, file := range files {
+		name := filepath.Base(file)
+		version, err := migrationVersion(name)
 		if err != nil {
-			return fmt.Errorf("migration %s: name must start with a number", base)
-		}
-		if other, dup := seen[version]; dup {
-			return fmt.Errorf("migrations %s and %s have the same version", other, base)
-		}
-		seen[version] = base
-
-		var exists int
-		if err := s.db.QueryRowContext(ctx,
-			`SELECT COUNT(*) FROM schema_migrations WHERE version = ?`, version).Scan(&exists); err != nil {
 			return err
 		}
-		if exists > 0 {
+		other, duplicate := fileByVersion[version]
+		if duplicate {
+			return fmt.Errorf("migrations %s and %s have the same version", other, name)
+		}
+		fileByVersion[version] = name
+
+		applied, err := s.migrationApplied(ctx, version)
+		if err != nil {
+			return err
+		}
+		if applied {
 			continue
 		}
 
-		body, err := migrationsFS.ReadFile(f)
+		err = s.applyMigration(ctx, file, version)
 		if err != nil {
-			return err
-		}
-		tx, err := s.db.BeginTx(ctx, nil)
-		if err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, string(body)); err != nil {
-			_ = tx.Rollback()
-			return fmt.Errorf("migration %s: %w", base, err)
-		}
-		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO schema_migrations (version) VALUES (?)`, version); err != nil {
-			_ = tx.Rollback()
-			return err
-		}
-		if err := tx.Commit(); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// migrationVersion reads the number a migration file name starts with, as in 0003_goals.sql.
+func migrationVersion(name string) (int, error) {
+	prefix, _, _ := strings.Cut(name, "_")
+	version, err := strconv.Atoi(prefix)
+	if err != nil {
+		return 0, fmt.Errorf("migration %s: name must start with a number", name)
+	}
+	return version, nil
+}
+
+func (s *Store) migrationApplied(ctx context.Context, version int) (bool, error) {
+	var count int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM schema_migrations WHERE version = ?`, version).Scan(&count)
+	if err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
+func (s *Store) applyMigration(ctx context.Context, file string, version int) error {
+	body, err := migrationsFS.ReadFile(file)
+	if err != nil {
+		return err
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+
+	_, err = tx.ExecContext(ctx, string(body))
+	if err != nil {
+		_ = tx.Rollback()
+		return fmt.Errorf("migration %s: %w", filepath.Base(file), err)
+	}
+
+	_, err = tx.ExecContext(ctx, `INSERT INTO schema_migrations (version) VALUES (?)`, version)
+	if err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	return tx.Commit()
 }

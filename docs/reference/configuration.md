@@ -1,127 +1,190 @@
 # Configuration
 
-> **TL;DR** — The server reads all its configuration from environment variables. Nothing is
-> required: with no variables set it listens on `:8080` and stores data in `data/analytics.db`.
-> To sign in to the dashboard, set `PUBLIC_URL`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and
-> `ALLOWED_GITHUB_USERS`.
+This page lists every setting the analytics server reads, what each one does and why it exists.
+It is for anyone who runs the server: you set these values once, in an `.env` file or in your
+hosting platform, and rarely touch them again.
 
-**Read this if:** you are deploying or running the server and want to know what a setting does.
+The server reads all its settings from environment variables. Nothing is required: with no
+variables set it listens on port 8080, stores data in `data/analytics.db` and has no dashboard
+sign-in. The code is [`internal/config`](../../apps/server/internal/config/config.go).
 
-## Environment variables
+On this page:
 
-Read by `apps/server/internal/config/config.go`, except `LITESTREAM_REPLICA_URL` and
-`REQUIRE_REPLICA`, which `infra/docker/entrypoint.sh` reads. For Docker, copy
-`infra/docker/.env.example` to `infra/docker/.env` and edit it; the compose file loads it.
+- [How settings are read](#how-settings-are-read)
+- [What to set for a real install](#what-to-set-for-a-real-install)
+- [Address and URL](#address-and-url)
+- [Sign-in](#sign-in)
+- [Network and proxies](#network-and-proxies)
+- [Storage and retention](#storage-and-retention)
+- [Limits](#limits)
+- [Logging](#logging)
+- [Litestream and the container](#litestream-and-the-container)
+- [Backup job](#backup-job)
+- [Development only](#development-only)
+- [Settings the server refuses](#settings-the-server-refuses)
+- [Build arguments](#build-arguments)
 
-| Variable | Default | Description |
+## How settings are read
+
+- An empty variable counts as unset and gets its default.
+- Number settings must be whole numbers of 0 or more. Anything else stops the server at startup
+  with `NAME must be a non-negative integer`.
+- A value that is wrong or a combination that is unsafe stops the server at startup with an
+  error, instead of running half-configured. See
+  [settings the server refuses](#settings-the-server-refuses).
+- Every `analytics` command except `version` reads the same variables, so a broken setting also
+  stops `analytics sites list`. See the [CLI reference](cli.md).
+- With Docker Compose, copy `deploy/docker/.env.example` to `deploy/docker/.env` and edit it;
+  the compose file loads it. Setting up the container is on the
+  [self-hosting](../self-hosting.md) page.
+
+At startup the server logs one `listening` line with the settings it uses (the client secret is
+never logged), so you can check what it picked up.
+
+## What to set for a real install
+
+| Goal | Set |
+|---|---|
+| Try it on your own machine | Nothing |
+| Sign in to the dashboard | `PUBLIC_URL`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `ALLOWED_GITHUB_USERS` |
+| Run it behind a reverse proxy or CDN | `PROXY_HOPS` |
+| Keep a continuous backup (Docker image) | `LITESTREAM_REPLICA_URL`, later `REQUIRE_REPLICA=1` |
+| Delete old data automatically | `RETENTION_DAYS` |
+
+## Address and URL
+
+| Variable | Default | What it does and why |
 |---|---|---|
-| `PORT` / `ADDR` | `8080` / `:$PORT` | Listen address |
-| `DATABASE_PATH` | `data/analytics.db` (Docker: `/data/analytics.db`) | SQLite file |
-| `GEOIP_DB_PATH` | – (Docker: bundled DB-IP Lite) | MaxMind-format country database (DB-IP Lite). Without it, no country is recorded |
-| `PROXY_HOPS` | `0` | Number of trusted reverse proxies in front of the server: 1 for Cloud Run or nginx, 2 for Firebase → Cloud Run. See [below](#proxy_hops) |
-| `RETENTION_DAYS` | `0` | Delete events older than N days, checked at startup and hourly (0 = keep forever) |
-| `INGEST_RATE_LIMIT` | `200` | Max accepted events per second across all clients. Extra events get `503` (0 = no global limit) |
-| `MAX_DATABASE_MB` | `0` | Pause ingestion (`503`) while the database is larger than this. The dashboard keeps working (0 = no limit) |
-| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. `debug` also logs every event dropped by rate limits or bot filtering |
-| `PUBLIC_URL` | `http://localhost:8080` | Dashboard URL. Used for the OAuth callback and as the only origin allowed to make changes (every `POST`, `PATCH` and `DELETE` on the dashboard API and `/api/auth/*`). Must be an origin with no path. Must be `https://` when GitHub sign-in is on (localhost excepted); https also turns on Secure cookies and HSTS |
-| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | – | GitHub OAuth App credentials. Setting the id turns on sign-in |
-| `ALLOWED_GITHUB_USERS` | – | Comma-separated GitHub users allowed to sign in, each `username` or `username:id` (the numeric account id). The first sign-in of an account needs the `username:id` form; see [self-hosting](../guides/self-hosting.md#3-dashboard-sign-in-github). Checked on every request: removing an entry signs that user out |
-| `LITESTREAM_REPLICA_URL` | – | Docker image only: continuous backup, e.g. `gs://bucket/analytics` or `s3://bucket/analytics`. S3 needs `LITESTREAM_ACCESS_KEY_ID` and `LITESTREAM_SECRET_ACCESS_KEY` (or the `AWS_*` variables); GCS outside Google Cloud needs `GOOGLE_APPLICATION_CREDENTIALS` pointing at a mounted service-account key |
-| `REQUIRE_REPLICA` | `0` | Docker image only: `1` makes a missing database plus an empty replica a startup error instead of a fresh, empty start. Leave it `0` for the very first start; set it once the replica holds data, so a lost replica stops the server instead of quietly starting with nothing. Without `LITESTREAM_REPLICA_URL` it is a startup error too, so a forgotten URL cannot start an unreplicated server |
-| `LITESTREAM_SOCKET` | – (Docker with `LITESTREAM_REPLICA_URL`: `/tmp/litestream.sock`) | Litestream's control socket. When set, `POST /api/event` answers a stored event only once Litestream has it in the replica (at most 2 seconds; the event is stored either way), so an accepted event never lives only on the server. `entrypoint.sh` sets it whenever it runs Litestream, and `litestream.yml` opens the socket at that path; you never set it yourself. A failing sync is logged once (`replica sync failed`) and once more when it works again |
-| `DEV_LOGIN` | – | `1` signs everyone in as `dev`. Local development only: refused unless `PUBLIC_URL` is on `localhost` and GitHub sign-in is off, and the dev sign-in only answers connections from the loopback interface. Also required for `analytics seed -reset` |
+| `PUBLIC_URL` | `http://localhost:8080` | The address where people open the dashboard, such as `https://analytics.example.com`. It must be an origin: `http` or `https`, a host, no path, query, fragment or user name. A trailing `/` is removed. The server uses it for the GitHub callback (`<PUBLIC_URL>/api/auth/github/callback`), for the redirect after sign-in, and as the one origin that is always allowed to change data (the [cross-origin check](api.md#authentication-and-the-cross-origin-check)). When it starts with `https://`, the session cookie gets the `Secure` flag and every response gets `Strict-Transport-Security`. It must be `https://` when GitHub sign-in is on, unless it points to localhost, because a session cookie sent over plain HTTP can be stolen on the way. |
+| `PORT` | `8080` | The port to listen on, on every interface. Hosting platforms such as Cloud Run set it for you. |
+| `ADDR` | `:$PORT` | The full listen address, such as `127.0.0.1:9000`. When set, it wins over `PORT`. Use it to listen on one interface only. |
+
+## Sign-in
+
+Dashboard sign-in uses a GitHub OAuth app. Creating the app is a step on the
+[self-hosting](../self-hosting.md#create-a-github-oauth-app) page. Without these variables tracking still works, but
+nobody can open the dashboard, and the log says `GITHUB_CLIENT_ID not set; dashboard sign-in is
+disabled`.
+
+| Variable | Default | What it does and why |
+|---|---|---|
+| `GITHUB_CLIENT_ID` | none | The client id of your GitHub OAuth app. Setting it turns sign-in on. |
+| `GITHUB_CLIENT_SECRET` | none | The client secret of the same app. Must be set together with `GITHUB_CLIENT_ID`. Keep it out of version control. |
+| `ALLOWED_GITHUB_USERS` | none | Who may sign in: a comma-separated list of GitHub users, each `username` or `username:id`, such as `octocat:583231`. Spaces around entries are ignored and usernames match without regard to case. The id is the numeric GitHub account id (`curl -s https://api.github.com/users/<username>` shows it). A user's first sign-in needs the `username:id` form: a username alone could be claimed by whoever registers it next, the id cannot. After the first sign-in, the username alone is enough. The list is checked on every request, so removing someone signs them out at once and deletes their sessions. Required when `GITHUB_CLIENT_ID` is set. |
+
+> [!NOTE]
+> Everyone on the list sees and can change every site. The dashboard is built for one person or
+> one team that trusts each other.
+
+## Network and proxies
+
+| Variable | Default | What it does and why |
+|---|---|---|
+| `PROXY_HOPS` | `0` | How many reverse proxies you run in front of the server. The server needs each visitor's IP address (in memory only, never stored) to count visitors, look up the country and apply rate limits. With `0` it uses the address of the TCP connection. With `n` it takes the `n`-th address from the right of the `X-Forwarded-For` header, the address your outermost proxy saw; entries further left are written by the client and cannot be trusted. Use `0` with no proxy, `1` behind one proxy (nginx, Caddy, Traefik, or Cloud Run alone) and `2` behind Firebase Hosting in front of Cloud Run. |
 
 > [!WARNING]
-> A wrong `PROXY_HOPS` breaks visitor counting, countries and rate limiting without any error.
-> Check it after every deploy and every change to your proxies.
+> A wrong `PROXY_HOPS` gives no error. Too low, and every visitor looks like your proxy: one
+> visitor, one country, and the rate limits block real traffic. Too high, and visitors can
+> choose their own address. Check it after every change to your proxies; the
+> [self-hosting](../self-hosting.md#put-it-behind-https) page shows how.
 
-## Terraform variables (Google Cloud)
+## Storage and retention
 
-`infra/terraform/main` passes these to Cloud Run (`infra/terraform/main/run.tf`). Set them in
-`terraform.tfvars`. Defaults are in `infra/terraform/main/variables.tf`.
-
-| Terraform variable | Environment variable | Terraform default |
+| Variable | Default | What it does and why |
 |---|---|---|
-| `domain` | `PUBLIC_URL` (`https://<domain>`) | – |
-| `proxy_hops` | `PROXY_HOPS` | `2` |
-| `retention_days` | `RETENTION_DAYS` | `0` |
-| `ingest_rate_limit` | `INGEST_RATE_LIMIT` | `50` |
-| `max_database_mb` | `MAX_DATABASE_MB` | `200` |
-| `log_level` | `LOG_LEVEL` | `info` |
-| `github_client_id` | `GITHUB_CLIENT_ID` | – |
-| `allowed_github_users` | `ALLOWED_GITHUB_USERS` | `[]` |
-| (Secret Manager `github-client-secret`) | `GITHUB_CLIENT_SECRET` | placeholder; see [deploy guide](../guides/deploy-gcp.md#3-github-client-secret) |
-| `replica_path` (in bucket `<project_id>-db`) | `LITESTREAM_REPLICA_URL` (`gs://<project_id>-db/<replica_path>`, service and backup job) | `analytics` |
-| `require_replica` | `REQUIRE_REPLICA` on the service, `BACKUP_EXPECT_DATA` on the backup job | `false` |
-| `offsite_backup_project`, `offsite_backup_location` | `OFFSITE_BACKUP_BUCKET` on the backup job (`<project_id>-backups-offsite`, in that project and location) | – (no off-site copy) |
+| `DATABASE_PATH` | `data/analytics.db` (relative to the working directory); `/data/analytics.db` in the Docker image | The SQLite file that holds everything. Its folder is created if it is missing. SQLite also keeps `-wal` and `-shm` files next to it; back up the folder, not the file alone, or use Litestream. |
+| `RETENTION_DAYS` | `0` (keep forever) | Deletes events older than this many days. The check runs at startup, every hour and just after midnight UTC. Set it when you do not want to keep data longer than you need it; see [privacy](../privacy.md#retention-and-deletion). |
+| `GEOIP_DB_PATH` | none; the Docker image sets it to its bundled DB-IP Lite Country database | A country database in MaxMind format (`.mmdb`), used to turn an IP address into a country code. Without it no country is recorded and the log says `GEOIP_DB_PATH not set; country will not be recorded`. A path that cannot be opened stops `serve` at startup. |
 
-`require_replica` must stay `false` for the very first deploy, because the replica is empty by
-design. Set it to `true` once the service has data: a lost replica then stops the service from
-starting empty, and the backup job fails (and alerts) instead of reporting "nothing to back up".
-Change `replica_path` only when restoring from a backup file; see
-[the runbook](../operations/runbook.md#restore-the-database-from-a-backup).
+## Limits
 
-Other variables only affect infrastructure: `project_id` (required), `region`, `scheduler_region`, `service_name`,
-`extra_domains`, `alert_email`, `backup_hourly_retention_days`, `backup_daily_retention_days`,
-`offsite_backup_retention_days` (default 90: no off-site file can be deleted before then),
-`offsite_backup_locked` (default `false`; `true` locks that retention for good, see the
-[deploy guide](../guides/deploy-gcp.md#off-site-backup-copy)) and `github_repository` (`owner/name`; lets that repository's `production` environment deploy from
-GitHub Actions, empty by default).
+These protect a small server from floods. The fixed per-client and per-visitor limits are listed
+in the [API reference](api.md#limits).
 
-## GitHub repository variables (Deploy workflow)
-
-`.github/workflows/deploy.yml` reads these repository variables (not secrets; none of them grant
-access on their own). Without `GCP_PROJECT_ID` the workflow skips itself. The first four come
-from `terraform output github_deploy_variables`; see the
-[deploy guide](../guides/deploy-gcp.md#deploy-on-merge-to-main-github-actions).
-
-| Variable | Description |
-|---|---|
-| `GCP_PROJECT_ID` | GCP project to deploy to |
-| `GCP_REGION` | Region of Cloud Run and Artifact Registry |
-| `GCP_WORKLOAD_IDENTITY_PROVIDER` | Full name of the Workload Identity provider (`projects/<number>/locations/global/workloadIdentityPools/github/providers/github`) |
-| `GCP_DEPLOY_SERVICE_ACCOUNT` | The `analytics-deploy` service account the workflow acts as |
-| `TRACKER_ORIGIN` | Optional. Host the dashboard's "Tracking code" snippet points at, as with `make web TRACKER_ORIGIN=…` |
-
-## Build arguments (Docker image)
-
-| Argument | Default | Description |
+| Variable | Default | What it does and why |
 |---|---|---|
-| `VERSION` | `dev` | Printed by `analytics version`; the release workflow sets it to the tag |
-| `DBIP_MONTH` | empty | DB-IP Lite Country release to bundle, as `YYYY-MM`. Empty takes this month, falling back to last month early in the month. Set it for a reproducible build. The release workflow sets it to the month before the tagged commit, which is always published and the same on every rebuild |
-| `TRACKER_ORIGIN` | empty | Origin the embedded dashboard's "Tracking code" snippet points at (`VITE_TRACKER_ORIGIN`). Empty uses the dashboard's own origin, which is right when the image serves both. Production builds the dashboard outside the image (`make web TRACKER_ORIGIN=…`), so none of the Makefile, CI or release builds set it |
+| `INGEST_RATE_LIMIT` | `200` | The most events per second the server accepts from all clients together, with a burst of twice that. SQLite has one writer, and this keeps a flood from queuing behind it. Events over the limit get `503` with `Retry-After: 5`. `0` turns the global limit off; the per-client limits stay. |
+| `MAX_DATABASE_MB` | `0` (no limit) | Stops accepting events (`503`) while the database is larger than this many megabytes (MiB), so a flood cannot fill the disk, or the memory on a host where the disk lives in memory, such as Cloud Run. The size is the space in use, not counting free pages or the WAL, and is read at most every 30 seconds. The dashboard keeps working. To resume, delete events or raise the limit. The log says `database is over MAX_DATABASE_MB; ingestion paused` when it starts and `ingestion resumed` when it ends. |
 
-## Backup job (`backup.sh`)
+## Logging
 
-`infra/docker/backup.sh` restores the newest state from the Litestream replica, checks it with
-`analytics db check` (a damaged database fails the job and is never uploaded) and uploads it as
-a gzipped SQLite file. Terraform runs it as a Cloud Run Job (`infra/terraform/main/backup.tf`).
-
-| Variable | Default | Description |
+| Variable | Default | What it does and why |
 |---|---|---|
-| `LITESTREAM_REPLICA_URL` | – | Required. The replica to restore from, as for the server |
-| `BACKUP_BUCKET` | – | Bucket to upload to, with the job's service account (from the metadata server). Required unless `BACKUP_DEST_DIR` is set |
-| `BACKUP_DEST_DIR` | – | Writes to this local folder instead of a bucket, for tests (`infra/docker/test-backup.sh`) |
-| `OFFSITE_BACKUP_BUCKET` | – | Bucket in another project that also gets every **daily** backup (hourly ones stay in `BACKUP_BUCKET`). Terraform sets it from `offsite_backup_project` |
-| `OFFSITE_BACKUP_DEST_DIR` | – | Local folder for the off-site copy instead of a bucket, for tests |
-| `BACKUP_EXPECT_DATA` | `0` | `1` makes an empty replica an error instead of a skipped backup: once a service has data, an empty replica means it was lost. Terraform sets it from `require_replica` |
+| `LOG_LEVEL` | `info` | The lowest level that is logged: `debug`, `info`, `warn` (or `warning`) or `error`, in any case. `debug` also logs every event that was dropped by a rate limit, the bot filter or the size limit, which is useful while you look into a flood and noisy otherwise. |
 
-## `PROXY_HOPS`
+Logs are JSON lines on standard output, with the level in `severity` and the text in `message`,
+the names Google Cloud Logging reads. What the logs contain is on the [privacy](../privacy.md#logs)
+page.
 
-The server takes the client IP from `X-Forwarded-For` and skips `PROXY_HOPS` trusted proxies,
-counting from the right. The IP is used only in memory, for the daily visitor hash, the country
-lookup and rate limiting. It is never stored.
+## Litestream and the container
 
-| Setup | Value |
-|---|---|
-| Server reachable directly (e.g. `docker compose` on a VM, no proxy) | `0` |
-| One reverse proxy (nginx, Caddy, Traefik, Cloud Run alone) | `1` |
-| Firebase Hosting → Cloud Run | `2` |
+The Docker image runs the server under [Litestream](https://litestream.io), which copies every
+change to the database to object storage (the replica). These variables are read by the image's
+start script, [`deploy/docker/entrypoint.sh`](../../deploy/docker/entrypoint.sh), and by
+Litestream through [`deploy/docker/litestream.yml`](../../deploy/docker/litestream.yml), not by
+the Go server, except `LITESTREAM_SOCKET`. Backups and restores are on the
+[self-hosting](../self-hosting.md#backups-and-restore) page.
 
-If every visitor looks like the same person, or countries are wrong, the value is too low or too
-high. See the [runbook](../operations/runbook.md#wrong-countries-or-every-visitor-looks-the-same).
+| Variable | Default | What it does and why |
+|---|---|---|
+| `LITESTREAM_REPLICA_URL` | none (no replica) | Where Litestream keeps the replica, such as `s3://bucket/analytics` or `gs://bucket/analytics`. When set, `serve` restores the database from the replica if the file is missing, then runs with Litestream copying each change within a second. |
+| `REQUIRE_REPLICA` | `0` | `1` makes a missing database plus an empty replica a startup error, instead of a quiet start with no data. It is also an error without `LITESTREAM_REPLICA_URL`, so a forgotten URL cannot start a server without backups. Leave it `0` for the very first start, when the replica is empty by design, and set it to `1` once the replica holds data. |
+| `LITESTREAM_SOCKET` | none; the image sets `/tmp/litestream.sock` whenever it runs Litestream | Litestream's control socket. When set, the server answers an accepted event only after Litestream has copied it to the replica, waiting at most 2 seconds, so an event the browser was told is saved never lives on the server alone. The event is stored either way. A failing sync is logged once (`replica sync failed`) and again when it works (`replica sync works again`). You do not set it yourself. |
+| `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY` | none | Read by Litestream: credentials for an S3 or S3-compatible replica. Litestream also reads the standard `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, which win when both are set. |
+| `GOOGLE_APPLICATION_CREDENTIALS` | none | Read by Litestream: the path to a mounted Google service account key, for a `gs://` replica outside Google Cloud. On Google Cloud the service account of the instance is used instead. |
 
-## Next steps
+The image also sets `DATABASE_PATH=/data/analytics.db`, `GEOIP_DB_PATH` (the bundled country
+database) and `PORT=8080`. Its health check calls `GET /healthz` on the port in `ADDR` or
+`PORT`.
 
-- [Self-hosting](../guides/self-hosting.md) or [deploying to Google Cloud](../guides/deploy-gcp.md)
-- [Runbook](../operations/runbook.md)
+## Backup job
+
+The image also ships [`deploy/docker/backup.sh`](../../deploy/docker/backup.sh), which restores the
+newest state from the replica, checks it with `analytics db check`, and uploads it as a gzipped
+SQLite file. A damaged copy fails the job and is never uploaded. The Google Cloud setup runs it
+on a schedule; see [deploy/gcp](../../deploy/gcp/README.md#backups).
+
+| Variable | Default | What it does and why |
+|---|---|---|
+| `LITESTREAM_REPLICA_URL` | none | Required. The replica to restore from, the same value the server uses. |
+| `BACKUP_BUCKET` | none | The Google Cloud Storage bucket to upload to, with the job's own service account. Required unless `BACKUP_DEST_DIR` is set. |
+| `BACKUP_DEST_DIR` | none | Writes to this local folder instead of a bucket. Used by the tests in `deploy/docker/test-backup.sh`. |
+| `OFFSITE_BACKUP_BUCKET` | none | A bucket in another project that also gets each daily backup (hourly ones stay in `BACKUP_BUCKET`), so one deleted project does not take every copy with it. |
+| `OFFSITE_BACKUP_DEST_DIR` | none | A local folder for the off-site copy, for tests. |
+| `BACKUP_EXPECT_DATA` | `0` | `1` makes an empty replica an error instead of "nothing to back up yet". Once a service has data, an empty replica means it was lost, and a backup that reports success would hide that. |
+
+## Development only
+
+| Variable | Default | What it does and why |
+|---|---|---|
+| `DEV_LOGIN` | off | `1` signs everyone who opens the dashboard in as the user `dev`, with no provider, so you can work on the dashboard without a GitHub app. Any other value is off. Because it lets anyone in, the server refuses it unless `PUBLIC_URL` is a plain `http` address on `localhost`, `127.0.0.1` or `::1` and GitHub sign-in is off, and the dev sign-in answers only connections from the same machine. `analytics seed -reset` also requires it, so that command cannot wipe a production database. `make dev` sets it. |
+
+## Settings the server refuses
+
+The server checks these at startup and exits with the message shown.
+
+| Condition | Message | Why |
+|---|---|---|
+| `PUBLIC_URL` is not an `http` or `https` URL with a host | `PUBLIC_URL must be an absolute http(s) URL` | The callback and the cross-origin check need a full origin. |
+| `PUBLIC_URL` has a path, query, fragment or user name | `PUBLIC_URL must be an origin without a path` | The dashboard is served from the root of its origin. |
+| Only one of `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` is set | `GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET must be set together` | Sign-in cannot work with half the credentials. |
+| `GITHUB_CLIENT_ID` is set and `ALLOWED_GITHUB_USERS` is empty | `ALLOWED_GITHUB_USERS must list at least one GitHub username` | Nobody could sign in. |
+| An `ALLOWED_GITHUB_USERS` entry has an empty name, or an id that is not a positive whole number without leading zeros | `ALLOWED_GITHUB_USERS entry "…" must be a username or username:numeric-id` | An id that GitHub never sends in that form would silently never match. |
+| GitHub sign-in is on and `PUBLIC_URL` is `http://` on a host other than localhost | `PUBLIC_URL must use https when sign-in is enabled` | The session cookie would travel unencrypted. |
+| `DEV_LOGIN=1` and `PUBLIC_URL` is not `http://` on localhost | `DEV_LOGIN=1 requires PUBLIC_URL on localhost` | Dev sign-in lets anyone in. |
+| `DEV_LOGIN=1` together with GitHub sign-in | `DEV_LOGIN=1 cannot be combined with GitHub sign-in` | A production setup must never also have the open door. |
+| `LOG_LEVEL` is not one of the four levels | `LOG_LEVEL must be debug, info, warn or error` | A typo should not hide logs. |
+| A number setting is negative or not a number | `NAME must be a non-negative integer` | A typo should not turn a limit off. |
+| `REQUIRE_REPLICA=1` without `LITESTREAM_REPLICA_URL` (Docker image) | `REQUIRE_REPLICA=1 needs LITESTREAM_REPLICA_URL` | A server that must have a replica cannot run without one. |
+
+## Build arguments
+
+These are not environment variables: they are set when you build the Docker image with
+`docker build --build-arg NAME=value`. See
+[`deploy/docker/Dockerfile`](../../deploy/docker/Dockerfile).
+
+| Argument | Default | What it does and why |
+|---|---|---|
+| `VERSION` | `dev` | The version `analytics version` prints. The release workflow sets it to the tag. |
+| `DBIP_MONTH` | empty | Which monthly DB-IP Lite Country file to bundle, as `YYYY-MM`. Empty takes this month, or last month early in the month before the new file is out. Set it for a build you can repeat byte for byte. |
+| `TRACKER_ORIGIN` | empty | The origin the dashboard's "Tracking code" snippet points at. Empty uses the dashboard's own origin, which is right when the image serves both the dashboard and the script. |

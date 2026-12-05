@@ -18,7 +18,7 @@ import { LiveDot } from "@/components/waiting-for-data"
 import { api, type Site } from "@/lib/api"
 import { formatNumber } from "@/lib/format"
 import { PERIODS, type Period, periodRange } from "@/lib/period"
-import { useSites } from "@/lib/queries"
+import { useDemo, useSites } from "@/lib/queries"
 import { useParamChoice } from "@/lib/use-scope"
 import { useTitle } from "@/lib/use-title"
 
@@ -28,6 +28,7 @@ const LIST_PERIODS = ["today", "7d", "30d", "12m"] as const satisfies Period[]
 export function SitesPage() {
   useTitle("Sites")
   const sites = useSites()
+  const demo = useDemo()
   const count = sites.data?.length
   const [period, setPeriod] = useParamChoice("period", LIST_PERIODS, "7d")
 
@@ -61,7 +62,7 @@ export function SitesPage() {
                 ))}
               </SelectContent>
             </Select>
-            <AddSiteDialog fromUrl />
+            {!demo && <AddSiteDialog fromUrl />}
           </>
         }
       />

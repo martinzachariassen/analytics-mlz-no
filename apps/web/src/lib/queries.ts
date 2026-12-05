@@ -12,6 +12,11 @@ export function useMe() {
   return useQuery({ queryKey: ["me"], queryFn: api.me })
 }
 
+/** True on the public demo, which hides every control that would change something. */
+export function useDemo() {
+  return useMe().data?.demo === true
+}
+
 /** How often the realtime numbers refresh. */
 export const REALTIME_POLL_MS = 10_000
 /** How often the sidebar's live-visitor count refreshes when the Realtime page is not open. */

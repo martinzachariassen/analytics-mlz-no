@@ -64,6 +64,14 @@ make dev-reset   # deletes data/dev.db; the next make dev seeds it again
 To run the parts on their own: `make run` starts only the server on :8080, and `make dev-web`
 only the dashboard on :5173.
 
+### The public demo
+
+`make demo` runs [`scripts/demo.sh`](../scripts/demo.sh): it builds the dashboard into the
+server, seeds a fresh `data/demo.db` with `analytics seed -public`, and serves it with `DEMO=1` on
+<http://localhost:8082> while live visits keep arriving. It is the same read-only dashboard as the
+hosted demo: no sign-in, two made-up sites, nothing can be changed
+([configuration](reference/configuration.md#public-demo)). It can run next to `make dev`.
+
 ### The demo data
 
 `analytics seed` ([`seed.go`](../apps/server/cmd/analytics/seed.go)) creates four demo sites

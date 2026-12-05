@@ -34,7 +34,7 @@ On this page:
 | `analytics sessions revoke [-user LOGIN]` | Signs one dashboard user, or everyone, out everywhere |
 | `analytics db check [-path FILE]` | Checks that a database file is sound, without changing it |
 | `analytics db strip-salts [-path FILE]` | Removes the visitor salts from a copy of the database |
-| `analytics seed [-days N] [-scale X] [-reset] [-live [-demo ADDR]]` | Fills a development database with demo sites |
+| `analytics seed [-days N] [-scale X] [-reset] [-public] [-live [-demo ADDR]]` | Fills a development or public demo database with demo sites |
 | `analytics version` | Prints the version |
 
 Every command except `version` reads the same environment variables as the server (see
@@ -259,6 +259,7 @@ feature is described on the [development](../development.md#the-demo-data) page.
 analytics seed                          # create the demo sites if they are missing
 analytics seed -days 90 -scale 0.2      # less history, less traffic
 DEV_LOGIN=1 analytics seed -reset       # delete the demo sites and create them again
+analytics seed -public                  # the public demo's two sites instead
 ```
 
 ```text
@@ -272,7 +273,8 @@ Created Side Project (demo) (rynfnk4ya9cu, side.localhost) without events, to sh
 | `-scale` | `1` | Multiplies the amount of traffic |
 | `-reset` | off | Deletes the demo sites and their events first, then creates them again. Refused unless `DEV_LOGIN=1`, which the server only allows on localhost, so it cannot wipe a production database by accident |
 | `-live` | off | After seeding, keeps adding visits as they happen until you press <kbd>Ctrl+C</kbd>, so the **Realtime** view has visitors |
-| `-demo` | none | With `-live`, also serves a demo page on this address, such as `127.0.0.1:8081`, that loads the real tracking script and sends events to the first demo site. Refused without `-live` |
+| `-public` | off | Seeds the [public demo](configuration.md#public-demo)'s sites instead: Fjord Labs Blog (`fjordlabs.example`) and Nordlys Coffee (`nordlyscoffee.example`), a shop with a cart, a checkout and goals. Their site ids are fixed, `fjordwriting` and `coffeeroasts`, so links into the demo keep working after a re-seed |
+| `-demo` | none | With `-live`, also serves a demo page on this address, such as `127.0.0.1:8081`, that loads the real tracking script and sends events to the first demo site. Refused without `-live` or with `-public` |
 
 The demo sites are found by domain (`localhost`, `docs.localhost`, `old.localhost`,
 `side.localhost`). A demo site that already exists keeps its data unless you pass `-reset`, and

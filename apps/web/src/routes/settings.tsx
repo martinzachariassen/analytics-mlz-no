@@ -34,19 +34,24 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { api, type Site } from "@/lib/api"
-import { useSite } from "@/lib/queries"
+import { useDemo, useSite } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
 export function SettingsPage() {
   const { id = "" } = useParams()
   // Live, so "Last event … ago" stays current while the page is open.
   const site = useSite(id, { live: true })
+  const demo = useDemo()
   const sections: NavSection[] = [
     { id: "tracking", label: "Tracking code" },
     { id: "goals", label: "Goals" },
-    { id: "general", label: "General" },
-    { id: "danger", label: "Delete site" },
   ]
+  if (!demo) {
+    sections.push(
+      { id: "general", label: "General" },
+      { id: "danger", label: "Delete site" }
+    )
+  }
 
   return (
     <div className="mx-auto grid w-full max-w-4xl grid-cols-[minmax(0,1fr)] gap-6 p-4 sm:p-6 lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-10 lg:py-10">
@@ -83,17 +88,19 @@ export function SettingsPage() {
           )}
         </Section>
 
-        <Section id="general">
-          {site.data ? (
-            <GeneralForm key={site.data.id} site={site.data} />
-          ) : site.isError ? (
-            <ErrorNote queries={[site]} />
-          ) : (
-            <Skeleton className="h-56" />
-          )}
-        </Section>
+        {!demo && (
+          <Section id="general">
+            {site.data ? (
+              <GeneralForm key={site.data.id} site={site.data} />
+            ) : site.isError ? (
+              <ErrorNote queries={[site]} />
+            ) : (
+              <Skeleton className="h-56" />
+            )}
+          </Section>
+        )}
 
-        {site.data && (
+        {site.data && !demo && (
           <Section id="danger" className="mt-6 border-t pt-8">
             <DangerZone id={id} name={site.data.name} />
           </Section>

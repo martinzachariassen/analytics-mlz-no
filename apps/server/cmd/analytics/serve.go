@@ -112,6 +112,9 @@ func newAuthService(cfg config.Config, st *store.Store, log *slog.Logger) *auth.
 	}
 
 	switch {
+	case cfg.Demo:
+		service.Demo = true
+		log.Info("DEMO=1: a public, read-only dashboard without sign-in", "public_url", cfg.PublicURL)
 	case cfg.DevLogin:
 		// config.Load only allows this on localhost; LoopbackOnly keeps the LAN out too.
 		service.Provider = auth.Dev{}

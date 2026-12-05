@@ -1,6 +1,6 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
-.PHONY: run verify test lint format build docker tracker web embed-web dev-web dev dev-reset deploy deploy-check deploy-server deploy-web
+.PHONY: run verify test lint format build docker tracker web embed-web dev-web dev dev-reset demo deploy deploy-check deploy-server deploy-web
 
 run:
 	go run ./apps/server/cmd/analytics serve
@@ -44,6 +44,11 @@ dev:
 # Start over with fresh synthetic data on the next `make dev`.
 dev-reset:
 	rm -f data/dev.db data/dev.db-wal data/dev.db-shm
+
+# The public demo on http://localhost:8082: read-only, no sign-in, two made-up sites with
+# live visits, seeded fresh into data/demo.db each time.
+demo:
+	@./scripts/demo.sh
 
 # Production build of the dashboard into apps/web/dist. TRACKER_ORIGIN is the host the
 # "Tracking code" page puts in the snippet (default: the dashboard's own origin).

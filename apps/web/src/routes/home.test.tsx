@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, render, screen, waitFor } from "@testing-library/react"
 import { createMemoryRouter, RouterProvider } from "react-router"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { ThemeProvider } from "@/components/theme-provider"
 import { resetTracker } from "@/lib/tracking"
@@ -12,6 +12,7 @@ import { mockFetch } from "@/test/render"
 afterEach(() => {
   cleanup()
   resetTracker()
+  delete window.mlz
   for (const script of document.querySelectorAll("script")) script.remove()
 })
 
@@ -76,6 +77,36 @@ describe("HomePage", () => {
       screen.queryByRole("link", { name: /Sign in with GitHub/ })
     ).toBeNull()
     expect(screen.getByText(/No sign-up/)).toBeTruthy()
+  })
+
+  it("counts clicks on the self-host links", async () => {
+    renderHome({ "/api/auth/me": notSignedIn, "/api/auth/config": config })
+    const selfHost = await screen.findAllByRole("link", { name: /Self-host/ })
+    expect(selfHost.map((link) => link.dataset.mlzEventPosition)).toEqual([
+      "header",
+      "hero",
+    ])
+    expect(
+      selfHost.every((link) => link.dataset.mlzEvent === "self-host")
+    ).toBe(true)
+  })
+
+  it("counts a FAQ question when it is opened, by its id", async () => {
+    renderHome({ "/api/auth/me": notSignedIn, "/api/auth/config": config })
+    await waitFor(() => expect(trackerScript()).toBeTruthy())
+    const api = { track: vi.fn(), pageview: vi.fn() }
+    window.mlz = api
+    trackerScript()?.dispatchEvent(new Event("load"))
+
+    const question = screen.getByText("Do I need a cookie banner?")
+    const details = question.closest("details")
+    if (!details) throw new Error("no details element")
+    details.open = true
+    details.dispatchEvent(new Event("toggle"))
+
+    expect(api.track).toHaveBeenCalledWith("faq-open", {
+      question: "cookie-banner",
+    })
   })
 
   it("links the dashboard questions to the demo pages that answer them", async () => {

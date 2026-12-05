@@ -12,6 +12,7 @@ const tracking = { script: "https://t.example.com/api/script.js", site: "abc" }
 
 afterEach(() => {
   resetTracker()
+  history.replaceState(null, "", "/")
   for (const script of document.querySelectorAll("script")) script.remove()
 })
 
@@ -48,5 +49,19 @@ describe("tracking", () => {
       `${location.origin}/sites/coffeeroasts/pages`
     )
     expect(api.track).toHaveBeenCalledWith("demo-filter", { dim: "path" })
+  })
+
+  it("keeps the query, so the tracker can count utm_* tags", () => {
+    history.replaceState(null, "", "/?utm_source=hn")
+    loadTracker(tracking)
+    const api = { track: vi.fn(), pageview: vi.fn() }
+    window.mlz = api
+    document.querySelector("script")?.dispatchEvent(new Event("load"))
+
+    trackPageview("/")
+
+    expect(api.pageview).toHaveBeenCalledWith(
+      `${location.origin}/?utm_source=hn`
+    )
   })
 })

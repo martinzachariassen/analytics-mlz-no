@@ -135,7 +135,13 @@ export function SignIn({ options }: { options: SignInOptions }) {
           </Button>
         )}
         <Button asChild size="lg" variant="outline">
-          <a href="#self-host">Self-host it</a>
+          <a
+            href="#self-host"
+            data-mlz-event="self-host"
+            data-mlz-event-position="hero"
+          >
+            Self-host it
+          </a>
         </Button>
       </div>
       {demoURL && (

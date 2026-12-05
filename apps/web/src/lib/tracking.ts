@@ -54,9 +54,12 @@ function whenLoaded(call: (api: TrackerApi) => void) {
   waiting.push(call)
 }
 
-/** A page view of path on this origin, if the tracker was loaded. */
+/**
+ * A page view of path on this origin, if the tracker was loaded. The current query goes along so
+ * that utm_* tags are counted; the tracker drops every other parameter.
+ */
 export function trackPageview(path: string) {
-  const url = new URL(path, location.origin).href
+  const url = new URL(`${path}${location.search}`, location.origin).href
   whenLoaded((api) => api.pageview(url))
 }
 

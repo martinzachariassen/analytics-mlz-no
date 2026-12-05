@@ -33,6 +33,8 @@ export function Header({ signIn }: { signIn: SignInOptions }) {
         </a>
         <a
           href="#self-host"
+          data-mlz-event="self-host"
+          data-mlz-event-position="header"
           className="text-fg-secondary hover:text-fg max-md:hidden"
         >
           Self-host

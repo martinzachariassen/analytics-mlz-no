@@ -250,35 +250,6 @@ The long version of each is under [design choices](docs/how-it-works.md#design-c
 | Countries | [DB-IP Lite](https://db-ip.com), a local file | No IP address ever leaves the server |
 | Tooling | mise, Bun, Biome, golangci-lint, Playwright with axe | Pinned tools, one command (`make verify`) that runs CI's code checks locally |
 
-## How it got here
-
-The first version, from server to dashboard and cloud setup, was built in one day. The month that
-followed went into making it trustworthy rather than bigger.
-
-```mermaid
-timeline
-  title From first commit to public release
-  3 Nov 2026 : First version in a day : server, tracking script, GitHub sign-in, dashboard, Terraform
-  4 Nov : Bots, spam and floods kept out : alerts and an operations dashboard
-  12 Nov : Rounds of review and hardening : CSRF protection, separate read and write connections, fuzz tests, accessibility tests : goals and CSV export
-  13–22 Nov : Dashboard redesign and colour system : dashboard built into the binary : a tracking pixel added
-  4 Dec : Events replicated before they are answered : backups copied off-site : the tracking pixel removed again
-  December : Rewritten to be read : code that reads top to bottom : docs written again from the code
-```
-
-Each round of review found something real and fixed it, and each left a new rule, page or check
-behind. After a month the docs had grown to 28 pages around the code instead of out of it, and the
-code had been tightened to pass reviews rather than to be read. So before going public, the
-project changed its rule from "prove everything" to "explain it simply": the code was rewritten
-to read top to bottom, and the docs were thrown away and written again from what the code does.
-The tests, checks and security stayed; the noise went. The full record is in the
-[changelog](CHANGELOG.md).
-
-Some features did not survive. A tracking pixel for emails and READMEs was built and removed,
-because an image request carries no `Origin` to check against the site and image proxies hide
-what makes the numbers useful. Public share links were dropped before they were built, because
-they would add a way in without a sign-in for no one who needed it.
-
 ## Documentation
 
 | I want to... | Read |

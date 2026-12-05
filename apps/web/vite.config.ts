@@ -28,5 +28,10 @@ export default defineConfig({
   test: {
     // Component tests opt into a DOM with `// @vitest-environment happy-dom`; e2e/ is Playwright.
     exclude: [...configDefaults.exclude, "e2e/**"],
+    environmentOptions: {
+      // The landing page and the demo add the tracking script; tests have no server to load it
+      // from, and a failed load would be printed as an error.
+      happyDOM: { settings: { handleDisabledFileLoadingAsSuccess: true } },
+    },
   },
 })

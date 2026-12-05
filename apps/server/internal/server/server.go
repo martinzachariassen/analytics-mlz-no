@@ -102,7 +102,7 @@ func New(cfg config.Config, st *store.Store, authn *auth.Service, loc *geo.Locat
 
 	mux.HandleFunc("GET /healthz", healthz(st, log))
 
-	root := fallback(mux, web.Handler(web.Files))
+	root := fallback(mux, web.Handler(web.Files, cfg.TrackerOrigin()))
 	if cfg.Demo {
 		root = readOnly(root)
 	}

@@ -20,7 +20,7 @@ On this page:
 - [Logging](#logging)
 - [Litestream and the container](#litestream-and-the-container)
 - [Backup job](#backup-job)
-- [Public demo](#public-demo)
+- [Landing page and public demo](#landing-page-and-public-demo)
 - [Development only](#development-only)
 - [Settings the server refuses](#settings-the-server-refuses)
 - [Build arguments](#build-arguments)
@@ -154,11 +154,14 @@ on a schedule; see [deploy/gcp](../../deploy/gcp/README.md#backups).
 | `OFFSITE_BACKUP_DEST_DIR` | none | A local folder for the off-site copy, for tests. |
 | `BACKUP_EXPECT_DATA` | `0` | `1` makes an empty replica an error instead of "nothing to back up yet". Once a service has data, an empty replica means it was lost, and a backup that reports success would hide that. |
 
-## Public demo
+## Landing page and public demo
 
 | Variable | Default | What it does and why |
 |---|---|---|
 | `DEMO` | off | `1` serves a public, read-only dashboard that anyone can open without signing in: every request is answered as the fixed user `demo`, and no session or cookie is created. Every `/api` request other than `GET` and `HEAD` is refused with `403 demo is read-only`, `/api/event` accepts no events, and the dashboard API is rate limited per client and per upstream address (`429`). Fill the database with `analytics seed -public`, which contains nothing but made-up sites. The server refuses it together with GitHub sign-in or `DEV_LOGIN`. `make demo` sets it. |
+| `DEMO_URL` | none | An absolute `http(s)` URL. The landing page shows "Try the live demo" and a "Live demo" link to it. Empty hides both. |
+| `TRACKER_SCRIPT_URL` | none | An absolute `http(s)` URL of a tracking script, such as `https://analytics.example.com/api/script.js`. The landing page, for a visitor who is not signed in, and the public demo load it and count their own page views and a few clicks (`demo-open`, `sign-in`, `demo-period`, `demo-filter`). The signed-in dashboard never loads it. Its origin is added to `script-src` and `connect-src` in the embedded dashboard's Content-Security-Policy; behind Firebase Hosting, use the dashboard's own origin, which `firebase.json` already allows. Set together with `TRACKER_SITE_ID`; empty loads nothing. |
+| `TRACKER_SITE_ID` | none | The site id the script counts in, from the instance that serves `TRACKER_SCRIPT_URL`. |
 
 ## Development only
 
@@ -181,6 +184,8 @@ The server checks these at startup and exits with the message shown.
 | `DEV_LOGIN=1` and `PUBLIC_URL` is not `http://` on localhost | `DEV_LOGIN=1 requires PUBLIC_URL on localhost` | Dev sign-in lets anyone in. |
 | `DEV_LOGIN=1` together with GitHub sign-in | `DEV_LOGIN=1 cannot be combined with GitHub sign-in` | A production setup must never also have the open door. |
 | `DEMO=1` together with GitHub sign-in or `DEV_LOGIN=1` | `DEMO=1 cannot be combined with GitHub sign-in or DEV_LOGIN=1` | A public demo must not have a way to sign in to anything. |
+| Only one of `TRACKER_SCRIPT_URL` and `TRACKER_SITE_ID` is set | `TRACKER_SCRIPT_URL and TRACKER_SITE_ID must be set together` | The script cannot count without a site. |
+| `DEMO_URL` or `TRACKER_SCRIPT_URL` is not an `http(s)` URL with a plain host | `DEMO_URL must be an absolute http(s) URL` (or `TRACKER_SCRIPT_URL`) | The values end up in links and in the Content-Security-Policy. |
 | `LOG_LEVEL` is not one of the four levels | `LOG_LEVEL must be debug, info, warn or error` | A typo should not hide logs. |
 | A number setting is negative or not a number | `NAME must be a non-negative integer` | A typo should not turn a limit off. |
 | `REQUIRE_REPLICA=1` without `LITESTREAM_REPLICA_URL` (Docker image) | `REQUIRE_REPLICA=1 needs LITESTREAM_REPLICA_URL` | A server that must have a replica cannot run without one. |

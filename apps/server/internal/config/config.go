@@ -52,6 +52,14 @@ type Config struct {
 	// "demo" user, nothing can be changed and no events are accepted. Not with any sign-in.
 	Demo bool
 
+	// DemoURL is where the landing page's "Try the live demo" button goes. Empty hides it.
+	DemoURL string
+	// TrackerScriptURL and TrackerSiteID make the landing page and the public demo count their
+	// own visitors with a tracking script, such as another instance's. Signed-in pages are never
+	// tracked. Both empty loads no script.
+	TrackerScriptURL string
+	TrackerSiteID    string
+
 	// LogLevel is the lowest level that is logged: debug, info (default), warn or error.
 	LogLevel slog.Level
 }
@@ -73,6 +81,8 @@ func (c Config) LogValue() slog.Value {
 		slog.Bool("github", c.GitHubEnabled()),
 		slog.Bool("dev_login", c.DevLogin),
 		slog.Bool("demo", c.Demo),
+		slog.String("demo_url", c.DemoURL),
+		slog.String("tracker_script_url", c.TrackerScriptURL),
 	)
 }
 
@@ -102,6 +112,9 @@ func read() (Config, error) {
 		AllowedGitHubUsers: splitList(os.Getenv("ALLOWED_GITHUB_USERS")),
 		DevLogin:           os.Getenv("DEV_LOGIN") == "1",
 		Demo:               os.Getenv("DEMO") == "1",
+		DemoURL:            os.Getenv("DEMO_URL"),
+		TrackerScriptURL:   os.Getenv("TRACKER_SCRIPT_URL"),
+		TrackerSiteID:      os.Getenv("TRACKER_SITE_ID"),
 		LitestreamSocket:   os.Getenv("LITESTREAM_SOCKET"),
 	}
 	var err error
@@ -147,6 +160,9 @@ func (c Config) validate() error {
 	if c.GitHubEnabled() && strings.HasPrefix(c.PublicURL, "http://") && !isLocalhost(c.PublicURL) {
 		return fmt.Errorf("PUBLIC_URL must use https when sign-in is enabled, got %q", c.PublicURL)
 	}
+	if err := c.validateTracking(); err != nil {
+		return err
+	}
 	if c.Demo && (c.GitHubEnabled() || c.DevLogin) {
 		return errors.New("DEMO=1 cannot be combined with GitHub sign-in or DEV_LOGIN=1")
 	}
@@ -160,6 +176,58 @@ func (c Config) validate() error {
 		return errors.New("DEV_LOGIN=1 cannot be combined with GitHub sign-in")
 	}
 	return nil
+}
+
+// validateTracking checks the landing page and demo settings. The URLs end up in links and in
+// the dashboard's Content-Security-Policy, so they must be plain http(s) addresses.
+func (c Config) validateTracking() error {
+	if c.DemoURL != "" && !isHTTPURL(c.DemoURL) {
+		return fmt.Errorf("DEMO_URL must be an absolute http(s) URL, got %q", c.DemoURL)
+	}
+	if (c.TrackerScriptURL == "") != (c.TrackerSiteID == "") {
+		return errors.New("TRACKER_SCRIPT_URL and TRACKER_SITE_ID must be set together")
+	}
+	if c.TrackerScriptURL != "" && !isHTTPURL(c.TrackerScriptURL) {
+		return fmt.Errorf("TRACKER_SCRIPT_URL must be an absolute http(s) URL, got %q", c.TrackerScriptURL)
+	}
+	return nil
+}
+
+func isHTTPURL(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.User != nil {
+		return false
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return false
+	}
+	return isPlainHost(u.Host)
+}
+
+// isPlainHost reports whether host is a name or address with an optional port. url.Parse lets
+// characters such as ; and ' through, which would break out of a Content-Security-Policy.
+func isPlainHost(host string) bool {
+	for _, r := range host {
+		isLetter := (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z')
+		isDigit := r >= '0' && r <= '9'
+		if !isLetter && !isDigit && !strings.ContainsRune(".-:[]", r) {
+			return false
+		}
+	}
+	return true
+}
+
+// TrackerOrigin is the scheme and host of TRACKER_SCRIPT_URL, which the dashboard must be
+// allowed to load the script from and send events to. Empty when tracking is off.
+func (c Config) TrackerOrigin() string {
+	if c.TrackerScriptURL == "" {
+		return ""
+	}
+	u, err := url.Parse(c.TrackerScriptURL)
+	if err != nil {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
 }
 
 // validateAllowedUser accepts "login" or "login:id" with a GitHub account id in the form GitHub

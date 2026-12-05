@@ -36,6 +36,9 @@ type demoSite struct {
 
 	// Days since the last visit. A quiet site gets no live visits either.
 	quietDays int
+
+	// countedBy says what sends this site its real events, for a site that gets no synthetic ones.
+	countedBy string
 }
 
 // demoSites together cover every dashboard feature (docs/development.md, "The demo data"). The first
@@ -77,6 +80,20 @@ var demoSites = []demoSite{
 	{
 		name:   "Side Project (demo)",
 		domain: "side.localhost",
+	},
+	// The landing page and `make demo` count their own visitors (TRACKER_SITE_ID), as mlz.no's
+	// do in production. Fixed ids, because scripts/dev.sh and scripts/demo.sh name them.
+	{
+		id:        "devfrontpage",
+		name:      "Landing page (local)",
+		domain:    "landing.localhost",
+		countedBy: "the landing page on http://landing.localhost:5173",
+	},
+	{
+		id:        "devdemosite2",
+		name:      "Live demo (local)",
+		domain:    "demo.localhost",
+		countedBy: "make demo on http://demo.localhost:8082",
 	},
 }
 
@@ -279,6 +296,10 @@ func keepDemoSite(ctx context.Context, st *store.Store, cfg config.Config, flags
 	if flags.live {
 		return nil
 	}
+	if demo.countedBy != "" {
+		fmt.Printf("%s (%s) already exists, counted by %s.\n", demo.name, existing.ID, demo.countedBy)
+		return nil
+	}
 	if demo.weekdayVisits == 0 {
 		fmt.Printf("%s (%s) already exists, without events on purpose.\n", demo.name, existing.ID)
 		return nil
@@ -301,6 +322,10 @@ func createDemoSite(ctx context.Context, st *store.Store, demo demoSite, options
 		}
 	}
 
+	if demo.countedBy != "" {
+		fmt.Printf("Created %s (%s, %s), counted by %s.\n", demo.name, site.ID, demo.domain, demo.countedBy)
+		return site.ID, nil
+	}
 	if demo.weekdayVisits == 0 {
 		fmt.Printf("Created %s (%s, %s) without events, to show a site waiting for its first one.\n",
 			demo.name, site.ID, demo.domain)

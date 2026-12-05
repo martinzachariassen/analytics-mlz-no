@@ -157,6 +157,9 @@ bucket. They never contain single events or visitor ids.
 - **The tracking script** talks only to your analytics server. It loads nothing else.
 - **Sign-in** goes through GitHub OAuth; GitHub sees who signs in to the dashboard, not your
   visitors.
+- **The landing page and the public demo** count their own visitors with this tracking script
+  when `TRACKER_SCRIPT_URL` is set, and only then. The signed-in dashboard never loads it, so
+  what dashboard users look at is not recorded.
 - **The mlz.no deployment** runs on Google Cloud; see [deploy/gcp](../deploy/gcp/README.md) for
   where data and logs live there.
 

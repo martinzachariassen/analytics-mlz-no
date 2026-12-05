@@ -251,7 +251,7 @@ salt, so visitors already counted that day are counted again.
 
 ## `seed`
 
-Fills a database with four demo sites and synthetic traffic, so the dashboard has something to
+Fills a database with demo sites and synthetic traffic, so the dashboard has something to
 show while you work on it. `make dev` runs it for you. Which demo site shows which dashboard
 feature is described on the [development](../development.md#the-demo-data) page.
 
@@ -273,11 +273,11 @@ Created Side Project (demo) (rynfnk4ya9cu, side.localhost) without events, to sh
 | `-scale` | `1` | Multiplies the amount of traffic |
 | `-reset` | off | Deletes the demo sites and their events first, then creates them again. Refused unless `DEV_LOGIN=1`, which the server only allows on localhost, so it cannot wipe a production database by accident |
 | `-live` | off | After seeding, keeps adding visits as they happen until you press <kbd>Ctrl+C</kbd>, so the **Realtime** view has visitors |
-| `-public` | off | Seeds the [public demo](configuration.md#public-demo)'s sites instead: Fjord Labs Blog (`fjordlabs.example`) and Nordlys Coffee (`nordlyscoffee.example`), a shop with a cart, a checkout and goals. Their site ids are fixed, `fjordwriting` and `coffeeroasts`, so links into the demo keep working after a re-seed |
+| `-public` | off | Seeds the [public demo](configuration.md#landing-page-and-public-demo)'s sites instead: Fjord Labs Blog (`fjordlabs.example`) and Nordlys Coffee (`nordlyscoffee.example`), a shop with a cart, a checkout and goals. Their site ids are fixed, `fjordwriting` and `coffeeroasts`, so links into the demo keep working after a re-seed |
 | `-demo` | none | With `-live`, also serves a demo page on this address, such as `127.0.0.1:8081`, that loads the real tracking script and sends events to the first demo site. Refused without `-live` or with `-public` |
 
 The demo sites are found by domain (`localhost`, `docs.localhost`, `old.localhost`,
-`side.localhost`). A demo site that already exists keeps its data unless you pass `-reset`, and
+`side.localhost`, `landing.localhost`, `demo.localhost`). A demo site that already exists keeps its data unless you pass `-reset`, and
 the command says so. Other sites in the database are never touched. Use it only on a development
 database: `make dev` uses `data/dev.db`.
 

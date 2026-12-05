@@ -24,7 +24,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { api, type GoalKind } from "@/lib/api"
 import { goalLabel } from "@/lib/goals"
-import { useGoals } from "@/lib/queries"
+import { useDemo, useGoals } from "@/lib/queries"
 
 const PLACEHOLDER: Record<GoalKind, string> = {
   event: "newsletter-signup",
@@ -35,6 +35,7 @@ const PLACEHOLDER: Record<GoalKind, string> = {
 export function GoalsSettings({ siteId }: { siteId: string }) {
   const queryClient = useQueryClient()
   const goals = useGoals(siteId)
+  const demo = useDemo()
   const [kind, setKind] = useState<GoalKind>("event")
   const [value, setValue] = useState("")
   const refresh = () =>
@@ -96,53 +97,60 @@ export function GoalsSettings({ siteId }: { siteId: string }) {
                     {goalLabel(g)}
                   </span>
                 </span>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={`Remove goal ${goalLabel(g)}`}
-                  disabled={remove.isPending && remove.variables === g.id}
-                  onClick={() => remove.mutate(g.id)}
-                >
-                  <Trash2 />
-                </Button>
+                {!demo && (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Remove goal ${goalLabel(g)}`}
+                    disabled={remove.isPending && remove.variables === g.id}
+                    onClick={() => remove.mutate(g.id)}
+                  >
+                    <Trash2 />
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
         )}
 
-        <form onSubmit={submit} className="flex flex-col gap-2">
-          <Label htmlFor="goal-value">Add a goal</Label>
-          <div className="flex gap-2 max-sm:flex-col">
-            <Select value={kind} onValueChange={(k) => setKind(k as GoalKind)}>
-              <SelectTrigger className="sm:w-32" aria-label="Goal type">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="event">Event</SelectItem>
-                <SelectItem value="path">Page</SelectItem>
-              </SelectContent>
-            </Select>
-            <Input
-              id="goal-value"
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-              placeholder={PLACEHOLDER[kind]}
-              className={kind === "path" ? "font-mono" : undefined}
-              required
-            />
-            <Button type="submit" disabled={create.isPending}>
-              {create.isPending ? "Adding…" : "Add"}
-            </Button>
-          </div>
-          <p className="text-xs text-fg-muted">
-            {kind === "event"
-              ? "The event name, exactly as sent (data-mlz-event or mlz.track)."
-              : "A path starting with /. * matches anything, so /blog/* is every post."}
-          </p>
-          {create.isError && (
-            <p className="text-sm text-destructive">{create.error.message}</p>
-          )}
-        </form>
+        {!demo && (
+          <form onSubmit={submit} className="flex flex-col gap-2">
+            <Label htmlFor="goal-value">Add a goal</Label>
+            <div className="flex gap-2 max-sm:flex-col">
+              <Select
+                value={kind}
+                onValueChange={(k) => setKind(k as GoalKind)}
+              >
+                <SelectTrigger className="sm:w-32" aria-label="Goal type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="event">Event</SelectItem>
+                  <SelectItem value="path">Page</SelectItem>
+                </SelectContent>
+              </Select>
+              <Input
+                id="goal-value"
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                placeholder={PLACEHOLDER[kind]}
+                className={kind === "path" ? "font-mono" : undefined}
+                required
+              />
+              <Button type="submit" disabled={create.isPending}>
+                {create.isPending ? "Adding…" : "Add"}
+              </Button>
+            </div>
+            <p className="text-xs text-fg-muted">
+              {kind === "event"
+                ? "The event name, exactly as sent (data-mlz-event or mlz.track)."
+                : "A path starting with /. * matches anything, so /blog/* is every post."}
+            </p>
+            {create.isError && (
+              <p className="text-sm text-destructive">{create.error.message}</p>
+            )}
+          </form>
+        )}
       </CardContent>
     </Card>
   )

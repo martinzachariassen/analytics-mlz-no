@@ -153,6 +153,14 @@ func TestCLI(t *testing.T) {
 		t.Fatalf("sites list after seed: %q, %v", out, err)
 	}
 
+	out, err = run("seed", "-public", "-days", "2", "-scale", "0.05")
+	if err != nil || !strings.Contains(out, "Fjord Labs Blog (fjordwriting,") || !strings.Contains(out, "Nordlys Coffee (coffeeroasts,") {
+		t.Fatalf("seed -public: %q, %v", out, err)
+	}
+	if _, err := run("seed", "-public", "-live", "-demo", "127.0.0.1:0"); err == nil || !strings.Contains(err.Error(), "-public") {
+		t.Fatalf("seed -public -demo: %v", err)
+	}
+
 	// -live runs until interrupted; here the "interrupt" is a timeout.
 	notifyContext = func(parent context.Context, _ ...os.Signal) (context.Context, context.CancelFunc) {
 		return context.WithTimeout(parent, 1500*time.Millisecond)

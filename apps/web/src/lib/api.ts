@@ -47,7 +47,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
 }
 
-export type User = { login: string; provider: string }
+/** `demo` is set on the public, read-only demo, where nothing can be changed. */
+export type User = { login: string; provider: string; demo?: boolean }
 export type Site = {
   id: string
   name: string

@@ -191,6 +191,43 @@ var Portfolio = &Profile{
 	spikeRef: "linkedin.com",
 }
 
+// Shop is a small online coffee shop: product pages, a cart and a checkout, so goals and
+// conversion rates have something to show.
+var Shop = &Profile{
+	entryPages: append([]weighted[string]{
+		{"/", 35}, {"/products", 15}, {"/products/fjellbris-espresso", 12}, {"/products/morgengry-filter", 10},
+		{"/subscriptions", 8}, {"/brew-guides/aeropress", 8}, {"/brew-guides/v60", 6}, {"/visit-us", 5},
+		{"/products/v60-dripper", 5}, {"/products/nordlys-decaf", 4}, {"/products/gift-card", 3},
+	}, shopProducts...),
+	nextPages: append([]weighted[string]{
+		{"/products", 25}, {"/cart", 18}, {"/checkout", 9}, {"/products/fjellbris-espresso", 10},
+		{"/products/morgengry-filter", 8}, {"/subscriptions", 6}, {"/visit-us", 4}, {"/", 6},
+	}, shopProducts...),
+	sources: []weighted[source]{
+		{source{}, 30},
+		{source{ref: "google.com"}, 30},
+		{source{ref: "instagram.com"}, 10},
+		{source{ref: "facebook.com"}, 5},
+		{source{ref: "pinterest.com"}, 3},
+		{source{ref: "duckduckgo.com"}, 3},
+		{source{ref: "bing.com"}, 2},
+		{source{ref: "tripadvisor.com"}, 1},
+		{source{utmSource: "newsletter", utmMedium: "email", utmCampaign: "weekly-roast"}, 5},
+		{source{ref: "google.com", utmSource: "google", utmMedium: "cpc", utmCampaign: "brand"}, 4},
+		{source{ref: "instagram.com", utmSource: "instagram", utmMedium: "social", utmCampaign: "winter-blend"}, 3},
+	},
+	hostPrefixes: []weighted[string]{{"", 95}, {"www.", 5}},
+	spikeRef:     "instagram.com",
+}
+
+var (
+	shopOrigins = []string{"ethiopia", "kenya", "colombia", "brazil", "guatemala", "rwanda", "peru", "honduras"}
+	// Seasonal single origins: a long tail behind the house blends.
+	shopProducts = longTail(24, 12, func(i int) string {
+		return fmt.Sprintf("/products/%s-lot-%d", shopOrigins[i%len(shopOrigins)], i/len(shopOrigins)+1)
+	})
+)
+
 var (
 	countries = []weighted[string]{
 		{"NO", 42}, {"SE", 10}, {"DK", 6}, {"DE", 8}, {"GB", 7}, {"US", 14}, {"NL", 4}, {"FI", 3}, {"FR", 3}, {"PL", 3},
@@ -246,6 +283,8 @@ var (
 	plans               = []weighted[string]{{"hobby", 5}, {"pro", 3}, {"team", 1}}
 	seatCounts          = []weighted[string]{{"1", 5}, {"3", 2}, {"10", 1}}
 	codeLanguages       = []weighted[string]{{"go", 4}, {"sql", 2}, {"sh", 2}, {"hcl", 1}}
+	paymentMethods      = []weighted[string]{{"card", 6}, {"mobile", 4}, {"invoice", 1}}
+	subscriptionPlans   = []weighted[string]{{"fortnightly", 3}, {"monthly", 2}, {"weekly", 1}}
 )
 
 type source struct{ ref, utmSource, utmMedium, utmCampaign string }
@@ -695,6 +734,15 @@ func maybeEvent(r *rand.Rand, base store.Event, path string, at time.Time) (stor
 		ev.Props = map[string]string{"plan": plan, "seats": seats}
 	case path == "/pricing" && roll < 0.25:
 		ev.Name = "signup-start" // an event without properties
+	case strings.HasPrefix(path, "/products/") && roll < 0.12:
+		ev.Name = "add-to-cart"
+		ev.Props = map[string]string{"product": strings.TrimPrefix(path, "/products/")}
+	case path == "/checkout" && roll < 0.55:
+		ev.Name = "checkout-complete"
+		ev.Props = map[string]string{"payment": pick(r, paymentMethods)}
+	case path == "/subscriptions" && roll < 0.1:
+		ev.Name = "subscribe"
+		ev.Props = map[string]string{"plan": pick(r, subscriptionPlans)}
 	case strings.HasPrefix(path, "/docs/") && roll < 0.05:
 		ev.Name = "search"
 		ev.Props = map[string]string{"query": searchQuery(r)}

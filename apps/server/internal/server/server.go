@@ -47,6 +47,13 @@ const (
 	clientSignInBurst      = 30
 	peerSignInsPerSecond   = 20
 	peerSignInBurst        = 100
+
+	// The public demo answers anyone. One dashboard page sends a dozen or so queries at once,
+	// and Realtime polls; these keep a script from making the instance scale out.
+	clientDemoReadsPerSecond = 10
+	clientDemoReadBurst      = 60
+	peerDemoReadsPerSecond   = 50
+	peerDemoReadBurst        = 300
 )
 
 const (
@@ -65,9 +72,11 @@ const (
 func New(cfg config.Config, st *store.Store, authn *auth.Service, loc *geo.Locator, log *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
 
-	events := newEventHandler(cfg, st, loc, log)
-	mux.Handle("POST /api/event", events)
-	mux.Handle("OPTIONS /api/event", events)
+	if !cfg.Demo {
+		events := newEventHandler(cfg, st, loc, log)
+		mux.Handle("POST /api/event", events)
+		mux.Handle("OPTIONS /api/event", events)
+	}
 	mux.Handle("GET /api/script.js", script.Handler())
 
 	csrf := crossOrigin(cfg.PublicURL, log)
@@ -82,14 +91,46 @@ func New(cfg config.Config, st *store.Store, authn *auth.Service, loc *geo.Locat
 	)
 	mux.Handle("/api/auth/", signInLimits)
 
-	dashboardAPI := &api.API{Store: st, Log: log}
-	dashboardAPI.Register(mux, func(h http.Handler) http.Handler {
+	protect := func(h http.Handler) http.Handler {
 		return csrf.Handler(authn.Require(h))
-	})
+	}
+	if cfg.Demo {
+		protect = demoProtect(cfg, csrf, authn)
+	}
+	dashboardAPI := &api.API{Store: st, Log: log}
+	dashboardAPI.Register(mux, protect)
 
 	mux.HandleFunc("GET /healthz", healthz(st, log))
 
-	return recoverPanics(log, secure(cfg, fallback(mux, web.Handler(web.Files))))
+	root := fallback(mux, web.Handler(web.Files))
+	if cfg.Demo {
+		root = readOnly(root)
+	}
+	return recoverPanics(log, secure(cfg, root))
+}
+
+// demoProtect is the dashboard API's wrapper in demo mode, where anyone may read: it adds a
+// rate limit in front of the usual checks.
+func demoProtect(cfg config.Config, csrf *http.CrossOriginProtection, authn *auth.Service) func(http.Handler) http.Handler {
+	client := httpx.NewRateLimiter(clientDemoReadsPerSecond, clientDemoReadBurst)
+	peer := httpx.NewRateLimiter(peerDemoReadsPerSecond, peerDemoReadBurst)
+	return func(h http.Handler) http.Handler {
+		return limit(client, peer, cfg.ProxyHops, csrf.Handler(authn.Require(h)))
+	}
+}
+
+// readOnly refuses every API request that could change something, so an endpoint added later
+// is covered without remembering the demo.
+func readOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		isRead := r.Method == http.MethodGet || r.Method == http.MethodHead
+		isAPI := r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/")
+		if isAPI && !isRead {
+			httpx.Error(w, http.StatusForbidden, "demo is read-only")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func newEventHandler(cfg config.Config, st *store.Store, loc *geo.Locator, log *slog.Logger) *ingest.Handler {

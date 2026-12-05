@@ -150,4 +150,25 @@ describe("SettingsPage", () => {
       "Waiting for the first event"
     )
   })
+
+  it("shows the demo read-only", async () => {
+    renderSettings({
+      "/api/auth/me": { login: "demo", provider: "demo", demo: true },
+      "/api/sites/abc/goals": [
+        { id: 1, kind: "event", value: "checkout-complete" },
+      ],
+      "/api/sites/abc": site(),
+    })
+    const nav = await screen.findByRole("navigation", { name: "Settings" })
+    await waitFor(() =>
+      expect(
+        Array.from(nav.querySelectorAll("a")).map((a) => a.textContent)
+      ).toEqual(["Tracking code", "Goals"])
+    )
+    expect(await screen.findByText("checkout-complete")).toBeTruthy()
+    expect(screen.queryByLabelText("Add a goal")).toBeNull()
+    expect(screen.queryByRole("button", { name: /Remove goal/ })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Delete site" })).toBeNull()
+    expect(screen.queryByLabelText("Name")).toBeNull()
+  })
 })

@@ -21,6 +21,7 @@ var (
 	ErrDomainTaken    = errors.New("a site with this domain already exists")
 	ErrDomainRequired = errors.New("domain is required")
 	ErrDomainInvalid  = errors.New("domain must be a hostname such as example.com")
+	ErrSiteIDInvalid  = errors.New("site id must be 12 characters from the site id alphabet")
 )
 
 // Limits on site fields.
@@ -171,13 +172,22 @@ func normalizeInput(name, domain string) (string, string, error) {
 
 // CreateSite adds a new site and returns it.
 func (s *Store) CreateSite(ctx context.Context, name, domain string) (Site, error) {
+	return s.CreateSiteWithID(ctx, newID(siteIDLen), name, domain)
+}
+
+// CreateSiteWithID adds a new site with a chosen id, which ValidSiteID must accept. The public
+// demo uses it so its links stay the same each time it is seeded.
+func (s *Store) CreateSiteWithID(ctx context.Context, id, name, domain string) (Site, error) {
+	if !ValidSiteID(id) {
+		return Site{}, ErrSiteIDInvalid
+	}
 	name, domain, err := normalizeInput(name, domain)
 	if err != nil {
 		return Site{}, err
 	}
 
 	site := Site{
-		ID:        newID(siteIDLen),
+		ID:        id,
 		Name:      name,
 		Domain:    domain,
 		CreatedAt: time.Now().UTC(),

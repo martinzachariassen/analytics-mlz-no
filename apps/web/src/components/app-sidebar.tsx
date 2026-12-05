@@ -48,7 +48,7 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar"
 import { api, type User } from "@/lib/api"
-import { useRealtime, useSites } from "@/lib/queries"
+import { useDemo, useRealtime, useSites } from "@/lib/queries"
 import { useScope } from "@/lib/use-scope"
 
 export type View = { path: string; label: string; icon: LucideIcon }
@@ -205,6 +205,7 @@ function SitePicker() {
   const navigate = useNavigate()
   const sc = useScope()
   const sites = useSites()
+  const demo = useDemo()
   const site = sites.data?.find((option) => option.id === id)
   // Keep the current view when switching site, except settings, which belong to one site.
   const viewPath = id ? pathname.slice(`/sites/${id}`.length) : ""
@@ -247,14 +248,24 @@ function SitePicker() {
             <span className="text-xs text-fg-muted">{option.domain}</span>
           </DropdownMenuItem>
         ))}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => navigate("/sites?add=1")}>
-          <Plus />
-          Add site
-        </DropdownMenuItem>
+        {!demo && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => navigate("/sites?add=1")}>
+              <Plus />
+              Add site
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )
+}
+
+function providerLabel(user: User) {
+  if (user.provider === "github") return "GitHub"
+  if (user.demo) return "Public demo"
+  return "Local demo"
 }
 
 function UserMenu({
@@ -267,7 +278,6 @@ function UserMenu({
   const queryClient = useQueryClient()
   const { resolvedTheme, toggleTheme } = useTheme()
   const dark = resolvedTheme === "dark"
-  const github = user.provider === "github"
 
   async function logout() {
     try {
@@ -297,7 +307,7 @@ function UserMenu({
                   {user.login}
                 </span>
                 <span className="truncate text-xs text-fg-muted">
-                  {github ? "GitHub" : "Local demo"}
+                  {providerLabel(user)}
                 </span>
               </span>
               <ChevronsUpDown className="ml-auto text-fg-muted" />
@@ -314,11 +324,15 @@ function UserMenu({
               Keyboard shortcuts
               <Kbd className="ml-auto">?</Kbd>
             </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => void logout()}>
-              <LogOut />
-              Sign out
-            </DropdownMenuItem>
+            {!user.demo && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => void logout()}>
+                  <LogOut />
+                  Sign out
+                </DropdownMenuItem>
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarMenuItem>

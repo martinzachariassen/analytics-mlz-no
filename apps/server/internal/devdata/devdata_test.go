@@ -43,6 +43,39 @@ func TestSeed(t *testing.T) {
 	}
 }
 
+func TestShopHasConversions(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "shop.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	site, err := st.CreateSite(ctx, "Shop", "shop.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 11, 3, 14, 0, 0, 0, time.UTC)
+	o := Options{Days: 30, DailyVisits: 80, Hostname: "shop.example", Profile: Shop, Now: now, Location: time.UTC}
+	if _, err := Seed(ctx, st, site.ID, o); err != nil {
+		t.Fatal(err)
+	}
+
+	all := store.Range{From: now.AddDate(0, 0, -30), To: now}
+	rows, err := st.Breakdown(ctx, site.ID, all, "event", store.BreakdownOptions{Limit: store.MaxBreakdownLimit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	events := map[string]bool{}
+	for _, row := range rows {
+		events[row.Value] = true
+	}
+	for _, name := range []string{"add-to-cart", "checkout-complete", "subscribe"} {
+		if !events[name] {
+			t.Errorf("no %s events, got %v", name, events)
+		}
+	}
+}
+
 // TestSeedCoverage checks the data that makes each dashboard feature testable locally
 // (docs/development.md, "The demo data").
 func TestSeedCoverage(t *testing.T) {

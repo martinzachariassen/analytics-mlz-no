@@ -20,6 +20,7 @@ On this page:
 - [Logging](#logging)
 - [Litestream and the container](#litestream-and-the-container)
 - [Backup job](#backup-job)
+- [Public demo](#public-demo)
 - [Development only](#development-only)
 - [Settings the server refuses](#settings-the-server-refuses)
 - [Build arguments](#build-arguments)
@@ -153,6 +154,12 @@ on a schedule; see [deploy/gcp](../../deploy/gcp/README.md#backups).
 | `OFFSITE_BACKUP_DEST_DIR` | none | A local folder for the off-site copy, for tests. |
 | `BACKUP_EXPECT_DATA` | `0` | `1` makes an empty replica an error instead of "nothing to back up yet". Once a service has data, an empty replica means it was lost, and a backup that reports success would hide that. |
 
+## Public demo
+
+| Variable | Default | What it does and why |
+|---|---|---|
+| `DEMO` | off | `1` serves a public, read-only dashboard that anyone can open without signing in: every request is answered as the fixed user `demo`, and no session or cookie is created. Every `/api` request other than `GET` and `HEAD` is refused with `403 demo is read-only`, `/api/event` accepts no events, and the dashboard API is rate limited per client and per upstream address (`429`). Fill the database with `analytics seed -public`, which contains nothing but made-up sites. The server refuses it together with GitHub sign-in or `DEV_LOGIN`. `make demo` sets it. |
+
 ## Development only
 
 | Variable | Default | What it does and why |
@@ -173,6 +180,7 @@ The server checks these at startup and exits with the message shown.
 | GitHub sign-in is on and `PUBLIC_URL` is `http://` on a host other than localhost | `PUBLIC_URL must use https when sign-in is enabled` | The session cookie would travel unencrypted. |
 | `DEV_LOGIN=1` and `PUBLIC_URL` is not `http://` on localhost | `DEV_LOGIN=1 requires PUBLIC_URL on localhost` | Dev sign-in lets anyone in. |
 | `DEV_LOGIN=1` together with GitHub sign-in | `DEV_LOGIN=1 cannot be combined with GitHub sign-in` | A production setup must never also have the open door. |
+| `DEMO=1` together with GitHub sign-in or `DEV_LOGIN=1` | `DEMO=1 cannot be combined with GitHub sign-in or DEV_LOGIN=1` | A public demo must not have a way to sign in to anything. |
 | `LOG_LEVEL` is not one of the four levels | `LOG_LEVEL must be debug, info, warn or error` | A typo should not hide logs. |
 | A number setting is negative or not a number | `NAME must be a non-negative integer` | A typo should not turn a limit off. |
 | `REQUIRE_REPLICA=1` without `LITESTREAM_REPLICA_URL` (Docker image) | `REQUIRE_REPLICA=1 needs LITESTREAM_REPLICA_URL` | A server that must have a replica cannot run without one. |

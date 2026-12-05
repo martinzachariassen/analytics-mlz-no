@@ -5,7 +5,7 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { api, type GoalKind } from "@/lib/api"
 import { goalLabel } from "@/lib/goals"
-import { useGoals } from "@/lib/queries"
+import { useDemo, useGoals } from "@/lib/queries"
 
 /** Turns an event or a page into a goal, or says it already is one. */
 export function GoalButton({
@@ -19,6 +19,7 @@ export function GoalButton({
 }) {
   const queryClient = useQueryClient()
   const goals = useGoals(siteId)
+  const demo = useDemo()
   const create = useMutation({
     mutationFn: () => api.createGoal(siteId, { kind, value }),
     onSuccess: async (g) => {
@@ -28,7 +29,7 @@ export function GoalButton({
     onError: (err) => toast.error(err.message),
   })
 
-  if (!goals.data || value === "") return null
+  if (demo || !goals.data || value === "") return null
   if (goals.data.some((g) => g.kind === kind && g.value === value))
     return (
       <Button variant="outline" size="sm" disabled>

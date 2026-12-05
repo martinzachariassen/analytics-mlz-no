@@ -122,4 +122,13 @@ func TestQueriesLeaveOutEventsAheadOfNow(t *testing.T) {
 	if err != nil || visitors != 1 {
 		t.Fatalf("CurrentVisitors = %d, %v; want 1", visitors, err)
 	}
+
+	activity, err := st.SiteActivity(ctx, site.ID)
+	if err != nil || activity.LastEvent.After(now) {
+		t.Fatalf("SiteActivity = %+v, %v; want the last event no later than now", activity, err)
+	}
+	all, err := st.AllSiteActivity(ctx)
+	if err != nil || all[site.ID].LastEvent.After(now) {
+		t.Fatalf("AllSiteActivity = %+v, %v; want the last event no later than now", all, err)
+	}
 }

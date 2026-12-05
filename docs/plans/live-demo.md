@@ -114,7 +114,7 @@ Docs
 - [x] `seed -public` seeds a year back and a year ahead (`devdata.Options.Ahead`); growth levels
       off after today and the big spike comes back every four weeks, so "Last 30 days" always
       has one. `-live` is refused with `-public`.
-- [x] Every event query, and Realtime, stops at the current time.
+- [x] Every event query, Realtime and a site's last event stop at the current time.
 - [x] `store.Freeze` leaves WAL mode and vacuums; `store.OpenImmutable` opens the file with
       `mode=ro&immutable=1` and refuses one whose migrations differ from the binary's.
 - [x] With `DEMO=1`, `serve` opens the file immutable and runs no maintenance loop.

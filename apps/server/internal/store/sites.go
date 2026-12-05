@@ -265,8 +265,8 @@ func (s *Store) ListSites(ctx context.Context) ([]Site, error) {
 	return sites, rows.Err()
 }
 
-// Activity is when a site's oldest and newest stored events happened; both are zero when
-// it has none. It is read fresh on every call, unlike GetSite, so a waiting dashboard sees
+// Activity is when a site's oldest and newest stored events happened, up to now (the public
+// demo's file holds a year ahead); both are zero when it has none. It is read fresh on every call, unlike GetSite, so a waiting dashboard sees
 // the first event as soon as it is stored.
 type Activity struct {
 	FirstEvent time.Time
@@ -276,19 +276,20 @@ type Activity struct {
 // Each bound is a single seek on events_site_ts; SQLite only optimises a MIN or MAX that
 // stands alone, hence the two subqueries.
 const siteActivitySQL = `SELECT (SELECT MIN(ts) FROM events WHERE site_id = ?1),
-	(SELECT MAX(ts) FROM events WHERE site_id = ?1)`
+	(SELECT MAX(ts) FROM events WHERE site_id = ?1 AND ts <= ?2)`
 
 // The same two seeks per site, correlated, so the site list costs one query.
 const allSiteActivitySQL = `SELECT id,
 	(SELECT MIN(ts) FROM events WHERE site_id = sites.id),
-	(SELECT MAX(ts) FROM events WHERE site_id = sites.id)
+	(SELECT MAX(ts) FROM events WHERE site_id = sites.id AND ts <= ?1)
 	FROM sites`
 
 // SiteActivity returns the site's Activity.
 func (s *Store) SiteActivity(ctx context.Context, siteID string) (Activity, error) {
 	var first sql.NullInt64
 	var last sql.NullInt64
-	err := s.rdb.QueryRowContext(ctx, siteActivitySQL, siteID).Scan(&first, &last)
+	now := time.Now().UnixMilli()
+	err := s.rdb.QueryRowContext(ctx, siteActivitySQL, siteID, now).Scan(&first, &last)
 	if err != nil {
 		return Activity{}, err
 	}
@@ -297,7 +298,8 @@ func (s *Store) SiteActivity(ctx context.Context, siteID string) (Activity, erro
 
 // AllSiteActivity returns the Activity of every site, keyed by site id.
 func (s *Store) AllSiteActivity(ctx context.Context) (map[string]Activity, error) {
-	rows, err := s.rdb.QueryContext(ctx, allSiteActivitySQL)
+	now := time.Now().UnixMilli()
+	rows, err := s.rdb.QueryContext(ctx, allSiteActivitySQL, now)
 	if err != nil {
 		return nil, err
 	}

@@ -48,6 +48,10 @@ type Config struct {
 	// Only allowed when PUBLIC_URL points to localhost, and not together with GitHub.
 	DevLogin bool
 
+	// Demo serves a public, read-only dashboard without sign-in: every request is a fixed
+	// "demo" user, nothing can be changed and no events are accepted. Not with any sign-in.
+	Demo bool
+
 	// LogLevel is the lowest level that is logged: debug, info (default), warn or error.
 	LogLevel slog.Level
 }
@@ -68,6 +72,7 @@ func (c Config) LogValue() slog.Value {
 		slog.Bool("replica_sync", c.LitestreamSocket != ""),
 		slog.Bool("github", c.GitHubEnabled()),
 		slog.Bool("dev_login", c.DevLogin),
+		slog.Bool("demo", c.Demo),
 	)
 }
 
@@ -96,6 +101,7 @@ func read() (Config, error) {
 		GitHubClientSecret: os.Getenv("GITHUB_CLIENT_SECRET"),
 		AllowedGitHubUsers: splitList(os.Getenv("ALLOWED_GITHUB_USERS")),
 		DevLogin:           os.Getenv("DEV_LOGIN") == "1",
+		Demo:               os.Getenv("DEMO") == "1",
 		LitestreamSocket:   os.Getenv("LITESTREAM_SOCKET"),
 	}
 	var err error
@@ -140,6 +146,9 @@ func (c Config) validate() error {
 	// Sessions over plain HTTP would be sent without the Secure flag; only localhost is exempt.
 	if c.GitHubEnabled() && strings.HasPrefix(c.PublicURL, "http://") && !isLocalhost(c.PublicURL) {
 		return fmt.Errorf("PUBLIC_URL must use https when sign-in is enabled, got %q", c.PublicURL)
+	}
+	if c.Demo && (c.GitHubEnabled() || c.DevLogin) {
+		return errors.New("DEMO=1 cannot be combined with GitHub sign-in or DEV_LOGIN=1")
 	}
 	if !c.DevLogin {
 		return nil

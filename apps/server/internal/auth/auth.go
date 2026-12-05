@@ -85,8 +85,11 @@ type Service struct {
 	// LoopbackOnly restricts the sign-in routes to requests from the loopback interface.
 	// Set for the Dev provider, which signs anyone in.
 	LoopbackOnly bool
-	Log          *slog.Logger
-	Now          func() time.Time
+	// Demo serves every request as DemoUser, without sign-in, sessions or a cookie. The server
+	// makes the demo read-only; Provider must be nil.
+	Demo bool
+	Log  *slog.Logger
+	Now  func() time.Time
 }
 
 // Register adds the auth routes to mux.
@@ -115,6 +118,10 @@ func UserFrom(ctx context.Context) (store.User, bool) {
 // deleted. Sessions older than SessionRenewAfter are extended, but never past SessionMaxAge.
 func (s *Service) Require(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.Demo {
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), contextKey{}, DemoUser)))
+			return
+		}
 		token, ok := sessionToken(r)
 		if !ok {
 			httpx.Error(w, http.StatusUnauthorized, "not signed in")
@@ -332,11 +339,12 @@ func (s *Service) logout(w http.ResponseWriter, r *http.Request) {
 type userResponse struct {
 	Login    string `json:"login"`
 	Provider string `json:"provider"`
+	Demo     bool   `json:"demo,omitempty"`
 }
 
 func (s *Service) me(w http.ResponseWriter, r *http.Request) {
 	user, _ := UserFrom(r.Context())
-	httpx.WriteJSON(w, http.StatusOK, userResponse{Login: user.Login, Provider: user.Provider})
+	httpx.WriteJSON(w, http.StatusOK, userResponse{Login: user.Login, Provider: user.Provider, Demo: s.Demo})
 }
 
 // permit reports whether the account may sign in, and whether the entry that allows it

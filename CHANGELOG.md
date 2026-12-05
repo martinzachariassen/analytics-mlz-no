@@ -57,6 +57,9 @@ Version `0.1.0` was prepared on 4 November 2026 but never tagged, so this releas
   [deploy/gcp](deploy/gcp/README.md).
 - `make dev` runs the server, the dashboard and a demo site with two years of synthetic traffic
   and one-click sign-in.
+- `DEMO=1` serves a public, read-only dashboard without sign-in, and `analytics seed -public`
+  fills it with two made-up sites, a blog and a coffee shop. `make demo` runs it on
+  <http://localhost:8082>. See [configuration](docs/reference/configuration.md#public-demo).
 
 ### Security and supply chain
 

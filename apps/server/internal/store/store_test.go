@@ -105,6 +105,25 @@ func TestSiteNamesAndIDs(t *testing.T) {
 	}
 }
 
+func TestCreateSiteWithID(t *testing.T) {
+	ctx := context.Background()
+	st := openTemp(t)
+	site, err := st.CreateSiteWithID(ctx, "coffeeroasts", "Coffee", "coffee.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.GetSite(ctx, "coffeeroasts")
+	if err != nil || got.ID != site.ID || got.Name != "Coffee" {
+		t.Fatalf("GetSite = %+v, %v", got, err)
+	}
+	if _, err := st.CreateSiteWithID(ctx, "coffeeroast1", "x", "x.example"); !errors.Is(err, ErrSiteIDInvalid) {
+		t.Fatalf("id with a 1: err = %v, want ErrSiteIDInvalid", err)
+	}
+	if _, err := st.CreateSiteWithID(ctx, "coffeeroasts", "x", "y.example"); err == nil {
+		t.Fatal("duplicate id: want an error")
+	}
+}
+
 func TestMigrationsAreIdempotent(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "test.db")
 	for range 2 {

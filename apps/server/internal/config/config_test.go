@@ -44,6 +44,42 @@ func TestDevLogin(t *testing.T) {
 	}
 }
 
+func TestDemo(t *testing.T) {
+	cases := []struct {
+		name    string
+		env     map[string]string
+		wantErr string
+	}{
+		{"alone", nil, ""},
+		{"public host", map[string]string{"PUBLIC_URL": "https://demo.example.com"}, ""},
+		{"with dev login", map[string]string{"DEV_LOGIN": "1"}, "cannot be combined"},
+		{"with github", map[string]string{
+			"PUBLIC_URL": "https://demo.example.com", "GITHUB_CLIENT_ID": "id", "GITHUB_CLIENT_SECRET": "s", "ALLOWED_GITHUB_USERS": "me",
+		}, "cannot be combined"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			for _, k := range []string{"GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "ALLOWED_GITHUB_USERS", "DEV_LOGIN", "PUBLIC_URL"} {
+				t.Setenv(k, "")
+			}
+			t.Setenv("DEMO", "1")
+			for k, v := range c.env {
+				t.Setenv(k, v)
+			}
+			cfg, err := Load()
+			if c.wantErr == "" {
+				if err != nil || !cfg.Demo {
+					t.Fatalf("Load() = %+v, %v", cfg.Demo, err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+				t.Fatalf("Load() error = %v, want %q", err, c.wantErr)
+			}
+		})
+	}
+}
+
 func TestValidation(t *testing.T) {
 	cases := map[string]struct {
 		env     map[string]string

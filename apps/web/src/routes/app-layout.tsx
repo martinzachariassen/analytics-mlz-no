@@ -50,6 +50,7 @@ export function AppLayout() {
   }
 
   const dev = me.data.provider === "dev"
+  const demo = me.data.demo === true
   return (
     <SidebarProvider>
       <AppSidebar
@@ -61,6 +62,11 @@ export function AppLayout() {
         {dev && (
           <div className="border-b py-1 text-center text-[11px] text-fg-muted">
             Local development · demo data, automatic sign-in
+          </div>
+        )}
+        {demo && (
+          <div className="border-b py-1 text-center text-[11px] text-fg-muted">
+            Live demo · made-up sites and numbers, read-only
           </div>
         )}
         <Suspense

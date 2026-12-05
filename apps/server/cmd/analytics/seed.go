@@ -22,6 +22,9 @@ type demoGoal struct {
 }
 
 type demoSite struct {
+	// id is fixed for the public demo's sites, so links to them keep working after a re-seed.
+	// Empty draws a random one.
+	id      string
 	name    string
 	domain  string
 	profile *devdata.Profile
@@ -77,6 +80,35 @@ var demoSites = []demoSite{
 	},
 }
 
+// publicDemoSites are the made-up sites of the public demo (`seed -public`, DEMO=1): a blog and
+// a shop, with fictional domains under the reserved .example top-level domain.
+var publicDemoSites = []demoSite{
+	{
+		id:            "fjordwriting",
+		name:          "Fjord Labs Blog",
+		domain:        "fjordlabs.example",
+		weekdayVisits: 120,
+		profile:       devdata.Blog,
+		goals: []demoGoal{
+			{kind: "event", value: "newsletter-signup"},
+			{kind: "event", value: "contact-submit"},
+			{kind: "path", value: "/contact"},
+		},
+	},
+	{
+		id:            "coffeeroasts",
+		name:          "Nordlys Coffee",
+		domain:        "nordlyscoffee.example",
+		weekdayVisits: 200,
+		profile:       devdata.Shop,
+		goals: []demoGoal{
+			{kind: "event", value: "checkout-complete"},
+			{kind: "event", value: "subscribe"},
+			{kind: "path", value: "/products/*"},
+		},
+	},
+}
+
 const demoReadHeaderTimeout = 5 * time.Second
 
 // notifyContext is signal.NotifyContext; tests replace it to stop `seed -live` without a signal.
@@ -88,6 +120,7 @@ type seedFlags struct {
 	reset    bool
 	live     bool
 	demoAddr string
+	public   bool
 }
 
 // A seededSite is a demo site as it exists in the database, with the options used to fill it.
@@ -149,6 +182,7 @@ func parseSeedFlags(cfg config.Config, args []string) (seedFlags, error) {
 	reset := flagSet.Bool("reset", false, "delete the demo sites and their events first (requires DEV_LOGIN=1)")
 	live := flagSet.Bool("live", false, "after seeding, keep adding visits as they happen until interrupted")
 	demoAddr := flagSet.String("demo", "", "with -live, also serve the demo page on this address, such as 127.0.0.1:8081")
+	public := flagSet.Bool("public", false, "seed the public demo's two made-up sites instead of the development sites")
 	_ = flagSet.Parse(args)
 
 	if *reset && !cfg.DevLogin {
@@ -157,6 +191,9 @@ func parseSeedFlags(cfg config.Config, args []string) (seedFlags, error) {
 	if *demoAddr != "" && !*live {
 		return seedFlags{}, errors.New("seed -demo needs -live")
 	}
+	if *demoAddr != "" && *public {
+		return seedFlags{}, errors.New("seed -demo tracks a development site and cannot be combined with -public")
+	}
 
 	flags := seedFlags{
 		days:     *days,
@@ -164,6 +201,7 @@ func parseSeedFlags(cfg config.Config, args []string) (seedFlags, error) {
 		reset:    *reset,
 		live:     *live,
 		demoAddr: *demoAddr,
+		public:   *public,
 	}
 	return flags, nil
 }
@@ -178,8 +216,13 @@ func seedDemoSites(ctx context.Context, st *store.Store, cfg config.Config, flag
 		existingByDomain[site.Domain] = site
 	}
 
-	seeded := make([]seededSite, 0, len(demoSites))
-	for _, demo := range demoSites {
+	sites := demoSites
+	if flags.public {
+		sites = publicDemoSites
+	}
+
+	seeded := make([]seededSite, 0, len(sites))
+	for _, demo := range sites {
 		options := seedOptions(demo, flags)
 
 		existing, exists := existingByDomain[demo.domain]
@@ -246,7 +289,7 @@ func keepDemoSite(ctx context.Context, st *store.Store, cfg config.Config, flags
 }
 
 func createDemoSite(ctx context.Context, st *store.Store, demo demoSite, options devdata.Options) (string, error) {
-	site, err := st.CreateSite(ctx, demo.name, demo.domain)
+	site, err := createSite(ctx, st, demo)
 	if err != nil {
 		return "", err
 	}
@@ -272,6 +315,13 @@ func createDemoSite(ctx context.Context, st *store.Store, demo demoSite, options
 	fmt.Printf("Seeded %s (%s, %s) with %d events over %d days in %.1fs.\n",
 		demo.name, site.ID, demo.domain, count, options.Days, time.Since(started).Seconds())
 	return site.ID, nil
+}
+
+func createSite(ctx context.Context, st *store.Store, demo demoSite) (store.Site, error) {
+	if demo.id == "" {
+		return st.CreateSite(ctx, demo.name, demo.domain)
+	}
+	return st.CreateSiteWithID(ctx, demo.id, demo.name, demo.domain)
 }
 
 // sendLiveVisits keeps adding visits to the active demo sites, and serves the demo page if a

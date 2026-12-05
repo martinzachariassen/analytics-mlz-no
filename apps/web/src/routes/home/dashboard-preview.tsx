@@ -1,4 +1,8 @@
+import { ArrowRight } from "lucide-react"
+
 import { Delta } from "@/components/delta"
+
+import { DEMO_SHOP, demoLink } from "./links"
 
 const VISITORS_PER_DAY = [
   42, 48, 45, 60, 55, 50, 64, 70, 66, 61, 75, 82, 78, 90,
@@ -36,22 +40,61 @@ const KPIS = [
 
 const TOP_SOURCES = [
   { name: "google.com", barPercent: 82, visitors: "1,204" },
-  { name: "news.ycombinator.com", barPercent: 54, visitors: "788" },
-  { name: "github.com", barPercent: 31, visitors: "452" },
+  { name: "instagram.com", barPercent: 54, visitors: "788" },
+  { name: "facebook.com", barPercent: 31, visitors: "452" },
 ]
 
-/** A static picture of the dashboard, so visitors know what they will get. Not real data. */
-export function DashboardPreview() {
+/**
+ * A picture of the dashboard, so visitors know what they will get. Not real data. With a demo,
+ * it is named after the demo's shop and opens that site in the demo.
+ */
+export function DashboardPreview({ demoURL }: { demoURL?: string }) {
+  if (!demoURL) {
+    return (
+      <div
+        aria-hidden
+        className="pointer-events-none overflow-hidden rounded-brand border border-border-strong bg-surface shadow-(--shadow-pop) select-none"
+      >
+        <PreviewBody siteName="example.com" status="12 online" />
+      </div>
+    )
+  }
   return (
-    <div
-      aria-hidden
-      className="pointer-events-none overflow-hidden rounded-brand border border-border-strong bg-surface shadow-(--shadow-pop) select-none"
+    <a
+      href={demoLink(demoURL, DEMO_SHOP)}
+      data-mlz-event="demo-open"
+      data-mlz-event-position="preview"
+      className="group block overflow-hidden rounded-brand border border-border-strong bg-surface shadow-(--shadow-pop) transition-[border-color,translate] select-none hover:-translate-y-0.5 hover:border-accent motion-reduce:transition-none motion-reduce:hover:translate-y-0"
     >
+      <span className="sr-only">
+        Open the Nordlys Coffee dashboard in the live demo
+      </span>
+      <PreviewBody siteName="Nordlys Coffee" status="Live demo" />
+      <span
+        aria-hidden
+        className="flex items-center justify-between border-t bg-tint px-5 py-3 text-sm font-medium text-accent-deep"
+      >
+        Open this dashboard
+        <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
+      </span>
+    </a>
+  )
+}
+
+function PreviewBody({
+  siteName,
+  status,
+}: {
+  siteName: string
+  status: string
+}) {
+  return (
+    <div aria-hidden>
       <div className="flex items-center justify-between border-b px-5 py-4">
-        <span className="display text-[26px]">example.com</span>
+        <span className="display text-[26px]">{siteName}</span>
         <span className="eyebrow flex items-center gap-2 text-fg">
           <span className="size-1.5 rounded-full bg-accent-deep" />
-          12 online
+          {status}
         </span>
       </div>
       <PreviewKpis />

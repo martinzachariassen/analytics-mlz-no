@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { ApiError, api } from "@/lib/api"
 import { useMe } from "@/lib/queries"
 import { loadTracker, trackPageview } from "@/lib/tracking"
+import { DOCS, REPO } from "@/routes/home/links"
 
 /**
  * Authenticated shell: a collapsible sidebar (sites and views) next to the
@@ -36,6 +37,32 @@ function DemoTracking() {
   }, [tracking, pathname])
 
   return null
+}
+
+/** Says what the demo is, and leads to the project, the only thing a visitor can do next. */
+function DemoBanner() {
+  return (
+    <div className="border-b px-4 py-1 text-center text-[11px] text-fg-muted">
+      Live demo of{" "}
+      <a
+        href={REPO}
+        data-mlz-event="demo-exit"
+        data-mlz-event-position="banner-project"
+        className="font-medium text-accent-deep hover:underline"
+      >
+        mlz analytics
+      </a>{" "}
+      · made-up sites and numbers, read-only ·{" "}
+      <a
+        href={`${DOCS}/self-hosting.md`}
+        data-mlz-event="demo-exit"
+        data-mlz-event-position="banner-self-host"
+        className="font-medium text-accent-deep hover:underline"
+      >
+        Self-host it
+      </a>
+    </div>
+  )
 }
 
 export function AppLayout() {
@@ -88,11 +115,7 @@ export function AppLayout() {
           </div>
         )}
         {demo && <DemoTracking />}
-        {demo && (
-          <div className="border-b py-1 text-center text-[11px] text-fg-muted">
-            Live demo · made-up sites and numbers, read-only
-          </div>
-        )}
+        {demo && <DemoBanner />}
         <Suspense
           fallback={
             <>

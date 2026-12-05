@@ -40,7 +40,7 @@ export function Hero({ signIn }: { signIn: SignInOptions }) {
         <Facts />
       </div>
       <div className="rise" style={riseOrder(5)}>
-        <DashboardPreview />
+        <DashboardPreview demoURL={signIn.demoURL} />
       </div>
     </section>
   )

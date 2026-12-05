@@ -51,11 +51,11 @@ export function HomePage() {
         <HowItWorks />
         <CountingVisitors />
         <WhatIsStored />
-        <DashboardQuestions />
+        <DashboardQuestions demoURL={signIn.demoURL} />
         <SelfHost />
         <Limits />
         <Faq />
-        <ClosingCall />
+        <ClosingCall demoURL={signIn.demoURL} />
       </main>
       <Footer />
     </div>

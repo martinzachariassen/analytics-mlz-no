@@ -1,15 +1,28 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { act, cleanup, render, screen } from "@testing-library/react"
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
 import { createMemoryRouter, RouterProvider } from "react-router"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { ThemeProvider } from "@/components/theme-provider"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { resetTracker } from "@/lib/tracking"
 import { AppLayout } from "@/routes/app-layout"
 import { mockFetch } from "@/test/render"
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  resetTracker()
+  for (const script of document.querySelectorAll("script")) script.remove()
+})
+
+const config = {
+  providers: ["github"],
+  public_url: "https://stats.example.com",
+  tracking: { script: "https://t.example.com/api/script.js", site: "abc" },
+}
+const trackerScript = () =>
+  document.querySelector('script[src="https://t.example.com/api/script.js"]')
 
 function renderApp(routes: Record<string, unknown>) {
   mockFetch(routes)
@@ -43,6 +56,27 @@ const serverError = () =>
   new Response(JSON.stringify({ error: "boom" }), { status: 503 })
 
 describe("AppLayout", () => {
+  it("never loads the tracking script for a signed-in user", async () => {
+    renderApp({
+      "/api/auth/me": user,
+      "/api/auth/config": config,
+      "/api/sites": [],
+    })
+    expect(await screen.findByText("Page content")).toBeTruthy()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(trackerScript()).toBeNull()
+  })
+
+  it("loads the tracking script on the public demo", async () => {
+    renderApp({
+      "/api/auth/me": { login: "demo", provider: "demo", demo: true },
+      "/api/auth/config": config,
+      "/api/sites": [],
+    })
+    expect(await screen.findByText("Page content")).toBeTruthy()
+    await waitFor(() => expect(trackerScript()).toBeTruthy())
+  })
+
   it("keeps the app when a background re-check of the user fails", async () => {
     const routes: Record<string, unknown> = {
       "/api/auth/me": user,

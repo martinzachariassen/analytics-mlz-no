@@ -16,6 +16,11 @@ BIN=data/bin/analytics
 # ADDR keeps the API on loopback only.
 export DATABASE_PATH=data/dev.db PUBLIC_URL="$WEB_URL" DEV_LOGIN=1 GITHUB_CLIENT_ID='' GITHUB_CLIENT_SECRET=''
 export ADDR="127.0.0.1:$API_PORT"
+# The landing page counts its visitors in "Landing page (local)" (a fixed id from `seed`) and
+# links to `make demo`. It is counted on landing.localhost only: the site matches that host,
+# and a signed-in visitor is never counted.
+LANDING_URL="http://landing.localhost:$WEB_PORT"
+export TRACKER_SCRIPT_URL="$API_URL/api/script.js" TRACKER_SITE_ID=devfrontpage DEMO_URL="http://demo.localhost:8082"
 
 if [ -t 1 ]; then
   bold=$'\e[1m' dim=$'\e[2m' red=$'\e[31m' reset=$'\e[0m'
@@ -131,6 +136,7 @@ row() { printf '  %s%-10s%s %-38s %s\n' "$bold" "$1" "$reset" "$2" "$3"; }
   row API "$API_URL" "$version, health $API_URL/healthz   pid ${pids[0]}"
   row Tracker "$API_URL/api/script.js" ""
   row "Demo site" "$DEMO_URL" "real events to Fjord Labs Blog (demo), plus live visits   pid ${pids[2]}"
+  row Landing "$LANDING_URL" "signed out, counted in Landing page (local)"
   row Database "$DATABASE_PATH" "SQLite, $(du -h "$DATABASE_PATH" | cut -f1 | tr -d ' ')"
   row Sign-in "one click, as \"dev\"" "DEV_LOGIN=1, loopback only"
   row Binds "$ADDR (API), 127.0.0.1:$DEMO_PORT (demo)" "localhost:$WEB_PORT (Vite); nothing is reachable from the network"

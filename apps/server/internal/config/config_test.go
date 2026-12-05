@@ -80,6 +80,48 @@ func TestDemo(t *testing.T) {
 	}
 }
 
+func TestTracking(t *testing.T) {
+	cases := []struct {
+		name       string
+		env        map[string]string
+		wantErr    string
+		wantOrigin string
+	}{
+		{"off", nil, "", ""},
+		{"on", map[string]string{"TRACKER_SCRIPT_URL": "https://t.example.com/api/script.js", "TRACKER_SITE_ID": "abcdefghijkm"}, "", "https://t.example.com"},
+		{"local", map[string]string{"TRACKER_SCRIPT_URL": "http://127.0.0.1:8080/api/script.js", "TRACKER_SITE_ID": "abcdefghijkm"}, "", "http://127.0.0.1:8080"},
+		{"script alone", map[string]string{"TRACKER_SCRIPT_URL": "https://t.example.com/api/script.js"}, "set together", ""},
+		{"site alone", map[string]string{"TRACKER_SITE_ID": "abcdefghijkm"}, "set together", ""},
+		{"script not a URL", map[string]string{"TRACKER_SCRIPT_URL": "javascript:alert(1)", "TRACKER_SITE_ID": "abcdefghijkm"}, "TRACKER_SCRIPT_URL must be", ""},
+		{"script host breaks a policy", map[string]string{"TRACKER_SCRIPT_URL": "https://t.example.com;script-src*/x.js", "TRACKER_SITE_ID": "abcdefghijkm"}, "TRACKER_SCRIPT_URL must be", ""},
+		{"demo url", map[string]string{"DEMO_URL": "https://demo.example.com"}, "", ""},
+		{"demo url not a URL", map[string]string{"DEMO_URL": "demo.example.com"}, "DEMO_URL must be", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			for _, k := range []string{"DEMO_URL", "TRACKER_SCRIPT_URL", "TRACKER_SITE_ID"} {
+				t.Setenv(k, "")
+			}
+			for k, v := range c.env {
+				t.Setenv(k, v)
+			}
+			cfg, err := Load()
+			if c.wantErr == "" {
+				if err != nil {
+					t.Fatalf("Load() error = %v", err)
+				}
+				if got := cfg.TrackerOrigin(); got != c.wantOrigin {
+					t.Errorf("TrackerOrigin() = %q, want %q", got, c.wantOrigin)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+				t.Fatalf("Load() error = %v, want %q", err, c.wantErr)
+			}
+		})
+	}
+}
+
 func TestValidation(t *testing.T) {
 	cases := map[string]struct {
 		env     map[string]string

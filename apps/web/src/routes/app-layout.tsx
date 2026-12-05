@@ -1,4 +1,5 @@
-import { Suspense, useCallback, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
+import { Suspense, useCallback, useEffect, useState } from "react"
 import { Navigate, Outlet, useLocation } from "react-router"
 
 import { AppSidebar } from "@/components/app-sidebar"
@@ -8,13 +9,35 @@ import { PageHeader } from "@/components/page-header"
 import { ShortcutsDialog, useShortcutsKey } from "@/components/shortcuts-dialog"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ApiError } from "@/lib/api"
+import { ApiError, api } from "@/lib/api"
 import { useMe } from "@/lib/queries"
+import { loadTracker, trackPageview } from "@/lib/tracking"
 
 /**
  * Authenticated shell: a collapsible sidebar (sites and views) next to the
  * page. Sends visitors without a session to the home page.
  */
+/**
+ * Counts page views on the public demo, one per route. Its own component so the signed-in
+ * dashboard, which never renders it, cannot load the script.
+ */
+function DemoTracking() {
+  const { pathname } = useLocation()
+  const config = useQuery({
+    queryKey: ["auth-config"],
+    queryFn: api.authConfig,
+  })
+  const tracking = config.data?.tracking
+
+  useEffect(() => {
+    if (!tracking) return
+    loadTracker(tracking)
+    trackPageview(pathname)
+  }, [tracking, pathname])
+
+  return null
+}
+
 export function AppLayout() {
   const location = useLocation()
   const me = useMe()
@@ -64,6 +87,7 @@ export function AppLayout() {
             Local development · demo data, automatic sign-in
           </div>
         )}
+        {demo && <DemoTracking />}
         {demo && (
           <div className="border-b py-1 text-center text-[11px] text-fg-muted">
             Live demo · made-up sites and numbers, read-only

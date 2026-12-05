@@ -4,7 +4,7 @@ A public, read-only copy of the dashboard with two made-up sites full of data, l
 landing page, so anyone can click through it without signing in. Visits to the landing page and
 the demo are counted in the mlz.no dashboard; the signed-in dashboard is never tracked.
 
-Status: PR 1 in progress on `feat/demo-mode`. Tick the boxes as the work lands.
+Status: PR 1 in review (#99); PR 2 in progress on `feat/demo-link-tracking`. Tick the boxes as the work lands.
 
 ## Decisions
 
@@ -52,7 +52,7 @@ Dashboard
 Local
 
 - [x] `make demo`: embed the dashboard, seed a fresh `data/demo.db`, run `serve` with `DEMO=1`
-      on `http://localhost:8082` with live visits.
+      on `http://demo.localhost:8082` with live visits.
 
 Docs
 
@@ -65,38 +65,43 @@ Docs
 
 Configuration
 
-- [ ] `/api/auth/config` returns `demo_url` and `tracking: {script, site}`, from `DEMO_URL`,
-      `TRACKER_SCRIPT_URL` and `TRACKER_SITE_ID`. Empty means no link and no tracking.
+- [x] `/api/auth/config` returns `demo_url` and `tracking: {script, site}`, from `DEMO_URL`,
+      `TRACKER_SCRIPT_URL` and `TRACKER_SITE_ID`. Empty means no link and no tracking. The URLs
+      must be `http(s)` with a plain host, because they end up in links and in the CSP.
 
 Landing page
 
-- [ ] A "Try the live demo" button in the hero and the header, with `data-mlz-event="demo-open"`.
-- [ ] The sign-in button gets `data-mlz-event="sign-in"`; GitHub links count as outbound links
+- [x] A "Try the live demo" button in the hero and a "Live demo" link in the header, with
+      `data-mlz-event="demo-open"` and `data-mlz-event-position`.
+- [x] The sign-in buttons get `data-mlz-event="sign-in"`; GitHub links count as outbound links
       on their own.
 
 Tracking
 
-- [ ] The tracker is loaded with `data-auto="false"`, and only after `/api/auth/me` has
+- [x] The tracker is loaded with `data-auto="false"`, and only after `/api/auth/me` has
       answered 401. Page views are sent by hand from `HomePage`.
-- [ ] Sign-in leaves through GitHub and comes back with a full page load on `/sites`, where the
-      tracker is never loaded. A test checks that no signed-in route sends anything.
-- [ ] In the demo, one page view per route with stable paths such as
-      `/sites/nordlys-coffee/pages`, and a few click events: `demo-filter`, `demo-period`,
-      `demo-report`.
-- [ ] CSP: `https://t.mlz.no` in `script-src` and `connect-src`, in `apps/web/firebase.json`
-      and in `apps/server/internal/web/web.go` (built from configuration there).
+- [x] Sign-in leaves through GitHub and comes back with a full page load on `/sites`, where the
+      tracker is never loaded. Tests check that a signed-in user never loads the script, on the
+      home page or in the dashboard.
+- [x] In the demo, one page view per route. The paths are stable because the site ids are fixed
+      (`/sites/coffeeroasts/pages`). Click events: `demo-period` and `demo-filter`. A report is a
+      route, so a page view already counts it; no `demo-report`.
+- [x] CSP: the binary adds the tracker's origin to `script-src` and `connect-src`
+      (`apps/server/internal/web/web.go`). `firebase.json` is unchanged: analytics.mlz.no loads
+      the script from its own origin, `https://analytics.mlz.no/api/script.js`.
 
 Local
 
-- [ ] `make dev` seeds two more sites, "Landing page (local)" and "Live demo (local)". No name
-      may contain another demo site's name, because the e2e tests find sites by name.
-- [ ] The landing page on :5173 and `make demo` on :8082 send to them with
-      `data-allow-localhost="true"`.
+- [x] `make dev` seeds two more sites with fixed ids: "Landing page (local)" (`devfrontpage`,
+      `landing.localhost`) and "Live demo (local)" (`devdemosite2`, `demo.localhost`).
+- [x] The landing page on <http://landing.localhost:5173> and `make demo` on
+      <http://demo.localhost:8082> send to them with `data-allow-localhost="true"`. Separate
+      `.localhost` hosts, because an event only counts for the site whose domain matches its host.
 
 Docs
 
-- [ ] `docs/reference/configuration.md` (the three variables), `docs/privacy.md` if the
-      landing page's own counting needs a line, `CHANGELOG.md`.
+- [x] `docs/reference/configuration.md` (the three variables), `docs/privacy.md`,
+      `docs/development.md`, `docs/reference/cli.md`, `CHANGELOG.md`.
 
 ## PR 3 – `feat(deploy): host the demo at demo.mlz.no`
 
@@ -114,6 +119,9 @@ Docs
 - [ ] Create two sites in the production dashboard: `analytics.mlz.no` and `demo.mlz.no`.
       `mlz.no` also matches every subdomain, so these need their own site ids to stay out of
       mlz.no's numbers.
-- [ ] Set `DEMO_URL`, `TRACKER_SCRIPT_URL` and `TRACKER_SITE_ID` on both services.
+- [ ] Set `DEMO_URL`, `TRACKER_SCRIPT_URL` and `TRACKER_SITE_ID` on both services. On
+      analytics.mlz.no the script URL is `https://analytics.mlz.no/api/script.js` (same origin,
+      so `firebase.json` needs no change); on demo.mlz.no any prod host works, such as
+      `https://t.mlz.no/api/script.js`.
 - [ ] Check that a visit to the landing page and to the demo shows up, and that a signed-in
       session sends nothing.

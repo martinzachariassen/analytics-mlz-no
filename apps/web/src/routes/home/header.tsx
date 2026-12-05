@@ -10,7 +10,7 @@ import { REPO } from "./links"
 import type { SignInOptions } from "./sign-in"
 
 export function Header({ signIn }: { signIn: SignInOptions }) {
-  const { github, dev, loginURL } = signIn
+  const { github, dev, loginURL, demoURL } = signIn
   const preferredProvider = dev ? "dev" : "github"
 
   return (
@@ -34,6 +34,16 @@ export function Header({ signIn }: { signIn: SignInOptions }) {
         >
           Self-host
         </a>
+        {demoURL && (
+          <a
+            href={demoURL}
+            data-mlz-event="demo-open"
+            data-mlz-event-position="header"
+            className="text-fg-secondary hover:text-fg max-sm:hidden"
+          >
+            Live demo
+          </a>
+        )}
         <a
           href={REPO}
           aria-label="Source code on GitHub"
@@ -44,7 +54,13 @@ export function Header({ signIn }: { signIn: SignInOptions }) {
         <ThemeToggle />
         {(dev || github) && (
           <Button asChild size="sm" variant="outline">
-            <a href={loginURL(preferredProvider)}>Sign in</a>
+            <a
+              href={loginURL(preferredProvider)}
+              data-mlz-event="sign-in"
+              data-mlz-event-position="header"
+            >
+              Sign in
+            </a>
           </Button>
         )}
       </nav>

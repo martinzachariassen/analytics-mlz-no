@@ -12,6 +12,7 @@ import {
   periodRange,
   timeZone,
 } from "@/lib/period"
+import { trackEvent } from "@/lib/tracking"
 
 const OPS: FilterOp[] = ["is", "is_not", "contains"]
 
@@ -142,20 +143,24 @@ export function useScope() {
 
   const actions = useMemo(
     () => ({
-      setPeriod: (period: Period) =>
+      setPeriod: (period: Period) => {
+        trackEvent("demo-period", { period })
         update((query) => {
           query.set("period", period)
           query.delete("from")
           query.delete("to")
           query.delete("interval")
-        }),
-      setCustom: (from: string, to: string) =>
+        })
+      },
+      setCustom: (from: string, to: string) => {
+        trackEvent("demo-period", { period: "custom" })
         update((query) => {
           query.set("period", "custom")
           query.set("from", from)
           query.set("to", to)
           query.delete("interval")
-        }),
+        })
+      },
       setCompare: (compare: Compare | undefined) =>
         update((query) => {
           if (compare === "previous") query.delete("compare")
@@ -163,7 +168,8 @@ export function useScope() {
         }),
       setInterval: (interval: Interval) =>
         update((query) => query.set("interval", interval)),
-      addFilter: (filter: Filter) =>
+      addFilter: (filter: Filter) => {
+        trackEvent("demo-filter", { dim: filter.dim })
         update((query) => {
           // One filter per dimension and operator: a new value replaces it.
           const keep = query.getAll("f").filter((raw) => {
@@ -175,7 +181,8 @@ export function useScope() {
           for (const raw of [...keep, encodeFilter(filter)]) {
             query.append("f", raw)
           }
-        }),
+        })
+      },
       removeFilter: (filter: Filter) =>
         update((query) => {
           const keep = query

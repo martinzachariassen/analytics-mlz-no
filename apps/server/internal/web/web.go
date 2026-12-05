@@ -36,29 +36,42 @@ func staticFiles() fs.FS {
 	return sub
 }
 
-var contentSecurityPolicy = strings.Join([]string{
-	"default-src 'self'",
-	"script-src 'self' 'sha256-imIZm+vS/8092bJs21Seuk58M7RwafPNWLC/cToyPoI='",
-	"style-src 'self' 'unsafe-inline'",
-	"img-src 'self' data:",
-	"font-src 'self'",
-	"connect-src 'self'",
-	"object-src 'none'",
-	"base-uri 'self'",
-	"form-action 'self'",
-	"frame-ancestors 'none'",
-}, "; ")
+// contentSecurityPolicy allows the tracking script at trackerOrigin, when there is one, to load
+// and to send its events (TRACKER_SCRIPT_URL); everything else stays on the dashboard's origin.
+func contentSecurityPolicy(trackerOrigin string) string {
+	scripts := "'self' 'sha256-imIZm+vS/8092bJs21Seuk58M7RwafPNWLC/cToyPoI='"
+	connect := "'self'"
+	if trackerOrigin != "" {
+		scripts += " " + trackerOrigin
+		connect += " " + trackerOrigin
+	}
+	return strings.Join([]string{
+		"default-src 'self'",
+		"script-src " + scripts,
+		"style-src 'self' 'unsafe-inline'",
+		"img-src 'self' data:",
+		"font-src 'self'",
+		"connect-src " + connect,
+		"object-src 'none'",
+		"base-uri 'self'",
+		"form-action 'self'",
+		"frame-ancestors 'none'",
+	}, "; ")
+}
 
-// headers are the ones firebase.json sets on every dashboard response, HSTS excepted: the
-// server's own middleware adds that whenever PUBLIC_URL is https.
-var headers = [][2]string{
-	{"Cache-Control", "no-cache"},
-	{"X-Content-Type-Options", "nosniff"},
-	{"X-Robots-Tag", "noindex, nofollow"},
-	{"Referrer-Policy", "strict-origin-when-cross-origin"},
-	{"X-Frame-Options", "DENY"},
-	{"Permissions-Policy", "camera=(), microphone=(), geolocation=(), browsing-topics=()"},
-	{"Content-Security-Policy", contentSecurityPolicy},
+// pageHeaders are the ones firebase.json sets on every dashboard response, HSTS excepted: the
+// server's own middleware adds that whenever PUBLIC_URL is https. firebase.json loads the
+// tracking script from its own origin, so it has no tracker origin.
+func pageHeaders(trackerOrigin string) [][2]string {
+	return [][2]string{
+		{"Cache-Control", "no-cache"},
+		{"X-Content-Type-Options", "nosniff"},
+		{"X-Robots-Tag", "noindex, nofollow"},
+		{"Referrer-Policy", "strict-origin-when-cross-origin"},
+		{"X-Frame-Options", "DENY"},
+		{"Permissions-Policy", "camera=(), microphone=(), geolocation=(), browsing-topics=()"},
+		{"Content-Security-Policy", contentSecurityPolicy(trackerOrigin)},
+	}
 }
 
 // immutable are the folders whose file names carry a content hash, so they can be cached for good.
@@ -87,11 +100,13 @@ type file struct {
 }
 
 // Handler serves the dashboard in fsys, or returns nil when fsys has no index.html.
-func Handler(fsys fs.FS) http.Handler {
+// trackerOrigin is config.Config.TrackerOrigin.
+func Handler(fsys fs.FS, trackerOrigin string) http.Handler {
 	files, err := loadFiles(fsys)
 	if err != nil || files["index.html"] == nil {
 		return nil
 	}
+	headers := pageHeaders(trackerOrigin)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
 		f := files[name]

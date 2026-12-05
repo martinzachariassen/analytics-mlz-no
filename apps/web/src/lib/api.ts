@@ -1,6 +1,8 @@
 // Typed client for the Go API (see docs/reference/api.md). All requests are same-origin:
 // Vite proxies /api in development and Firebase Hosting rewrites it in production.
 
+import type { Tracking } from "@/lib/tracking"
+
 export class ApiError extends Error {
   readonly status: number
   constructor(status: number, message: string) {
@@ -45,6 +47,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     // retrying will not fix; the SyntaxError's "Unexpected token <" would mean nothing to a user.
     throw new ApiError(res.status, "The server sent an unexpected response")
   }
+}
+
+export type AuthConfig = {
+  providers: string[]
+  public_url: string
+  /** Where "Try the live demo" goes; absent hides it. */
+  demo_url?: string
+  /** The script the landing page and the demo count their visitors with; absent loads none. */
+  tracking?: Tracking
 }
 
 /** `demo` is set on the public, read-only demo, where nothing can be changed. */
@@ -179,8 +190,7 @@ function query(s: Partial<Scope>, extra: Params = {}): string {
 const site = (id: string) => `/api/sites/${encodeURIComponent(id)}`
 
 export const api = {
-  authConfig: () =>
-    request<{ providers: string[]; public_url: string }>("/api/auth/config"),
+  authConfig: () => request<AuthConfig>("/api/auth/config"),
   me: () => request<User>("/api/auth/me"),
   logout: () =>
     request<void>("/api/auth/logout", { method: "POST", body: "{}" }),

@@ -48,6 +48,7 @@ Ctrl+C stops all three.
 | Dashboard | <http://localhost:5173> | Vite dev server; proxies `/api` to the API |
 | API | `http://127.0.0.1:8080` | `analytics serve`; health check on `/healthz`, tracker on `/api/script.js` |
 | Demo site | <http://localhost:8081> | A small page that loads the real tracker and sends events to the blog demo site |
+| Landing page | <http://landing.localhost:5173> | The landing page while signed out, counted in "Landing page (local)" the way mlz.no counts analytics.mlz.no |
 
 Everything binds to loopback, so nothing is reachable from the network. Sign-in is one click as
 the user `dev`: `make dev` sets `DEV_LOGIN=1`. The server only accepts that with a `PUBLIC_URL`
@@ -68,14 +69,16 @@ only the dashboard on :5173.
 
 `make demo` runs [`scripts/demo.sh`](../scripts/demo.sh): it builds the dashboard into the
 server, seeds a fresh `data/demo.db` with `analytics seed -public`, and serves it with `DEMO=1` on
-<http://localhost:8082> while live visits keep arriving. It is the same read-only dashboard as the
+<http://demo.localhost:8082> while live visits keep arriving. It is the same read-only dashboard as the
 hosted demo: no sign-in, two made-up sites, nothing can be changed
-([configuration](reference/configuration.md#public-demo)). It can run next to `make dev`.
+([configuration](reference/configuration.md#landing-page-and-public-demo)). It can run next to `make dev`,
+and then its page views and clicks are counted in "Live demo (local)", the way demo.mlz.no is
+counted in production. The landing page links to it.
 
 ### The demo data
 
-`analytics seed` ([`seed.go`](../apps/server/cmd/analytics/seed.go)) creates four demo sites
-and fills them from [`internal/devdata`](../apps/server/internal/devdata/devdata.go) with a
+`analytics seed` ([`seed.go`](../apps/server/cmd/analytics/seed.go)) creates six demo sites
+and fills four of them from [`internal/devdata`](../apps/server/internal/devdata/devdata.go) with a
 fixed random seed, so two fresh seeds look the same. Then `seed -live` keeps adding visits, so
 Realtime always has something to show.
 
@@ -85,6 +88,8 @@ Realtime always has something to show.
 | Fjord Labs Docs (demo) | `docs.localhost` | A second traffic profile, a `search` event with many values, wildcard goals |
 | Old Portfolio (demo) | `old.localhost` | Went quiet 45 days ago: a trend that stops, an empty Realtime |
 | Side Project (demo) | `side.localhost` | No events at all: the "Waiting for the first event" screen |
+| Landing page (local) | `landing.localhost` | Real page views and clicks from the landing page on <http://landing.localhost:5173> |
+| Live demo (local) | `demo.localhost` | Real page views and clicks from `make demo`, while `make dev` runs |
 
 A short tour of what to click:
 

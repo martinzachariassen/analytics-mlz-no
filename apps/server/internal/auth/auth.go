@@ -88,8 +88,25 @@ type Service struct {
 	// Demo serves every request as DemoUser, without sign-in, sessions or a cookie. The server
 	// makes the demo read-only; Provider must be nil.
 	Demo bool
-	Log  *slog.Logger
-	Now  func() time.Time
+	// DemoURL and Tracking are passed on to the landing page and the demo; see config.Config.
+	DemoURL  string
+	Tracking Tracking
+	Log      *slog.Logger
+	Now      func() time.Time
+}
+
+// Tracking is the script the landing page and the public demo count their visitors with.
+// The zero value loads none.
+type Tracking struct {
+	Script string `json:"script"`
+	Site   string `json:"site"`
+}
+
+type configResponse struct {
+	Providers []string  `json:"providers"`
+	PublicURL string    `json:"public_url"`
+	DemoURL   string    `json:"demo_url,omitempty"`
+	Tracking  *Tracking `json:"tracking,omitempty"`
 }
 
 // Register adds the auth routes to mux.
@@ -188,11 +205,19 @@ func renewal(now time.Time, sess store.Session) time.Time {
 // dashboard may be served on other hosts too (a tracker alias, the web.app address), but the
 // state cookie must be set on the host the provider redirects back to: PUBLIC_URL.
 func (s *Service) config(w http.ResponseWriter, _ *http.Request) {
-	providers := []string{}
-	if s.Provider != nil {
-		providers = append(providers, s.Provider.Name())
+	response := configResponse{
+		Providers: []string{},
+		PublicURL: s.PublicURL,
+		DemoURL:   s.DemoURL,
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"providers": providers, "public_url": s.PublicURL})
+	if s.Provider != nil {
+		response.Providers = append(response.Providers, s.Provider.Name())
+	}
+	if s.Tracking.Script != "" {
+		tracking := s.Tracking
+		response.Tracking = &tracking
+	}
+	httpx.WriteJSON(w, http.StatusOK, response)
 }
 
 // login starts the OAuth flow. Any existing session is ended first, so a stale cookie is

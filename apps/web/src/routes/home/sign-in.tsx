@@ -7,6 +7,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { api } from "@/lib/api"
+import type { Tracking } from "@/lib/tracking"
 
 import { REPO } from "./links"
 
@@ -35,6 +36,9 @@ export type SignInOptions = {
   /** Local development (DEV_LOGIN=1): one click, no account needed. */
   dev: boolean
   loginURL: (provider: string) => string
+  /** The public demo, when the server names one (DEMO_URL). */
+  demoURL?: string
+  tracking?: Tracking
 }
 
 export function useSignInOptions(): SignInOptions {
@@ -57,6 +61,8 @@ export function useSignInOptions(): SignInOptions {
     github: providers.includes("github"),
     dev: providers.includes("dev"),
     loginURL,
+    demoURL: config.data?.demo_url,
+    tracking: config.data?.tracking,
   }
 }
 
@@ -67,7 +73,7 @@ function authErrorMessage(code: string): string {
 export function SignIn({ options }: { options: SignInOptions }) {
   const [params] = useSearchParams()
   const authError = params.get("auth_error")
-  const { github, dev, loginURL } = options
+  const { github, dev, loginURL, demoURL } = options
   const noProviderConfigured = options.isSuccess && !github && !dev
 
   return (
@@ -104,10 +110,26 @@ export function SignIn({ options }: { options: SignInOptions }) {
             </a>
           </Button>
         )}
+        {demoURL && (
+          <Button asChild size="lg" className="group">
+            <a
+              href={demoURL}
+              data-mlz-event="demo-open"
+              data-mlz-event-position="hero"
+            >
+              Try the live demo
+              <ArrowRight className="transition-transform group-hover:translate-x-0.5" />
+            </a>
+          </Button>
+        )}
         {github && (
-          <Button asChild size="lg">
+          <Button asChild size="lg" variant={demoURL ? "outline" : "default"}>
             {/* Full page navigation: the server redirects to GitHub. */}
-            <a href={loginURL("github")}>
+            <a
+              href={loginURL("github")}
+              data-mlz-event="sign-in"
+              data-mlz-event-position="hero"
+            >
               <GitHubIcon />
               Sign in with GitHub
             </a>

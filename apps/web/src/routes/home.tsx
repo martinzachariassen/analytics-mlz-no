@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query"
+import { useEffect } from "react"
 import { Navigate } from "react-router"
 
-import { api } from "@/lib/api"
+import { ApiError, api } from "@/lib/api"
+import { loadTracker, trackPageview } from "@/lib/tracking"
 
 import { ClosingCall } from "./home/closing-call"
 import { CountingVisitors } from "./home/counting-visitors"
@@ -23,6 +25,16 @@ import { WhatIsStored } from "./home/what-is-stored"
 export function HomePage() {
   const me = useQuery({ queryKey: ["me"], queryFn: api.me, retry: false })
   const signIn = useSignInOptions()
+  // Only a visitor the server has said is not signed in is counted: a signed-in user is on
+  // their way to the dashboard, and a failed check proves nothing.
+  const signedOut = me.error instanceof ApiError && me.error.status === 401
+  const tracking = signIn.tracking
+
+  useEffect(() => {
+    if (!signedOut || !tracking) return
+    loadTracker(tracking)
+    trackPageview("/")
+  }, [signedOut, tracking])
 
   if (me.isSuccess) return <Navigate to="/sites" replace />
 

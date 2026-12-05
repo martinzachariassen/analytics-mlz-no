@@ -35,13 +35,13 @@ func get(t *testing.T, h http.Handler, path string, header map[string]string) *h
 }
 
 func TestHandlerWithoutBuild(t *testing.T) {
-	if Handler(fstest.MapFS{".gitkeep": {}}) != nil {
+	if Handler(fstest.MapFS{".gitkeep": {}}, "") != nil {
 		t.Fatal("a build without index.html must not serve a dashboard")
 	}
 }
 
 func TestRouting(t *testing.T) {
-	h := Handler(dist)
+	h := Handler(dist, "")
 	for path, want := range map[string]string{
 		"/":                 "<title>app</title>",
 		"/sites/abc/pages":  "<title>app</title>",
@@ -63,9 +63,9 @@ func TestRouting(t *testing.T) {
 }
 
 func TestHeaders(t *testing.T) {
-	h := Handler(dist)
+	h := Handler(dist, "")
 	w := get(t, h, "/sites/abc", nil)
-	for _, kv := range headers {
+	for _, kv := range pageHeaders("") {
 		if got := w.Header().Get(kv[0]); got != kv[1] {
 			t.Errorf("%s = %q, want %q", kv[0], got, kv[1])
 		}
@@ -88,7 +88,7 @@ func TestHeaders(t *testing.T) {
 }
 
 func TestGzipAndETag(t *testing.T) {
-	h := Handler(dist)
+	h := Handler(dist, "")
 	w := get(t, h, "/assets/index-abc.js", map[string]string{"Accept-Encoding": "gzip"})
 	if w.Header().Get("Content-Encoding") != "gzip" || w.Header().Get("Vary") != "Accept-Encoding" {
 		t.Fatalf("headers = %v", w.Header())
@@ -143,8 +143,8 @@ func TestMatchesFirebaseHosting(t *testing.T) {
 					got = append(got, [2]string{kv.Key, kv.Value})
 				}
 			}
-			if !slices.Equal(got, headers) {
-				t.Errorf("headers for ** differ from firebase.json:\n got %v\nwant %v", headers, got)
+			if !slices.Equal(got, pageHeaders("")) {
+				t.Errorf("headers for ** differ from firebase.json:\n got %v\nwant %v", pageHeaders(""), got)
 			}
 		case len(hdr.Headers) == 1 && hdr.Headers[0].Key == "Cache-Control" && hdr.Headers[0].Value == immutableCache:
 			dir := strings.TrimSuffix(strings.TrimPrefix(hdr.Source, "/"), "**")
@@ -156,7 +156,7 @@ func TestMatchesFirebaseHosting(t *testing.T) {
 		}
 	}
 
-	h := Handler(dist)
+	h := Handler(dist, "")
 	for _, rw := range cfg.Hosting.Rewrites {
 		if rw.Destination == "" {
 			continue // the /api/** rewrite to Cloud Run; the server answers /api itself
@@ -172,5 +172,19 @@ func TestMatchesFirebaseHosting(t *testing.T) {
 		if w := get(t, h, path, nil); w.Body.String() != string(want.Data) {
 			t.Errorf("rewrite %s -> %s: GET %s served %q", rw.Source, rw.Destination, path, w.Body)
 		}
+	}
+}
+
+func TestTrackerOriginInPolicy(t *testing.T) {
+	h := Handler(dist, "https://t.example.com")
+	w := get(t, h, "/", nil)
+	csp := w.Header().Get("Content-Security-Policy")
+	for _, directive := range []string{"connect-src 'self' https://t.example.com", "https://t.example.com;"} {
+		if !strings.Contains(csp, directive) {
+			t.Errorf("Content-Security-Policy %q lacks %q", csp, directive)
+		}
+	}
+	if !strings.Contains(csp, "script-src 'self' 'sha256-") {
+		t.Errorf("Content-Security-Policy %q lost the inline script hash", csp)
 	}
 }

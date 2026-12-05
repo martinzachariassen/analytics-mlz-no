@@ -59,7 +59,10 @@ Version `0.1.0` was prepared on 4 November 2026 but never tagged, so this releas
   and one-click sign-in.
 - `DEMO=1` serves a public, read-only dashboard without sign-in, and `analytics seed -public`
   fills it with two made-up sites, a blog and a coffee shop. `make demo` runs it on
-  <http://localhost:8082>. See [configuration](docs/reference/configuration.md#public-demo).
+  <http://demo.localhost:8082>. See [configuration](docs/reference/configuration.md#landing-page-and-public-demo).
+- `DEMO_URL` adds "Try the live demo" to the landing page. With `TRACKER_SCRIPT_URL` and
+  `TRACKER_SITE_ID`, the landing page (for visitors who are not signed in) and the public demo
+  count their own page views and a few clicks; the signed-in dashboard is never tracked.
 
 ### Security and supply chain
 

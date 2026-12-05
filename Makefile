@@ -45,8 +45,8 @@ dev:
 dev-reset:
 	rm -f data/dev.db data/dev.db-wal data/dev.db-shm
 
-# The public demo on http://demo.localhost:8082: read-only, no sign-in, two made-up sites with
-# live visits, seeded fresh into data/demo.db each time.
+# The public demo on http://demo.localhost:8082: read-only, no sign-in, two made-up sites,
+# seeded fresh into data/demo.db each time with a year of traffic ahead, and opened immutable.
 demo:
 	@./scripts/demo.sh
 

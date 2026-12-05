@@ -339,7 +339,7 @@ func (a *API) realtime(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	now := a.now()
 
-	visitors, err := a.Store.CurrentVisitors(ctx, site.ID, now.Add(-realtimeWindow))
+	visitors, err := a.Store.CurrentVisitors(ctx, site.ID, now.Add(-realtimeWindow), now)
 	if err != nil {
 		a.internal(w, "realtime", err)
 		return

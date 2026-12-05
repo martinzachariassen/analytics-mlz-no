@@ -76,6 +76,66 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	return s, nil
 }
 
+// OpenImmutable opens a database file that nothing may change, for the public demo. SQLite reads
+// it without locks, a write-ahead log or a shared-memory file, and refuses every write, so a bug
+// in demo mode cannot change it. No migrations run: the file must have been made by this
+// binary's migrations and finished with Freeze.
+func OpenImmutable(ctx context.Context, path string) (*Store, error) {
+	_, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+
+	db, err := openPool(ctx, immutableDSN(path), readConns)
+	if err != nil {
+		return nil, err
+	}
+
+	s := &Store{db: db, rdb: db}
+	err = s.checkMigrated(ctx)
+	if err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+// Freeze finishes a database file for OpenImmutable: it leaves write-ahead log mode, which an
+// immutable file cannot be read in, and rebuilds the file without free pages.
+func Freeze(ctx context.Context, path string) error {
+	_, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+
+	params := url.Values{}
+	params.Set("mode", "rw")
+	db, err := sql.Open("sqlite", "file:"+path+"?"+params.Encode())
+	if err != nil {
+		return err
+	}
+	defer func() { _ = db.Close() }()
+	db.SetMaxOpenConns(1)
+
+	_, err = db.ExecContext(ctx, `PRAGMA journal_mode = DELETE`)
+	if err != nil {
+		return fmt.Errorf("leave WAL mode: %w", err)
+	}
+	_, err = db.ExecContext(ctx, `VACUUM`)
+	if err != nil {
+		return fmt.Errorf("vacuum: %w", err)
+	}
+	return db.Close()
+}
+
+func immutableDSN(path string) string {
+	params := url.Values{}
+	params.Set("mode", "ro")
+	params.Set("immutable", "1")
+	params.Add("_pragma", "query_only(1)")
+	return "file:" + path + "?" + params.Encode()
+}
+
 func writerDSN(path string) string {
 	params := url.Values{}
 	params.Add("_pragma", "journal_mode(WAL)")
@@ -272,6 +332,39 @@ func (s *Store) migrate(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// checkMigrated fails unless exactly the embedded migrations have been applied, so a file
+// that cannot be migrated is never served with a schema the code does not expect.
+func (s *Store) checkMigrated(ctx context.Context) error {
+	files, err := fs.Glob(migrationsFS, "migrations/*.sql")
+	if err != nil {
+		return err
+	}
+
+	var applied int
+	err = s.rdb.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&applied)
+	if err != nil {
+		return fmt.Errorf("not an analytics database: %w", err)
+	}
+
+	for _, file := range files {
+		version, err := migrationVersion(filepath.Base(file))
+		if err != nil {
+			return err
+		}
+		done, err := s.migrationApplied(ctx, version)
+		if err != nil {
+			return err
+		}
+		if !done {
+			return fmt.Errorf("migration %s has not been applied; seed the file again with this version", filepath.Base(file))
+		}
+	}
+	if applied != len(files) {
+		return fmt.Errorf("the file has %d migrations and this version has %d; seed the file again with this version", applied, len(files))
 	}
 	return nil
 }

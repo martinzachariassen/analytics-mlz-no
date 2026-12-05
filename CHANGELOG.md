@@ -58,7 +58,9 @@ Version `0.1.0` was prepared on 4 November 2026 but never tagged, so this releas
 - `make dev` runs the server, the dashboard and a demo site with two years of synthetic traffic
   and one-click sign-in.
 - `DEMO=1` serves a public, read-only dashboard without sign-in, and `analytics seed -public`
-  fills it with two made-up sites, a blog and a coffee shop. `make demo` runs it on
+  fills it with two made-up sites, a blog and a coffee shop, from a year back to a year ahead. The
+  server opens that file immutable and never counts an event before its time, so the demo stays
+  current for a year without writing anything. `make demo` runs it on
   <http://demo.localhost:8082>. See [configuration](docs/reference/configuration.md#landing-page-and-public-demo).
 - `DEMO_URL` adds "Try the live demo" to the landing page. With `TRACKER_SCRIPT_URL` and
   `TRACKER_SITE_ID`, the landing page (for visitors who are not signed in) and the public demo

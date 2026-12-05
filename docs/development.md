@@ -68,8 +68,10 @@ only the dashboard on :5173.
 ### The public demo
 
 `make demo` runs [`scripts/demo.sh`](../scripts/demo.sh): it builds the dashboard into the
-server, seeds a fresh `data/demo.db` with `analytics seed -public`, and serves it with `DEMO=1` on
-<http://demo.localhost:8082> while live visits keep arriving. It is the same read-only dashboard as the
+server, seeds a fresh `data/demo.db` with `analytics seed -public` (about half a minute), and serves
+it with `DEMO=1` on <http://demo.localhost:8082>. The file holds a year of traffic back and a year
+ahead, and the server opens it immutable: nothing writes to it while the demo runs, yet Realtime has
+visitors, because traffic ahead shows up as its time comes. It is the same read-only dashboard as the
 hosted demo: no sign-in, two made-up sites, nothing can be changed
 ([configuration](reference/configuration.md#landing-page-and-public-demo)). It can run next to `make dev`,
 and then its page views and clicks are counted in "Live demo (local)", the way demo.mlz.no is

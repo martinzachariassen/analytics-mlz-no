@@ -259,7 +259,7 @@ feature is described on the [development](../development.md#the-demo-data) page.
 analytics seed                          # create the demo sites if they are missing
 analytics seed -days 90 -scale 0.2      # less history, less traffic
 DEV_LOGIN=1 analytics seed -reset       # delete the demo sites and create them again
-analytics seed -public                  # the public demo's two sites instead
+analytics seed -public                  # the public demo's file: two sites, a year back and a year ahead
 ```
 
 ```text
@@ -269,11 +269,11 @@ Created Side Project (demo) (rynfnk4ya9cu, side.localhost) without events, to sh
 
 | Flag | Default | Meaning |
 |---|---|---|
-| `-days` | `730` | Days of history |
+| `-days` | `730`, or `365` with `-public` | Days of history |
 | `-scale` | `1` | Multiplies the amount of traffic |
 | `-reset` | off | Deletes the demo sites and their events first, then creates them again. Refused unless `DEV_LOGIN=1`, which the server only allows on localhost, so it cannot wipe a production database by accident |
-| `-live` | off | After seeding, keeps adding visits as they happen until you press <kbd>Ctrl+C</kbd>, so the **Realtime** view has visitors |
-| `-public` | off | Seeds the [public demo](configuration.md#landing-page-and-public-demo)'s sites instead: Fjord Labs Blog (`fjordlabs.example`) and Nordlys Coffee (`nordlyscoffee.example`), a shop with a cart, a checkout and goals. Their site ids are fixed, `fjordwriting` and `coffeeroasts`, so links into the demo keep working after a re-seed |
+| `-live` | off | After seeding, keeps adding visits as they happen until you press <kbd>Ctrl+C</kbd>, so the **Realtime** view has visitors. Refused with `-public` |
+| `-public` | off | Seeds the [public demo](configuration.md#landing-page-and-public-demo)'s sites instead: Fjord Labs Blog (`fjordlabs.example`) and Nordlys Coffee (`nordlyscoffee.example`), a shop with a cart, a checkout and goals. Their site ids are fixed, `fjordwriting` and `coffeeroasts`, so links into the demo keep working after a re-seed. It also seeds a year of traffic ahead, which no query counts before its time, and then freezes the file (no write-ahead log, no free pages) so `DEMO=1` can open it immutable. Seed a fresh file with each release: the server refuses a file whose migrations do not match its own |
 | `-demo` | none | With `-live`, also serves a demo page on this address, such as `127.0.0.1:8081`, that loads the real tracking script and sends events to the first demo site. Refused without `-live` or with `-public` |
 
 The demo sites are found by domain (`localhost`, `docs.localhost`, `old.localhost`,

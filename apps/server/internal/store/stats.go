@@ -236,11 +236,11 @@ func (s *Store) Histogram(ctx context.Context, siteID string, r Range, f Filters
 	return counts, rows.Err()
 }
 
-// CurrentVisitors counts distinct visitors with activity since t.
-func (s *Store) CurrentVisitors(ctx context.Context, siteID string, since time.Time) (int64, error) {
+// CurrentVisitors counts distinct visitors with activity from since up to and including until.
+func (s *Store) CurrentVisitors(ctx context.Context, siteID string, since, until time.Time) (int64, error) {
 	var visitors int64
 	err := s.rdb.QueryRowContext(ctx,
-		`SELECT COUNT(DISTINCT visitor_id) FROM events WHERE site_id = ? AND ts >= ?`,
-		siteID, since.UnixMilli()).Scan(&visitors)
+		`SELECT COUNT(DISTINCT visitor_id) FROM events WHERE site_id = ? AND ts >= ? AND ts <= ?`,
+		siteID, since.UnixMilli(), until.UnixMilli()).Scan(&visitors)
 	return visitors, err
 }

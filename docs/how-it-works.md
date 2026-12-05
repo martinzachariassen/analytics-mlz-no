@@ -474,6 +474,7 @@ Things this project does not do on purpose.
   allowlisted user sees every site. Host one instance per team.
 - **Public share links.** Every reader is a signed-in user; a token-based read path would add an
   unauthenticated surface with no one to serve. The public demo (`DEMO=1`) is not one: it is a
-  separate instance whose database holds only made-up sites, with no sign-in at all.
+  separate instance whose database holds only made-up sites, with no sign-in at all, and whose
+  file it opens immutable.
 - **Several instances.** SQLite and Litestream assume one writer. Scaling up the one machine is
   the way to grow.

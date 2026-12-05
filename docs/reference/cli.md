@@ -18,6 +18,7 @@ On this page:
 - [`events purge`](#events-purge)
 - [`sessions revoke`](#sessions-revoke)
 - [`db check`](#db-check)
+- [`db strip-salts`](#db-strip-salts)
 - [`seed`](#seed)
 - [`version`](#version)
 - [Help, errors and exit codes](#help-errors-and-exit-codes)
@@ -32,6 +33,7 @@ On this page:
 | `analytics events purge -site ID -from TIME -to TIME [-path PATH]` | Deletes a site's events in a time window |
 | `analytics sessions revoke [-user LOGIN]` | Signs one dashboard user, or everyone, out everywhere |
 | `analytics db check [-path FILE]` | Checks that a database file is sound, without changing it |
+| `analytics db strip-salts [-path FILE]` | Removes the visitor salts from a copy of the database |
 | `analytics seed [-days N] [-scale X] [-reset] [-live [-demo ADDR]]` | Fills a development database with demo sites |
 | `analytics version` | Prints the version |
 
@@ -67,7 +69,8 @@ Two cautions:
 
 - Opening the database applies any migrations the binary has and the database lacks. Run the
   same version as the server, or a newer command changes the schema under an older server.
-  `db check` is the exception: it never writes.
+  `db check` and `db strip-salts` are the exceptions: they apply no migrations, and `db check`
+  never writes.
 - On a host without a shell next to the database, such as Cloud Run, use the dashboard or the
   [API](api.md) instead: **Settings** adds sites and
   [`POST /api/sites/{id}/purge`](api.md#deleting-events) deletes spam.
@@ -221,6 +224,30 @@ SQLite reports, `not an analytics database`, or that the file does not exist. Th
 ([`deploy/docker/backup.sh`](../../deploy/docker/backup.sh)) runs it on every restored copy before
 upload, so a damaged database fails the job instead of becoming a backup. Run it on a backup file
 before you restore from it.
+
+## `db strip-salts`
+
+Deletes the visitor salts from a database file and rebuilds the file with `VACUUM`, so no copy of
+a salt is left in it. Run it on a copy, never on the database a server is using: it applies no
+migrations and does not coordinate with a running server.
+
+```sh
+analytics db strip-salts -path backup.db
+```
+
+```text
+backup.db: salts removed
+```
+
+| Flag | Required | Meaning |
+|---|---|---|
+| `-path` | no | The file to strip. Defaults to `DATABASE_PATH` |
+
+The backup job ([`deploy/docker/backup.sh`](../../deploy/docker/backup.sh)) runs it on every
+restored copy before upload. Backups are kept for months, and with a day's salt anyone holding the
+backup could recompute that day's visitor ids
+([privacy](../privacy.md#the-daily-salt)). The cost: a server restored from a backup creates a new
+salt, so visitors already counted that day are counted again.
 
 ## `seed`
 

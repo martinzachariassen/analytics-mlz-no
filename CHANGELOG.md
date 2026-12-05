@@ -68,7 +68,10 @@ Version `0.1.0` was prepared on 4 November 2026 but never tagged, so this releas
   the release image carries an SBOM, and the image and binaries carry signed build provenance
   (`gh attestation verify`).
 - Deleted rows are overwritten with zeros (`secure_delete`), so yesterday's salt does not linger
-  in the database file.
+  in free space in the database file. Backups hold no salt at all: `backup.sh` removes it from
+  every copy with the new `analytics db strip-salts`. The write-ahead log and the Litestream
+  replica can hold an old salt for up to about two days; [privacy](docs/privacy.md#where-an-old-salt-can-still-be)
+  lists every copy.
 - Report vulnerabilities privately, as described in the [security policy](.github/SECURITY.md).
 
 [Unreleased]: https://github.com/martinzachariassen/analytics-mlz-no/commits/main

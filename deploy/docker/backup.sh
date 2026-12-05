@@ -8,7 +8,9 @@
 # itself were damaged or deleted, these files still restore with a plain `gunzip`.
 #
 # Every restored copy must pass `analytics db check` (SQLite's quick_check plus the schema)
-# before it is uploaded, so a damaged database fails the job instead of becoming a backup.
+# before it is uploaded, so a damaged database fails the job instead of becoming a backup. Its
+# visitor salts are then removed (`analytics db strip-salts`): backups are kept for months, and
+# with a day's salt anyone holding one could recompute that day's visitor ids.
 #
 # Uploads to BACKUP_BUCKET with the service account of the Cloud Run Job (metadata server).
 # With OFFSITE_BACKUP_BUCKET set, daily backups also go to that bucket, which lives in another
@@ -44,6 +46,10 @@ if [ "$(head -c 15 "$tmp/analytics.db")" != "SQLite format 3" ]; then
 fi
 if ! analytics db check -path "$tmp/analytics.db"; then
   echo "backup: restored database failed the integrity check" >&2
+  exit 1
+fi
+if ! analytics db strip-salts -path "$tmp/analytics.db"; then
+  echo "backup: could not remove the visitor salts" >&2
   exit 1
 fi
 

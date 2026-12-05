@@ -185,6 +185,39 @@ func quickCheck(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
+// StripSalts deletes the visitor salts from the database file at path and rebuilds the file, so
+// no copy of a salt is left in it. The backup job runs it on each restored copy: a backup kept
+// for months must not let anyone recompute that day's visitor ids. A server restored from such a
+// copy creates a new salt, and visitors already counted that day are counted again.
+func StripSalts(ctx context.Context, path string) error {
+	_, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+
+	params := url.Values{}
+	params.Set("mode", "rw")
+	params.Add("_pragma", "secure_delete(1)")
+	db, err := sql.Open("sqlite", "file:"+path+"?"+params.Encode())
+	if err != nil {
+		return err
+	}
+	defer func() { _ = db.Close() }()
+	db.SetMaxOpenConns(1)
+
+	_, err = db.ExecContext(ctx, `DELETE FROM salts`)
+	if err != nil {
+		return fmt.Errorf("delete salts: %w", err)
+	}
+	// VACUUM writes a fresh copy of every live page, so the deleted salt survives neither in
+	// free pages nor in the write-ahead log, which is checkpointed and removed on close.
+	_, err = db.ExecContext(ctx, `VACUUM`)
+	if err != nil {
+		return fmt.Errorf("vacuum: %w", err)
+	}
+	return db.Close()
+}
+
 // Close closes the database.
 func (s *Store) Close() error {
 	if s.rdb != s.db {

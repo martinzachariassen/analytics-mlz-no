@@ -6,6 +6,7 @@
 //	analytics events purge -site ID -from 2026-11-01 -to 2026-11-02 [-path /x]   delete spam
 //	analytics sessions revoke [-user LOGIN]   sign a user (or everyone) out everywhere
 //	analytics db check [-path FILE]           verify a database file (backup.sh runs it on every backup)
+//	analytics db strip-salts [-path FILE]     remove the visitor salts from a backup copy
 //	analytics seed [-days 730] [-scale 1] [-reset] [-live [-demo ADDR]]   demo sites with synthetic data for local development
 //	analytics version                         print the version
 package main

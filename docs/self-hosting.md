@@ -274,7 +274,8 @@ replica with `REQUIRE_REPLICA=1` refuses to start, and that an existing database
 overwritten by the replica. [`test-backup.sh`](../deploy/docker/test-backup.sh) kills the server
 without warning and checks that every answered event is in the replica, then checks the
 standalone backup script [`backup.sh`](../deploy/docker/backup.sh). That script writes gzipped
-copies to a Google Cloud bucket and is used by the reference deployment.
+copies to a Google Cloud bucket and is used by the reference deployment. Its copies hold no
+visitor salt ([privacy](privacy.md#where-an-old-salt-can-still-be)), and the test checks that too.
 
 ## Upgrading
 

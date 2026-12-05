@@ -71,8 +71,8 @@ Requests from bots are answered but nothing is stored
 The `salts` table holds one random 32-byte salt and the UTC day it belongs to. When a new UTC day
 starts, the server creates a new salt and deletes every other one in the same transaction
 ([`Store.SaltForDay`](../apps/server/internal/store/events.go)). SQLite overwrites deleted rows
-with zeros (`secure_delete`), so the old salt does not linger in free space in the file. The
-server's maintenance run does this just after midnight UTC, even when no event arrives
+with zeros (`secure_delete`), so the old salt does not linger in free space in the database
+file. The server's maintenance run does this just after midnight UTC, even when no event arrives
 ([`maintenance.go`](../apps/server/cmd/analytics/maintenance.go)).
 
 Without yesterday's salt, nobody can recompute yesterday's visitor ids, so the same person cannot
@@ -80,9 +80,21 @@ be linked across days and the IP address cannot be recovered from the hash. The 
 comes back tomorrow counts as a new visitor. [How it works](how-it-works.md#visitors-and-visits) explains what that
 means for the numbers.
 
-> [!NOTE]
-> A backup or a replica holds the database as it was when it was taken, salt included. Restrict
-> access to backups as you would to the database itself.
+### Where an old salt can still be
+
+A deleted salt is gone from the database file at once, but copies of the file outlive it for a
+while. Whoever can read one of them can recompute that day's visitor ids, and by trying every IP
+address, find the address behind one. Protect them as you protect the database.
+
+| Copy | How long yesterday's salt can survive in it |
+|---|---|
+| The write-ahead log (`analytics.db-wal`) next to the database | Until later writes overwrite its older frames, usually minutes |
+| The Litestream replica | About two days: Litestream takes a snapshot every 24 hours and keeps each for 24 hours |
+| Backups written by [`backup.sh`](../deploy/docker/backup.sh) | Never: it removes the salts from every copy before upload ([`db strip-salts`](reference/cli.md#db-strip-salts)) |
+| A copy you make yourself, such as a file copied from the volume | As long as you keep it. Run `analytics db strip-salts -path FILE` on it first |
+
+Restoring a backup without a salt costs a little accuracy: the server creates a new salt, and
+visitors already counted that day are counted again.
 
 ## Dashboard users and the session cookie
 

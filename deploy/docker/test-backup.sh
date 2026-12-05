@@ -108,7 +108,21 @@ for copy in out/hourly out/daily offsite/daily; do
     echo "FAIL: expected $EVENTS events in $copy, got $count" >&2
     exit 1
   fi
+  salts=$(sqlite3 "$work/o/backup.db" 'SELECT count(*) FROM salts')
+  if [ "$salts" -ne 0 ]; then
+    echo "FAIL: $copy still holds $salts visitor salt(s)" >&2
+    exit 1
+  fi
 done
+
+echo "==> the replica holds today's salt, so the backups above really removed it"
+docker run --rm -v "$replica:/replica" --entrypoint sh "$IMAGE" -c '
+  litestream restore -o /tmp/r.db file:///replica >/dev/null 2>&1 && cat /tmp/r.db' > "$work/o/replica.db"
+salts=$(sqlite3 "$work/o/replica.db" 'SELECT count(*) FROM salts')
+if [ "$salts" -ne 1 ]; then
+  echo "FAIL: expected 1 salt in the replica, got $salts; the check above proves nothing" >&2
+  exit 1
+fi
 
 echo "==> a damaged database must fail the check backup.sh runs before uploading"
 docker run --rm -v "$replica:/replica" --entrypoint sh "$IMAGE" -c '
@@ -120,4 +134,4 @@ docker run --rm -v "$replica:/replica" --entrypoint sh "$IMAGE" -c '
   ! analytics db check -path /tmp/a.db >/dev/null 2>&1' ||
   { echo "FAIL: analytics db check passed a damaged database" >&2; exit 1; }
 
-echo "OK: every backup, off-site copy included, has all $EVENTS events, sent right before a SIGKILL"
+echo "OK: every backup, off-site copy included, has all $EVENTS events, sent right before a SIGKILL, and no salt"

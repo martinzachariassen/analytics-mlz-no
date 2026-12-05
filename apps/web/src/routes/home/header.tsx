@@ -18,7 +18,10 @@ export function Header({ signIn }: { signIn: SignInOptions }) {
       <Link to="/">
         <Wordmark />
       </Link>
-      <nav aria-label="Main" className="flex items-center gap-5 text-sm">
+      <nav
+        aria-label="Main"
+        className="flex items-center gap-4 text-sm sm:gap-5"
+      >
         {dev && (
           <span className="eyebrow max-sm:hidden">Local development</span>
         )}
@@ -30,6 +33,8 @@ export function Header({ signIn }: { signIn: SignInOptions }) {
         </a>
         <a
           href="#self-host"
+          data-mlz-event="self-host"
+          data-mlz-event-position="header"
           className="text-fg-secondary hover:text-fg max-md:hidden"
         >
           Self-host
@@ -39,7 +44,7 @@ export function Header({ signIn }: { signIn: SignInOptions }) {
             href={demoURL}
             data-mlz-event="demo-open"
             data-mlz-event-position="header"
-            className="text-fg-secondary hover:text-fg max-sm:hidden"
+            className="font-medium text-fg hover:text-accent-deep"
           >
             Live demo
           </a>
@@ -53,15 +58,14 @@ export function Header({ signIn }: { signIn: SignInOptions }) {
         </a>
         <ThemeToggle />
         {(dev || github) && (
-          <Button asChild size="sm" variant="outline">
-            <a
-              href={loginURL(preferredProvider)}
-              data-mlz-event="sign-in"
-              data-mlz-event-position="header"
-            >
-              Sign in
-            </a>
-          </Button>
+          <a
+            href={loginURL(preferredProvider)}
+            data-mlz-event="sign-in"
+            data-mlz-event-position="header"
+            className="text-fg-secondary hover:text-fg"
+          >
+            Sign in
+          </a>
         )}
       </nav>
     </header>

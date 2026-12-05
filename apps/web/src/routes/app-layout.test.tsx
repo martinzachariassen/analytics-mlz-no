@@ -65,6 +65,7 @@ describe("AppLayout", () => {
     expect(await screen.findByText("Page content")).toBeTruthy()
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(trackerScript()).toBeNull()
+    expect(screen.queryByRole("link", { name: "Self-host it" })).toBeNull()
   })
 
   it("loads the tracking script on the public demo", async () => {
@@ -75,6 +76,9 @@ describe("AppLayout", () => {
     })
     expect(await screen.findByText("Page content")).toBeTruthy()
     await waitFor(() => expect(trackerScript()).toBeTruthy())
+    const selfHost = screen.getByRole("link", { name: "Self-host it" })
+    expect(selfHost.getAttribute("href")).toContain("/docs/self-hosting.md")
+    expect(selfHost.dataset.mlzEvent).toBe("demo-exit")
   })
 
   it("keeps the app when a background re-check of the user fails", async () => {

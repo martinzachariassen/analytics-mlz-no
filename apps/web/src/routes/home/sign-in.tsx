@@ -9,8 +9,6 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { api } from "@/lib/api"
 import type { Tracking } from "@/lib/tracking"
 
-import { REPO } from "./links"
-
 const SIGN_IN_FAILED = "Sign-in failed. Please try again."
 
 // Error codes set by the server's OAuth callback (?auth_error=…).
@@ -122,8 +120,9 @@ export function SignIn({ options }: { options: SignInOptions }) {
             </a>
           </Button>
         )}
-        {github && (
-          <Button asChild size="lg" variant={demoURL ? "outline" : "default"}>
+        {/* With a demo, the hero is for visitors: sign-in stays in the header. */}
+        {github && !demoURL && (
+          <Button asChild size="lg">
             {/* Full page navigation: the server redirects to GitHub. */}
             <a
               href={loginURL("github")}
@@ -136,9 +135,21 @@ export function SignIn({ options }: { options: SignInOptions }) {
           </Button>
         )}
         <Button asChild size="lg" variant="outline">
-          <a href={REPO}>Self-host it</a>
+          <a
+            href="#self-host"
+            data-mlz-event="self-host"
+            data-mlz-event-position="hero"
+          >
+            Self-host it
+          </a>
         </Button>
       </div>
+      {demoURL && (
+        <p className="text-xs text-fg-muted">
+          No sign-up. Two sample sites with a year of made-up traffic,
+          read-only.
+        </p>
+      )}
       {dev && <DevLoginNote />}
     </div>
   )

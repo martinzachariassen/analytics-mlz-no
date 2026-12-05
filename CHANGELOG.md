@@ -63,9 +63,14 @@ Version `0.1.0` was prepared on 4 November 2026 but never tagged, so this releas
   server opens that file immutable and never counts an event before its time, so the demo stays
   current for a year without writing anything. `make demo` runs it on
   <http://demo.localhost:8082>. See [configuration](docs/reference/configuration.md#landing-page-and-public-demo).
-- `DEMO_URL` adds "Try the live demo" to the landing page. With `TRACKER_SCRIPT_URL` and
-  `TRACKER_SITE_ID`, the landing page (for visitors who are not signed in) and the public demo
-  count their own page views and a few clicks; the signed-in dashboard is never tracked.
+- `DEMO_URL` makes the live demo the landing page's main action: a "Try the live demo" button in
+  the hero and the closing call, a "Live demo" link in the header, a dashboard preview that opens
+  the demo's shop, and "See it in the demo" links on the dashboard's feature cards. With a demo,
+  "Sign in with GitHub" leaves the hero for a link in the header. The demo's banner links to the
+  project and to self-hosting. With `TRACKER_SCRIPT_URL` and `TRACKER_SITE_ID`, the landing page
+  (for visitors who are not signed in) and the public demo count their own page views, with their
+  `utm_*` tags, and a few clicks, such as which entry point opened the demo and which FAQ
+  questions were read; the signed-in dashboard is never tracked.
 
 ### Security and supply chain
 

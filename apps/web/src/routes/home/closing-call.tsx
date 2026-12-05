@@ -1,9 +1,11 @@
+import { ArrowRight } from "lucide-react"
+
 import { GitHubIcon } from "@/components/github-icon"
 import { Button } from "@/components/ui/button"
 
 import { DOCS, REPO } from "./links"
 
-export function ClosingCall() {
+export function ClosingCall({ demoURL }: { demoURL?: string }) {
   return (
     <section className="border-t">
       <div className="mx-4 my-16 flex max-w-[1200px] flex-col items-start gap-6 rounded-brand bg-tint px-6 py-16 sm:mx-8 sm:px-12 xl:mx-auto">
@@ -15,7 +17,19 @@ export function ClosingCall() {
           <em>Nothing shared with anyone.</em>
         </p>
         <div className="flex flex-wrap gap-3">
-          <Button asChild size="lg">
+          {demoURL && (
+            <Button asChild size="lg" className="group">
+              <a
+                href={demoURL}
+                data-mlz-event="demo-open"
+                data-mlz-event-position="closing"
+              >
+                Try the live demo
+                <ArrowRight className="transition-transform group-hover:translate-x-0.5" />
+              </a>
+            </Button>
+          )}
+          <Button asChild size="lg" variant={demoURL ? "outline" : "default"}>
             <a href={REPO}>
               <GitHubIcon />
               Get it on GitHub

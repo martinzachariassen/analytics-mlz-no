@@ -1,7 +1,19 @@
-import type { LucideIcon } from "lucide-react"
+import { ArrowRight, type LucideIcon } from "lucide-react"
 import type { CSSProperties, ReactNode } from "react"
 
-export type Card = { icon: LucideIcon; title: string; text: string }
+export type Card = {
+  icon: LucideIcon
+  title: string
+  text: string
+  /** A link under the text, counted with data-mlz-event when `event` is set. */
+  link?: CardLink
+}
+
+export type CardLink = {
+  href: string
+  label: string
+  event?: { name: string; position: string }
+}
 
 /** The `.rise` entrance animation staggers elements by their `--i`. */
 export function riseOrder(index: number): CSSProperties {
@@ -60,14 +72,34 @@ export function Cards({
     <ul
       className={`grid gap-px self-start overflow-hidden rounded-brand border bg-border ${columns}`}
     >
-      {items.map(({ icon, title, text }) => (
+      {items.map(({ icon, title, text, link }) => (
         <li key={title} className="flex flex-col gap-2 bg-surface p-5">
           <IconTile icon={icon} />
           <h3 className="font-medium">{title}</h3>
           <p className="text-sm leading-relaxed text-fg-secondary">{text}</p>
+          {link && <CardLinkAnchor link={link} title={title} />}
         </li>
       ))}
     </ul>
+  )
+}
+
+function CardLinkAnchor({ link, title }: { link: CardLink; title: string }) {
+  return (
+    <a
+      href={link.href}
+      data-mlz-event={link.event?.name}
+      data-mlz-event-position={link.event?.position}
+      className="group mt-auto flex items-center gap-1 pt-1 text-sm font-medium text-accent-deep hover:underline hover:underline-offset-4"
+    >
+      {link.label}
+      {/* Every card has the same label; the title tells the links apart for screen readers. */}
+      <span className="sr-only">: {title}</span>
+      <ArrowRight
+        aria-hidden
+        className="size-3.5 transition-transform group-hover:translate-x-0.5"
+      />
+    </a>
   )
 }
 

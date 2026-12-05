@@ -72,6 +72,19 @@ resource "google_cloud_run_v2_service" "this" {
         name  = "REQUIRE_REPLICA"
         value = var.require_replica ? "1" : "0"
       }
+      # The landing page's "Try the live demo" link, and its own page views and clicks.
+      env {
+        name  = "DEMO_URL"
+        value = local.demo_url
+      }
+      env {
+        name  = "TRACKER_SCRIPT_URL"
+        value = var.landing_tracker_site_id != "" ? local.tracker_script_url : ""
+      }
+      env {
+        name  = "TRACKER_SITE_ID"
+        value = var.landing_tracker_site_id
+      }
       env {
         name  = "GITHUB_CLIENT_ID"
         value = var.github_client_id

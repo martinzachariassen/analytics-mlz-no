@@ -135,7 +135,8 @@ jobs:
         run: ./scripts/verify.sh infra
 
   # Builds the image for both platforms (arm64 under QEMU), scans it, and proves that the
-  # Litestream restore and the standalone backup work end to end.
+  # Litestream restore and the standalone backup work end to end. Then builds and checks the
+  # public demo's image, which the Deploy workflow seeds and ships on every merge.
   docker:
     name: Docker image
     runs-on: ubuntu-latest
@@ -178,6 +179,20 @@ jobs:
         run: deploy/docker/test-restore.sh
       - name: Standalone backup works
         run: deploy/docker/test-backup.sh
+      - name: Time to seed the demo from
+        id: seeded
+        run: echo "at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+      - name: Build the demo (seeds its database)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/docker/Dockerfile
+          target: demo
+          build-args: SEEDED_AT=${{ steps.seeded.outputs.at }}
+          load: true
+          tags: analytics-mlz-no:demo
+      - name: The demo serves current, read-only data
+        run: deploy/docker/test-demo.sh
 
   security:
     name: Dependency audit

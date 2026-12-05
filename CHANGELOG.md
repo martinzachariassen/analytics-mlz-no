@@ -53,7 +53,8 @@ Version `0.1.0` was prepared on 4 November 2026 but never tagged, so this releas
   and a Compose file bound to `127.0.0.1`. See [self-hosting](docs/self-hosting.md).
 - A reference deployment on Google Cloud (Cloud Run, Firebase Hosting, Cloud Storage) in
   Terraform, with hourly and daily backups, an optional off-site copy that cannot be deleted
-  before its retention ends, alerts, an operations dashboard and a runbook. See
+  before its retention ends, alerts, an operations dashboard and a runbook. With `demo_domain` it
+  also hosts the public demo on its own service, from an image seeded at every deploy. See
   [deploy/gcp](deploy/gcp/README.md).
 - `make dev` runs the server, the dashboard and a demo site with two years of synthetic traffic
   and one-click sign-in.

@@ -42,6 +42,32 @@ variable "extra_domains" {
   }
 }
 
+variable "demo_domain" {
+  description = "Domain for the public demo (demo.tf), e.g. demo.example.com: a read-only dashboard with made-up data, reseeded on every deploy. It must be verified in Search Console first. Empty = no demo. Also sets DEMO_URL, the landing page's demo link."
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.demo_domain == "" || (var.demo_domain != var.domain && !contains(var.extra_domains, var.demo_domain))
+    error_message = "demo_domain must differ from domain and extra_domains."
+  }
+}
+
+variable "landing_tracker_site_id" {
+  description = "Site id, in this instance, that counts the landing page's own page views and clicks (TRACKER_SITE_ID). Create the site first; its domain must be the dashboard's. Empty = the landing page is not tracked. The signed-in dashboard is never tracked."
+  type        = string
+  default     = ""
+}
+
+variable "demo_tracker_site_id" {
+  description = "Site id, in this instance, that counts the public demo's page views and clicks. Create the site first, with demo_domain as its domain. Empty = the demo is not tracked."
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.demo_tracker_site_id == "" || var.demo_domain != ""
+    error_message = "demo_tracker_site_id needs demo_domain."
+  }
+}
+
 variable "github_client_id" {
   description = "GitHub OAuth App client id (not secret). The client secret goes in Secret Manager, see deploy/gcp/README.md."
   type        = string

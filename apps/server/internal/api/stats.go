@@ -353,7 +353,7 @@ func (a *API) realtime(w http.ResponseWriter, r *http.Request) {
 	end := now.Truncate(time.Minute).Add(time.Minute)
 	lastMinutes := store.Range{From: end.Add(-realtimeMinutes * time.Minute), To: end}
 
-	response.Minutes, err = a.realtimeMinutes(ctx, site.ID, lastMinutes)
+	response.Minutes, err = a.minuteCounts(ctx, site.ID, lastMinutes)
 	if err != nil {
 		a.internal(w, "realtime minutes", err)
 		return
@@ -379,9 +379,9 @@ func (a *API) realtime(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, response)
 }
 
-// realtimeMinutes returns one entry per minute of the range, oldest first, including the
-// minutes without traffic.
-func (a *API) realtimeMinutes(ctx context.Context, siteID string, lastMinutes store.Range) ([]minuteJSON, error) {
+// minuteCounts returns realtimeMinutes entries, one per minute from the start of lastMinutes,
+// oldest first, including the minutes without traffic.
+func (a *API) minuteCounts(ctx context.Context, siteID string, lastMinutes store.Range) ([]minuteJSON, error) {
 	counts, err := a.Store.Histogram(ctx, siteID, lastMinutes, nil, time.Minute)
 	if err != nil {
 		return nil, err

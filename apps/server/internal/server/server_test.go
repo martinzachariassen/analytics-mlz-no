@@ -394,6 +394,28 @@ func TestPanicAfterTheResponseStartedAbortsIt(t *testing.T) {
 	t.Fatalf("no panic; response %d %q", w.Code, w.Body)
 }
 
+func TestPanicAfterAFlushAbortsTheResponse(t *testing.T) {
+	log := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	panicking := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		err := http.NewResponseController(w).Flush()
+		if err != nil {
+			t.Errorf("flush: %v", err)
+		}
+		panic("boom")
+	})
+
+	defer func() {
+		recovered := recover()
+		err, isError := recovered.(error)
+		if !isError || !errors.Is(err, http.ErrAbortHandler) {
+			t.Fatalf("recovered %v, want http.ErrAbortHandler", recovered)
+		}
+	}()
+	w := httptest.NewRecorder()
+	recoverPanics(log, panicking).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/sites/x/export", nil))
+	t.Fatalf("no panic; response %d %q", w.Code, w.Body)
+}
+
 func TestPanicBeforeTheResponseDropsBodyHeaders(t *testing.T) {
 	log := slog.New(slog.NewJSONHandler(io.Discard, nil))
 	panicking := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

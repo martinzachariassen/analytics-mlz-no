@@ -209,7 +209,7 @@ function socialPreviewHtml(overviewBase64: string): string {
 <body>
   <div class="text">
     <h1>analytics-mlz-no</h1>
-    <p>Cookie-free web analytics. One Go binary, one SQLite file, a 1 KB script.</p>
+    <p>Cookie-free web analytics. One Go binary, one SQLite file, a 1.1 KB script.</p>
   </div>
   <img alt="" src="data:image/png;base64,${overviewBase64}">
 </body>

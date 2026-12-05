@@ -54,5 +54,22 @@ output "github_deploy_variables" {
     GCP_SERVICE                    = var.service_name
     GCP_WORKLOAD_IDENTITY_PROVIDER = google_iam_workload_identity_pool_provider.github[0].name
     GCP_DEPLOY_SERVICE_ACCOUNT     = google_service_account.deploy[0].email
+    GCP_DEMO_SERVICE               = local.demo_enabled ? local.demo_service : ""
   } : null
+}
+
+output "demo_url" {
+  description = "The public demo. Empty while demo_domain is empty."
+  value       = local.demo_url
+}
+
+output "demo_dns_records" {
+  description = "DNS records to create for demo_domain. Empty until Cloud Run has read the mapping; run `terraform apply` again if so."
+  value = flatten([
+    for mapping in google_cloud_run_domain_mapping.demo : [
+      for status in mapping.status : [
+        for r in status.resource_records : { domain = var.demo_domain, type = r.type, value = r.rrdata }
+      ]
+    ]
+  ])
 }

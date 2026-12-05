@@ -1,11 +1,11 @@
-# Plan: a live demo at demo.mlz.no
+# Plan: a live demo at demo.analytics.mlz.no
 
 A public, read-only copy of the dashboard with two made-up sites full of data, linked from the
 landing page, so anyone can click through it without signing in. Visits to the landing page and
 the demo are counted in the mlz.no dashboard; the signed-in dashboard is never tracked.
 
-Status: PR 1 in review (#99), PR 2 in review (#100), PR 2b in progress on `feat/demo-frozen-data`. Tick
-the boxes as the work lands.
+Status: PR 1 in review (#99), PR 2 in review (#100), PR 2b in review (#101), PR 3 in progress on
+`feat/demo-deploy`. Tick the boxes as the work lands.
 
 ## Decisions
 
@@ -121,25 +121,32 @@ Docs
 - [x] `make demo` seeds once and runs only the server.
 - [x] Docs: configuration, CLI, development, how it works, `CHANGELOG.md`.
 
-## PR 3 – `feat(deploy): host the demo at demo.mlz.no`
+## PR 3 – `feat(deploy): host the demo at demo.analytics.mlz.no`
 
-- [ ] A Cloud Run service scaled to zero, with its own service account and no access to the
-      production bucket. No Litestream.
-- [ ] The image runs `seed -public` at build time, so each release carries a fresh file (about
-      95 MB) dated from the release. Keep one image in its repository to stay inside Artifact
-      Registry's free storage.
-- [ ] Seed with `TZ=Europe/Oslo`, so the daily pattern peaks in Norwegian daytime.
-- [ ] DNS for `demo.mlz.no`.
-- [ ] Martin runs Terraform `plan` and `apply`.
+- [x] `--target demo` in the Dockerfile seeds the database during the build with the same
+      commit's code (`TZ=Europe/Oslo`, so the daily pattern peaks in Norwegian daytime) and bakes
+      it into the server image with `DEMO=1`. `SEEDED_AT` changes on every build, so a cached file
+      never carries old dates into a new release. About 25 MB more, compressed.
+- [x] `deploy/docker/test-demo.sh`: the image starts on a read-only file system, serves both
+      sites, refuses writes, has traffic today and nothing after now. CI builds and runs it on
+      every pull request.
+- [x] `make deploy-demo` and the last step of the Deploy workflow (with `GCP_DEMO_SERVICE`), so
+      every merge to `main` reseeds the demo. A failure there leaves production alone.
+- [x] Terraform (`demo.tf`, off while `demo_domain` is empty): a Cloud Run service scaled to
+      zero, with its own service account without any role and no access to the production
+      bucket; an image repository that keeps one image; a domain mapping; deploy permissions.
+- [x] `landing_tracker_site_id` and `demo_tracker_site_id` set `TRACKER_*` on both services, and
+      `DEMO_URL` follows `demo_domain`.
+- [ ] Martin verifies `mlz.no` in Search Console, runs Terraform `plan` and `apply`, sets
+      `GCP_DEMO_SERVICE` and creates the DNS records (deploy/gcp/README.md, step 12).
 
 ## After the deploy (Martin)
 
-- [ ] Create two sites in the production dashboard: `analytics.mlz.no` and `demo.mlz.no`.
+- [ ] Create two sites in the production dashboard: `analytics.mlz.no` and `demo.analytics.mlz.no`.
       `mlz.no` also matches every subdomain, so these need their own site ids to stay out of
       mlz.no's numbers.
-- [ ] Set `DEMO_URL`, `TRACKER_SCRIPT_URL` and `TRACKER_SITE_ID` on both services. On
-      analytics.mlz.no the script URL is `https://analytics.mlz.no/api/script.js` (same origin,
-      so `firebase.json` needs no change); on demo.mlz.no any prod host works, such as
-      `https://t.mlz.no/api/script.js`.
+- [ ] Set `landing_tracker_site_id` and `demo_tracker_site_id` to their ids and apply. Both
+      load `https://analytics.mlz.no/api/script.js`: the landing page from its own origin, which
+      `firebase.json` already allows, and the demo through the CSP the binary writes.
 - [ ] Check that a visit to the landing page and to the demo shows up, and that a signed-in
       session sends nothing.

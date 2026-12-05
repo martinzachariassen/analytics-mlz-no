@@ -6,6 +6,9 @@ github_client_id     = "Ov23li..."
 allowed_github_users = ["martinzachariassen:12345678"] # username:numeric GitHub id, see docs/self-hosting.md
 retention_days       = 0
 # github_repository  = "you/analytics"     # deploy from GitHub Actions on merge to main (Workload Identity Federation)
+# demo_domain        = "demo.analytics.mlz.no" # public read-only demo, reseeded on every deploy; verify the domain in Search Console first
+# landing_tracker_site_id = "..."          # count the landing page in this site (create it first)
+# demo_tracker_site_id    = "..."          # count the demo in this site (create it first, domain = demo_domain)
 # alert_email        = "you@example.com"   # alerts (abuse, backups, replication, downtime); empty = off
 # require_replica    = true                # set after the first deploy: refuse to start from an empty replica
 # replica_path       = "analytics"         # Litestream path in <project>-db; change only to restore (runbook)

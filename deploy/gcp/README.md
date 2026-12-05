@@ -75,6 +75,7 @@ restores the database if the instance has none and then runs the server as a chi
 | Alerts, uptime check | [`main/monitoring.tf`](terraform/main/monitoring.tf) | Email when something breaks. Only with `alert_email`. |
 | Operations dashboard | [`main/dashboard.tf`](terraform/main/dashboard.tf) | Requests, latency, memory, instances, backups and server warnings on one page. |
 | Identity pool `github`, account `analytics-deploy` | [`main/deploy.tf`](terraform/main/deploy.tf) | Lets GitHub Actions deploy without a stored key. Only with `github_repository`. |
+| Cloud Run service `analytics-demo`, Artifact Registry `analytics-demo`, account `analytics-demo`, domain mapping | [`main/demo.tf`](terraform/main/demo.tf) | The public demo: read-only, made-up data baked into the image, no role, no bucket, no secret. One image kept. Only with `demo_domain`. |
 
 ## Setup
 
@@ -179,7 +180,7 @@ environment in the repository that only `main` may deploy to
 ([`scripts/github-settings.sh`](../../scripts/github-settings.sh) does it for this repository).
 Then set the repository variables that [`deploy.yml`](../../.github/workflows/deploy.yml) reads:
 `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_SERVICE`, `GCP_WORKLOAD_IDENTITY_PROVIDER` and
-`GCP_DEPLOY_SERVICE_ACCOUNT`, all from `terraform output github_deploy_variables`. No secrets are needed. A
+`GCP_DEPLOY_SERVICE_ACCOUNT` (and `GCP_DEMO_SERVICE`, step 12), all from `terraform output github_deploy_variables`. No secrets are needed. A
 renamed service or another region also needs the `/api/**` rewrite in `apps/web/firebase.json`
 changed, as in step 8, or the dashboard's API calls go to the old service. Optionally set
 `TRACKER_ORIGIN` (such as `https://t.example.com`) to make the dashboard's "Tracking code" page
@@ -193,13 +194,37 @@ terraform output -json github_deploy_variables |
 
 Without `GCP_PROJECT_ID` the workflow skips itself, so forks are not affected.
 
+**12. The public demo (optional).** A read-only dashboard with two made-up sites, open to anyone
+without sign-in, on its own Cloud Run service with nothing of production's: no bucket, no secret,
+and a service account without any role ([`demo.tf`](terraform/main/demo.tf)). Its image carries
+the database, seeded while the image is built by the same commit's code (`--target demo` in the
+[Dockerfile](../docker/Dockerfile)), so every deploy brings a fresh year back and a year ahead of
+that deploy, and the server refuses a file that does not match its own migrations.
+
+1. The Cloud Run domain mapping only accepts a domain that the account running Terraform has
+   verified: `gcloud domains verify mlz.no` opens Search Console.
+2. Set `demo_domain = "demo.analytics.mlz.no"` and apply. This also sets `DEMO_URL`, so the landing page
+   links to the demo.
+3. Set `GCP_DEMO_SERVICE` from `terraform output github_deploy_variables` (the snippet above),
+   and deploy: merge to `main`, or `make deploy-demo PROJECT=PROJECT_ID DEMO_SERVICE=analytics-demo`.
+4. Create the records from `terraform output demo_dns_records` at your DNS provider (run
+   `terraform apply` again if it is empty). The certificate can take up to about an hour.
+5. To count visits, create two sites in the dashboard, one with `domain` and one with
+   `demo_domain` as their domain, and set `landing_tracker_site_id` and `demo_tracker_site_id`
+   to their ids. The signed-in dashboard is never tracked.
+
+`make docker-demo && deploy/docker/test-demo.sh` builds and checks the demo's image locally; CI
+does the same on every pull request.
+
 ## How deploys happen
 
 Every merge to `main` deploys itself. When CI passes on a push to `main`,
 [`deploy.yml`](../../.github/workflows/deploy.yml) checks that the commit is still the head of
 `main` (so a slow run never rolls production back), signs in to Google Cloud through Workload
 Identity Federation, and runs `make deploy-server` and then `make deploy-web`. The server goes
-first, so a new dashboard never goes live before the API it needs. Google Cloud only
+first, so a new dashboard never goes live before the API it needs. With `GCP_DEMO_SERVICE` set,
+`make deploy-demo` comes last: it builds the demo's image, seeding a fresh database for this
+release, and rolls it out; a failure there leaves production as it is. Google Cloud only
 accepts tokens from this repository's `production` environment on `refs/heads/main`, so pull
 requests never get deploy credentials. Deploys share one concurrency group and never overlap.
 
@@ -239,6 +264,9 @@ Every variable of the main stack ([`variables.tf`](terraform/main/variables.tf))
 | `backup_hourly_retention_days` | `3` | Days to keep `hourly/` backups. |
 | `backup_daily_retention_days` | `90` | Days to keep `daily/` backups. |
 | `github_repository` | `""` | `owner/name` allowed to deploy through Workload Identity Federation. Empty means only `make deploy`. |
+| `demo_domain` | `""` | The public demo's domain, verified in Search Console first (step 12). Empty means no demo. Also becomes `DEMO_URL`. |
+| `landing_tracker_site_id` | `""` | The site, in this instance, that counts the landing page (`TRACKER_SITE_ID`). Empty means not tracked. |
+| `demo_tracker_site_id` | `""` | The site that counts the demo. Needs `demo_domain`. |
 | `offsite_backup_project` | `""` | An existing, separate project for the off-site copy. Empty turns it off. |
 | `offsite_backup_location` | `""` | Its location, such as `europe-west4`. Must differ from `region`. |
 | `offsite_backup_retention_days` | `90` | Days each off-site file is kept and cannot be deleted. |

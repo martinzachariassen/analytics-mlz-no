@@ -1,6 +1,9 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+# The demo's data runs from a year before to a year after this moment. Every build gets a new
+# value, so Docker never reuses a database seeded for an earlier release.
+SEEDED_AT := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 
-.PHONY: run verify test lint format build docker tracker web embed-web dev-web dev dev-reset demo deploy deploy-check deploy-server deploy-web
+.PHONY: run verify test lint format build docker docker-demo tracker web embed-web dev-web dev dev-reset demo deploy deploy-check deploy-server deploy-web deploy-demo
 
 run:
 	go run ./apps/server/cmd/analytics serve
@@ -25,6 +28,11 @@ build: embed-web
 
 docker:
 	docker build -f deploy/docker/Dockerfile --build-arg VERSION=$(VERSION) -t analytics-mlz-no:local .
+
+# The public demo's image: the server with a database seeded during the build, a year back and a
+# year ahead of now. `docker run -p 8080:8080 -e PUBLIC_URL=http://localhost:8080 analytics-mlz-no:demo`
+docker-demo:
+	docker build -f deploy/docker/Dockerfile --target demo --build-arg VERSION=$(VERSION) --build-arg SEEDED_AT=$(SEEDED_AT) -t analytics-mlz-no:demo .
 
 # Rebuild the embedded tracking script after changing apps/tracker/src.
 tracker:
@@ -68,17 +76,22 @@ embed-web: web
 PROJECT ?=
 REGION  ?= europe-north1
 SERVICE ?= analytics
+# The public demo's Cloud Run service; empty skips it (deploy/gcp/terraform/main/demo.tf).
+DEMO_SERVICE ?=
 BACKUP_JOB ?= $(SERVICE)-backup
 # Any change in the working tree counts, untracked files included: a build must match a commit,
 # or say that it does not. (Git-ignored files such as terraform.tfvars do not count.)
 DIRTY   := $(shell test -z "$$(git status --porcelain)" || echo -dirty)
 IMAGE   ?= $(REGION)-docker.pkg.dev/$(PROJECT)/analytics/server:$(shell git rev-parse --short HEAD)$(DIRTY)
+DEMO_IMAGE ?= $(REGION)-docker.pkg.dev/$(PROJECT)/analytics-demo/demo:$(shell git rev-parse --short HEAD)$(DIRTY)
 
 # Server first, then the dashboard: a new dashboard must never go live before the API it needs.
-# The check runs once here; SKIP_CHECK=1 stops the two sub-makes from repeating it.
+# The demo comes last, so a failure there never holds back production. The check runs once
+# here; SKIP_CHECK=1 stops the sub-makes from repeating it.
 deploy: deploy-check
 	$(MAKE) deploy-server SKIP_CHECK=1
 	$(MAKE) deploy-web SKIP_CHECK=1
+	@if [ -n "$(DEMO_SERVICE)" ]; then $(MAKE) deploy-demo SKIP_CHECK=1; fi
 
 # Refuses to deploy anything that is not a pushed commit on main, unless FORCE=1. Runs the
 # quality gate first, so what reaches production is what CI would have passed.
@@ -105,3 +118,10 @@ deploy-server: deploy-check
 # SERVICE and REGION are also hard-coded in apps/web/firebase.json; change both.
 deploy-web: deploy-check web
 	cd apps/web && bunx firebase-tools deploy --only hosting --project $(PROJECT) --non-interactive
+
+# The public demo: an image seeded with fresh data for this release, rolled out to its own
+# service. It has no state, so a new revision simply replaces the old one.
+deploy-demo: deploy-check
+	@test -n "$(DEMO_SERVICE)" || { echo "error: set DEMO_SERVICE to the demo's Cloud Run service, e.g. analytics-demo"; exit 1; }
+	docker buildx build --platform linux/amd64 --target demo --build-arg VERSION=$(VERSION) --build-arg SEEDED_AT=$(SEEDED_AT) -f deploy/docker/Dockerfile -t $(DEMO_IMAGE) --push .
+	gcloud run deploy $(DEMO_SERVICE) --image $(DEMO_IMAGE) --region $(REGION) --project $(PROJECT) --quiet

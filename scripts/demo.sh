@@ -3,7 +3,7 @@
 # data/demo.db with the two made-up sites (a year back and a year ahead), and serves it with
 # DEMO=1 on http://demo.localhost:8082, which opens the file immutable. Ctrl+C stops it. While
 # `make dev` runs, its API counts the demo's page views in "Live demo (local)", as production
-# counts demo.mlz.no.
+# counts demo.analytics.mlz.no.
 #
 # Runs on the bash 3.2 that macOS ships: no `wait -n`, no associative arrays.
 set -euo pipefail

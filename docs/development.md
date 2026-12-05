@@ -74,8 +74,14 @@ ahead, and the server opens it immutable: nothing writes to it while the demo ru
 visitors, because traffic ahead shows up as its time comes. It is the same read-only dashboard as the
 hosted demo: no sign-in, two made-up sites, nothing can be changed
 ([configuration](reference/configuration.md#landing-page-and-public-demo)). It can run next to `make dev`,
-and then its page views and clicks are counted in "Live demo (local)", the way demo.mlz.no is
-counted in production. The landing page links to it.
+and then its page views and clicks are counted in "Live demo (local)", the way
+demo.analytics.mlz.no is counted in production. The landing page links to it.
+
+The hosted demo is the same thing in an image: `make docker-demo` builds the server with a database
+seeded during the build (`--target demo` in the [Dockerfile](../deploy/docker/Dockerfile)), and
+[`deploy/docker/test-demo.sh`](../deploy/docker/test-demo.sh) checks it. Every deploy builds it
+again, so the hosted demo always runs a year back and a year ahead of the last release
+([deploy/gcp](../deploy/gcp/README.md)).
 
 ### The demo data
 

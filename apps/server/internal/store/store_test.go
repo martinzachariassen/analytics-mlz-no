@@ -225,8 +225,9 @@ func TestSiteActivity(t *testing.T) {
 	}
 
 	// Both must seek events_site_ts, never scan events: the site list asks for every site.
-	assertNoEventScan(t, st, siteActivitySQL, site.ID)
-	assertNoEventScan(t, st, allSiteActivitySQL)
+	now := time.Now().UnixMilli()
+	assertNoEventScan(t, st, siteActivitySQL, site.ID, now)
+	assertNoEventScan(t, st, allSiteActivitySQL, now)
 }
 
 func assertNoEventScan(t *testing.T, st *Store, query string, args ...any) {

@@ -32,7 +32,7 @@ func serve(cfg config.Config, log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	st, closeStore, err := openStore(ctx, cfg)
+	st, closeStore, err := openServeStore(ctx, cfg)
 	if err != nil {
 		return err
 	}
@@ -53,7 +53,10 @@ func serve(cfg config.Config, log *slog.Logger) error {
 		log.Info("dashboard not built into this binary; serve apps/web/dist on the same origin as /api, or build with `make embed-web`")
 	}
 
-	go maintenanceLoop(ctx, st, cfg.RetentionDays, log)
+	// The demo's file is immutable: it has no salt to rotate, no sessions and no events to expire.
+	if !cfg.Demo {
+		go maintenanceLoop(ctx, st, cfg.RetentionDays, log)
+	}
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
@@ -88,6 +91,23 @@ func serve(cfg config.Config, log *slog.Logger) error {
 	stop()
 	shutdown(srv, log)
 	return nil
+}
+
+// openServeStore opens the database for serve. The public demo only reads, so it opens its file
+// immutable: the year of seeded traffic stays as it was written.
+func openServeStore(ctx context.Context, cfg config.Config) (*store.Store, func(), error) {
+	if !cfg.Demo {
+		return openStore(ctx, cfg)
+	}
+
+	st, err := store.OpenImmutable(ctx, cfg.DatabasePath)
+	if err != nil {
+		return nil, nil, fmt.Errorf("open the demo database (make it with `analytics seed -public`): %w", err)
+	}
+	closeStore := func() {
+		_ = st.Close()
+	}
+	return st, closeStore, nil
 }
 
 func shutdown(srv *http.Server, log *slog.Logger) {

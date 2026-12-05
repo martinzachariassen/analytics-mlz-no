@@ -31,7 +31,7 @@ func TestSeed(t *testing.T) {
 		t.Fatalf("Seed wrote %d events, want at least 100", n)
 	}
 
-	live, err := st.CurrentVisitors(ctx, site.ID, now.Add(-5*time.Minute))
+	live, err := st.CurrentVisitors(ctx, site.ID, now.Add(-5*time.Minute), now)
 	if err != nil || live == 0 {
 		t.Fatalf("CurrentVisitors = %d, %v; want recent visitors", live, err)
 	}
@@ -40,6 +40,49 @@ func TestSeed(t *testing.T) {
 	sum, err := st.Summary(ctx, site.ID, store.Range{From: now.AddDate(0, 0, -7), To: now}, nil)
 	if err != nil || sum.Visitors >= sum.Visits {
 		t.Fatalf("Summary = %+v, %v; want fewer visitors than visits", sum, err)
+	}
+}
+
+func TestSeedAhead(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "ahead.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	site, err := st.CreateSite(ctx, "Demo", "demo.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	built := time.Now().AddDate(0, 0, -100)
+	o := Options{Days: 30, Ahead: 120, DailyVisits: 20, Hostname: "demo.example", Now: built, Location: time.UTC}
+	if _, err := Seed(ctx, st, site.ID, o); err != nil {
+		t.Fatal(err)
+	}
+
+	// A hundred days after the file was built, the traffic it holds for those days has happened.
+	now := time.Now()
+	week := store.Range{From: now.AddDate(0, 0, -7), To: now}
+	sum, err := st.Summary(ctx, site.ID, week, nil)
+	if err != nil || sum.Pageviews == 0 {
+		t.Fatalf("Summary of the last week = %+v, %v; want traffic seeded ahead", sum, err)
+	}
+
+}
+
+func TestBigSpikeInEveryMonthAhead(t *testing.T) {
+	spikes := spikeDaysFor(365)
+	for lastDay := 0; lastDay >= -365; lastDay-- {
+		found := false
+		for daysAgo := lastDay; daysAgo < lastDay+30; daysAgo++ {
+			if isBigSpike(daysAgo, spikes) {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("no big spike in the 30 days ending %d days ahead", -lastDay)
+		}
 	}
 }
 

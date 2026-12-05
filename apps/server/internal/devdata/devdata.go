@@ -22,7 +22,10 @@ type Options struct {
 	Profile     *Profile // kind of site; nil uses Blog
 	Now         time.Time
 	// End stops Seed's traffic at this time instead of Now, for a site that has gone quiet.
-	End      time.Time
+	End time.Time
+	// Ahead adds this many days of traffic after Now. The public demo's database is written
+	// once and read for a year, and a query never counts an event that has not happened yet.
+	Ahead    int
 	Rand     *rand.Rand     // nil uses a fixed seed, so runs are reproducible
 	Location *time.Location // time zone for the daily pattern; nil uses time.Local
 	// Spam adds a burst of probing requests from one visitor three days ago, to try
@@ -324,7 +327,10 @@ const (
 	smallSpikeRef    = "reddit.com"
 	// shortHistoryDays is the longest history that gets only the big spike, halfway back.
 	shortHistoryDays = 30
-	noSpike          = -1
+	// aheadSpikeEveryDays is how often the big spike comes back in traffic ahead of today:
+	// four weeks, so it lands on the same weekday and always inside a 30-day window.
+	aheadSpikeEveryDays = 28
+	noSpike             = -1
 	// spikeReferrerShare is the share of a spike day's visits that come from the spike's referrer.
 	spikeReferrerShare = 0.55
 
@@ -402,7 +408,8 @@ func Seed(ctx context.Context, st *store.Store, siteID string, o Options) (int, 
 			return written, err
 		}
 	}
-	if quiet {
+	// Traffic ahead of Now fills Realtime as its time comes.
+	if quiet || o.Ahead > 0 {
 		return written, nil
 	}
 
@@ -427,7 +434,7 @@ func spikeDaysFor(days int) spikeDays {
 func seedHistory(ctx context.Context, st *store.Store, r *rand.Rand, siteID string, o Options, today time.Time) (int, error) {
 	spikes := spikeDaysFor(o.Days)
 	written := 0
-	for daysAgo := o.Days - 1; daysAgo >= 0; daysAgo-- {
+	for daysAgo := o.Days - 1; daysAgo >= -o.Ahead; daysAgo-- {
 		day := today.AddDate(0, 0, -daysAgo)
 		count, err := seedDay(ctx, st, r, siteID, o, day, daysAgo, spikes)
 		written += count
@@ -442,7 +449,7 @@ func seedHistory(ctx context.Context, st *store.Store, r *rand.Rand, siteID stri
 func seedDay(ctx context.Context, st *store.Store, r *rand.Rand, siteID string, o Options, day time.Time, daysAgo int, spikes spikeDays) (int, error) {
 	mean, spikeRef := dayTraffic(o, day, daysAgo, spikes)
 	visits := int(math.Max(0, mean+r.NormFloat64()*mean*visitJitter))
-	starts := visitStarts(r, day, visits, o.Now)
+	starts := visitStarts(r, day, visits, seedEnd(o))
 
 	var seen []visitor
 	written := 0
@@ -471,15 +478,29 @@ func seedDay(ctx context.Context, st *store.Store, r *rand.Rand, siteID string, 
 // referrer behind the spike.
 func dayTraffic(o Options, day time.Time, daysAgo int, spikes spikeDays) (float64, string) {
 	mean := float64(o.DailyVisits) * dayFactor(day, daysAgo, o.Days)
-	switch daysAgo {
-	case spikes.big:
+	switch {
+	case isBigSpike(daysAgo, spikes):
 		return mean * bigSpikeFactor, o.Profile.spikeRef
-	case spikes.big - 1:
+	case isBigSpike(daysAgo+1, spikes):
 		return mean * afterSpikeFactor, o.Profile.spikeRef // the long tail the day after
-	case spikes.small:
+	case spikes.small != noSpike && daysAgo == spikes.small:
 		return mean * smallSpikeFactor, smallSpikeRef
 	}
 	return mean, ""
+}
+
+// isBigSpike says whether the big spike falls daysAgo days before today. Ahead of today it
+// comes back every few weeks, so "Last 30 days" shows one on any day of the year ahead.
+func isBigSpike(daysAgo int, spikes spikeDays) bool {
+	if daysAgo >= 0 {
+		return daysAgo == spikes.big
+	}
+	return (spikes.big-daysAgo)%aheadSpikeEveryDays == 0
+}
+
+// seedEnd is the last moment Seed writes traffic for.
+func seedEnd(o Options) time.Time {
+	return o.Now.AddDate(0, 0, o.Ahead)
 }
 
 // visitStarts draws when each visit on day starts, leaving out any after until. They are
@@ -555,10 +576,11 @@ func seedSpam(ctx context.Context, st *store.Store, r *rand.Rand, siteID string,
 	return written, nil
 }
 
-// dayFactor scales traffic for a day daysAgo days before today: growth over the period,
-// quieter weekends, a summer dip and a quiet Christmas.
+// dayFactor scales traffic for a day daysAgo days before today: growth over the period that
+// levels off after today, quieter weekends, a summer dip and a quiet Christmas.
 func dayFactor(day time.Time, daysAgo, days int) float64 {
-	factor := growthStart + (1-growthStart)*float64(days-daysAgo)/float64(days)
+	progress := float64(days-max(daysAgo, 0)) / float64(days)
+	factor := growthStart + (1-growthStart)*progress
 	weekday := day.Weekday()
 	if weekday == time.Saturday || weekday == time.Sunday {
 		factor *= weekendFactor
@@ -588,11 +610,11 @@ func visitHost(r *rand.Rand, p *Profile, domain string) string {
 	return pick(r, p.hostPrefixes) + domain
 }
 
-// visit writes the part of one session that has happened by o.Now.
+// visit writes the part of one session that falls before seedEnd.
 func visit(ctx context.Context, st *store.Store, r *rand.Rand, siteID string, o Options, v visitor, start time.Time, src source) (int, error) {
 	written := 0
 	for _, ev := range visitEvents(r, siteID, o.Hostname, o.Profile, v, start, src) {
-		if ev.Time.After(o.Now) {
+		if ev.Time.After(seedEnd(o)) {
 			continue
 		}
 		if err := st.InsertEvent(ctx, ev); err != nil {

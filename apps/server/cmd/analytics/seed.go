@@ -128,11 +128,21 @@ var publicDemoSites = []demoSite{
 
 const demoReadHeaderTimeout = 5 * time.Second
 
+const (
+	defaultSeedDays = 730
+
+	// The public demo's file is seeded once per release and then only read. A year back fills
+	// "Last 12 months"; a year ahead keeps every period current until the next release.
+	publicSeedDays      = 365
+	publicSeedAheadDays = 365
+)
+
 // notifyContext is signal.NotifyContext; tests replace it to stop `seed -live` without a signal.
 var notifyContext = signal.NotifyContext
 
 type seedFlags struct {
 	days     int
+	ahead    int
 	scale    float64
 	reset    bool
 	live     bool
@@ -149,7 +159,8 @@ type seededSite struct {
 
 // seed fills the demo sites with synthetic traffic for local development. Demo sites that
 // already exist keep their data unless -reset is given. With -live, new visits keep arriving
-// until the command is interrupted, so Realtime has something to show.
+// until the command is interrupted, so Realtime has something to show. With -public it writes
+// the public demo's file, with a year of traffic ahead, and freezes it for DEMO=1.
 func seed(cfg config.Config, args []string) error {
 	flags, err := parseSeedFlags(cfg, args)
 	if err != nil {
@@ -158,6 +169,10 @@ func seed(cfg config.Config, args []string) error {
 
 	ctx, stop := notifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+
+	if flags.public {
+		return seedPublicDemo(ctx, cfg, flags)
+	}
 
 	// Listen before seeding, so a port that is taken fails at once.
 	var demoListener net.Listener
@@ -192,9 +207,28 @@ func seed(cfg config.Config, args []string) error {
 	return nil
 }
 
+// seedPublicDemo writes the public demo's two sites and freezes the file, so DEMO=1 can open it
+// immutable.
+func seedPublicDemo(ctx context.Context, cfg config.Config, flags seedFlags) error {
+	st, err := store.Open(ctx, cfg.DatabasePath)
+	if err != nil {
+		return err
+	}
+
+	_, err = seedDemoSites(ctx, st, cfg, flags)
+	closeErr := st.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return store.Freeze(ctx, cfg.DatabasePath)
+}
+
 func parseSeedFlags(cfg config.Config, args []string) (seedFlags, error) {
 	flagSet := flag.NewFlagSet("seed", flag.ExitOnError)
-	days := flagSet.Int("days", 730, "days of history")
+	days := flagSet.Int("days", 0, fmt.Sprintf("days of history (default %d, or %d with -public)", defaultSeedDays, publicSeedDays))
 	scale := flagSet.Float64("scale", 1, "multiply the amount of traffic")
 	reset := flagSet.Bool("reset", false, "delete the demo sites and their events first (requires DEV_LOGIN=1)")
 	live := flagSet.Bool("live", false, "after seeding, keep adding visits as they happen until interrupted")
@@ -211,14 +245,27 @@ func parseSeedFlags(cfg config.Config, args []string) (seedFlags, error) {
 	if *demoAddr != "" && *public {
 		return seedFlags{}, errors.New("seed -demo tracks a development site and cannot be combined with -public")
 	}
+	if *live && *public {
+		return seedFlags{}, errors.New("seed -live cannot be combined with -public: the public demo's file is only read, and already holds a year of traffic ahead")
+	}
 
 	flags := seedFlags{
 		days:     *days,
+		ahead:    0,
 		scale:    *scale,
 		reset:    *reset,
 		live:     *live,
 		demoAddr: *demoAddr,
 		public:   *public,
+	}
+	if *public {
+		flags.ahead = publicSeedAheadDays
+	}
+	if flags.days <= 0 && *public {
+		flags.days = publicSeedDays
+	}
+	if flags.days <= 0 {
+		flags.days = defaultSeedDays
 	}
 	return flags, nil
 }
@@ -273,6 +320,7 @@ func seedOptions(demo demoSite, flags seedFlags) devdata.Options {
 
 	options := devdata.Options{
 		Days:        flags.days,
+		Ahead:       flags.ahead,
 		DailyVisits: max(1, scaledVisits),
 		Hostname:    demo.domain,
 		Profile:     demo.profile,
@@ -337,8 +385,8 @@ func createDemoSite(ctx context.Context, st *store.Store, demo demoSite, options
 	if err != nil {
 		return "", err
 	}
-	fmt.Printf("Seeded %s (%s, %s) with %d events over %d days in %.1fs.\n",
-		demo.name, site.ID, demo.domain, count, options.Days, time.Since(started).Seconds())
+	fmt.Printf("Seeded %s (%s, %s) with %d events over %d days back and %d ahead in %.1fs.\n",
+		demo.name, site.ID, demo.domain, count, options.Days, options.Ahead, time.Since(started).Seconds())
 	return site.ID, nil
 }
 

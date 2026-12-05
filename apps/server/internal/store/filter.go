@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Filter narrows statistics to traffic matching Dim Op Value.
@@ -99,8 +100,15 @@ type eventScope struct {
 
 const inRangeSQL = `site_id = ? AND ts >= ? AND ts < ?`
 
+// rangeArgs ends the range at the current time at the latest: the public demo's database holds
+// the traffic of the year ahead, which must not show before its time.
 func (scope eventScope) rangeArgs() []any {
-	return []any{scope.siteID, scope.period.From.UnixMilli(), scope.period.To.UnixMilli()}
+	to := scope.period.To
+	now := time.Now()
+	if to.After(now) {
+		to = now
+	}
+	return []any{scope.siteID, scope.period.From.UnixMilli(), to.UnixMilli()}
 }
 
 // where returns a WHERE condition, without the keyword, for the events table.

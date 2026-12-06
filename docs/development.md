@@ -248,6 +248,7 @@ go test ./internal/ingest -run '^$' -fuzz '^FuzzEvent$' -fuzztime 1m
 | Fuzzer | Package | What must hold |
 |---|---|---|
 | `FuzzEvent` | `ingest` | Stored events belong to the site and every field is clean and within its limit |
+| `FuzzUserAgent` | `ingest` | Browser and system are names from fixed lists, never part of the user agent |
 | `FuzzClientIP` | `httpx` | The client IP is a parsed address, never raw header text |
 | `FuzzCell` | `api` | A CSV cell that a spreadsheet would read as a formula gets a leading `'` |
 | `FuzzNormalizeDomain` | `store` | A normalised domain is valid, and normalising it again changes nothing |

@@ -106,6 +106,28 @@ func TestPageview(t *testing.T) {
 	}
 }
 
+func TestUnknownBrowserIsNotStored(t *testing.T) {
+	h, rec, site := setup(t)
+	body := `{"site":"` + site.ID + `","url":"https://example.com/"}`
+
+	for userAgent, want := range map[string]string{
+		"1234567890": "",
+		"Mozilla/5.0 (Windows NT 10.0) AcmeIntranet-jane.doe/1.0":                                                                      "",
+		"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 jane.doe@example.com/1 Safari/537.36": "",
+		"Mozilla/5.0 (X11; Linux x86_64; rv:132.0) Gecko/20100101 Firefox/132.0":                                                       "Firefox",
+		"Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 YaBrowser/24.10 Safari/537.36":          "YaBrowser",
+	} {
+		rec.events = nil
+		w := post(h, body, userAgent, "")
+		if w.Code != http.StatusAccepted || len(rec.events) != 1 {
+			t.Fatalf("%q: status %d, %d events", userAgent, w.Code, len(rec.events))
+		}
+		if got := rec.events[0].Browser; got != want {
+			t.Errorf("%q: browser = %q, want %q", userAgent, got, want)
+		}
+	}
+}
+
 func TestCustomEventWithProps(t *testing.T) {
 	h, rec, site := setup(t)
 	body := `{"site":"` + site.ID + `","type":"event","name":"signup","url":"https://example.com/","props":{"plan":"pro","seats":3,"trial":true}}`

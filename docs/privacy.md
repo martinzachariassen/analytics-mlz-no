@@ -34,7 +34,7 @@ in [`ingest/event.go`](../apps/server/internal/ingest/event.go).
 | `referrer_host` | `news.ycombinator.com` | The referrer's hostname, only when it is another site | Where visitors come from |
 | `utm_source`, `utm_medium`, `utm_campaign` | `newsletter`, `email`, `Spring` | The page URL's `utm_*` tags, cut to 256 bytes | Campaigns |
 | `country` | `NO` | Two-letter code looked up from the IP address in a local file. No city or region | Where visitors are |
-| `browser`, `os`, `device` | `Firefox`, `macOS`, `mobile` | Parsed from the user agent: name only, no version | What visitors use |
+| `browser`, `os`, `device` | `Firefox`, `macOS`, `mobile` | Parsed from the user agent: a name from a fixed list, no version; empty when unknown | What visitors use |
 | `visitor_id` | a 63-bit number | Hash of the daily salt, site id, IP address and user agent ([`visitor`](../apps/server/internal/visitor/visitor.go)) | Count unique visitors for one day |
 | `session_id` | a 63-bit number | Random; reused while the visitor's last event is under 30 minutes old ([`store/events.go`](../apps/server/internal/store/events.go)) | Count visits, bounce rate, visit duration |
 

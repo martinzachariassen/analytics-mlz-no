@@ -487,4 +487,4 @@ gcloud run services update-traffic analytics --to-revisions PREVIOUS=100 --regio
 
 Traffic then stays pinned; undo it with `--to-latest` once the fix is live. Images exist for 7
 days, so roll back within that window. If the revision migrated the database, an older binary
-may not work with it; see upgrading in [self-hosting](../../docs/self-hosting.md#upgrading).
+refuses to start on it; see upgrading in [self-hosting](../../docs/self-hosting.md#upgrading).

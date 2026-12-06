@@ -3,10 +3,13 @@ package ingest
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/mileusna/useragent"
 )
 
 // FuzzEvent sends arbitrary payloads and checks that whatever is stored stays within the
@@ -53,6 +56,33 @@ func FuzzEvent(f *testing.F) {
 			for k, v := range e.Props {
 				checkText(t, "prop key", k, maxPropKeyLen)
 				checkText(t, "prop value", v, maxPropValLen)
+			}
+		}
+	})
+}
+
+// FuzzUserAgent checks that no part of a user agent is stored, only names from fixed lists.
+func FuzzUserAgent(f *testing.F) {
+	f.Add(chromeUA)
+	f.Add("1234567890")
+	f.Add("Mozilla/5.0 (Windows NT 10.0) AcmeIntranet-jane.doe/1.0")
+	f.Add("Mozilla/5.0 (Linux; Android 14; Pixel 8 tablet) Version/4.0 Mobile Safari/537.36")
+
+	systems := []string{
+		"", useragent.Windows, useragent.WindowsPhone, useragent.Android, useragent.MacOS, useragent.IOS,
+		useragent.Linux, useragent.FreeBSD, useragent.ChromeOS, useragent.BlackBerry, useragent.Harmony,
+	}
+	h, rec, site := setup(f)
+	body := `{"site":"` + site.ID + `","url":"https://example.com/"}`
+	f.Fuzz(func(t *testing.T, userAgent string) {
+		rec.events = rec.events[:0]
+		post(h, body, userAgent, "")
+		for _, e := range rec.events {
+			if e.Browser != "" && !knownBrowsers[e.Browser] {
+				t.Fatalf("stored browser %q", e.Browser)
+			}
+			if !slices.Contains(systems, e.OS) {
+				t.Fatalf("stored OS %q", e.OS)
 			}
 		}
 	})

@@ -30,7 +30,7 @@ On this page:
 - An empty variable counts as unset and gets its default.
 - Number settings must be whole numbers of 0 or more. Anything else stops the server at startup
   with `NAME must be a non-negative integer`.
-- On/off settings (`DEMO`, `DEV_LOGIN`, `REQUIRE_REPLICA`, `BACKUP_EXPECT_DATA`) take `1` or `true`
+- On/off settings (`DEMO`, `DEV_LOGIN`, `LANDING_PAGE`, `REQUIRE_REPLICA`, `BACKUP_EXPECT_DATA`) take `1` or `true`
   for on, `0` or `false` for off. Anything else is an error: `NAME must be 1, true, 0 or false`.
 - A value that is wrong or a combination that is unsafe stops the server at startup with an
   error, instead of running half-configured. See
@@ -204,7 +204,7 @@ These are not environment variables: they are set when you build the Docker imag
 
 | Argument | Default | What it does and why |
 |---|---|---|
-| `VERSION` | `dev` | The version `analytics version` prints. The release workflow sets it to the tag. |
+| `VERSION` | `dev` | The version `analytics version` prints. The release workflow sets it to the tag; the Compose file passes it on from the shell. |
 | `DBIP_MONTH` | empty | Which monthly DB-IP Lite Country file to bundle, as `YYYY-MM`. Empty takes this month, or last month early in the month before the new file is out. Set it for a build you can repeat byte for byte. |
 | `LANDING_PAGE` | empty | For `make web` and `make deploy-web`, and a repository variable that Terraform's `landing_page` gives a value: `1` builds a dashboard that shows the landing page at `/`, for a host that serves it as static files, such as Firebase Hosting. The Docker image uses the [setting](#landing-page-and-public-demo) of the same name instead. |
 | `SITE_URL` | empty | The address the dashboard is served at, such as `https://analytics.example.com`, usually `PUBLIC_URL`. A link to the page shared in Slack, iMessage or on social media shows a picture only when its URL is absolute, and the page is static, so the build has to know the host. Empty leaves the picture's URL relative, which some apps still follow. It also becomes the page's canonical link, which points search engines from other hosts serving the same page to this one. |

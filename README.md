@@ -27,10 +27,6 @@ links a visit today to a visit tomorrow. So there is nothing to put in a cookie 
 It is built for personal sites, blogs and small teams who want honest numbers without handing
 their visitors' data to someone else. It runs [mlz.no](https://mlz.no).
 
-> [!NOTE]
-> **Status: pre-1.0.** It works and runs in production, but settings and the database schema can
-> still change between minor versions. Read the [changelog](CHANGELOG.md) before you upgrade.
-
 ## Why this exists
 
 I wanted to know which pages on my own site people read, without tracking the people. Google
@@ -57,11 +53,11 @@ flowchart LR
    from. It sets no cookie and stores nothing in the browser.
 2. **The server turns it into a visitor count without knowing who it is.** It mixes the visitor's
    IP address and browser with a secret that is replaced every midnight (UTC), keeps only the
-   resulting number, and throws the address away. The same person counts once a day; after
-   midnight, nobody can tell that yesterday's number and today's were the same person.
+   resulting number, and throws the address away. The same person counts once a day; once the
+   secret is gone, nobody can tell that yesterday's number and today's were the same person.
 3. **Everything lands in one SQLite file.** Point [Litestream](https://litestream.io) at a
    bucket and it copies the file to cloud storage every second; the server then waits for that
-   copy before it says "got it".
+   copy, up to two seconds, before it says "got it".
 4. **You read it in the dashboard,** signed in with GitHub.
 
 The whole story, with diagrams of every step, is in [how it works](docs/how-it-works.md).
@@ -88,9 +84,10 @@ cp deploy/docker/.env.example deploy/docker/.env   # then fill it in
 docker compose -f deploy/docker/docker-compose.yml up -d --build
 ```
 
-Signing in to the dashboard needs a GitHub OAuth app and HTTPS in front;
-[self-hosting](docs/self-hosting.md) sets up both. Until then, the server already counts: add
-your site from the command line, which prints its id,
+The server now listens on `127.0.0.1:8080`, out of reach of the internet.
+[Self-hosting](docs/self-hosting.md) puts HTTPS in front, which counting needs, and sets up GitHub
+sign-in for the dashboard. Then add your site in the dashboard or from the command line, which
+prints its id,
 
 ```sh
 docker compose -f deploy/docker/docker-compose.yml exec analytics analytics sites add -domain example.com
@@ -102,9 +99,8 @@ and put the script on every page:
 <script defer src="https://analytics.example.com/api/script.js" data-site="YOUR_SITE_ID"></script>
 ```
 
-[Self-hosting](docs/self-hosting.md) walks through the settings, GitHub sign-in, HTTPS and
-backups, including the bucket for the every-second copy. [Google Cloud](deploy/gcp/README.md) is the reference setup behind mlz.no, with
-Terraform.
+The same page covers backups, including the bucket for the every-second copy.
+[Google Cloud](deploy/gcp/README.md) is the reference setup behind mlz.no, with Terraform.
 
 ## What you get
 
@@ -190,11 +186,12 @@ flowchart LR
   P --> D2["Tuesday<br/>salt B"]
   D1 --> H1["visitor 4821…"]
   D2 --> H2["visitor 9173…"]
-  D1 -.->|"salt A deleted at midnight"| X["gone for good"]
+  D1 -.->|"salt A deleted at midnight"| X["gone"]
 ```
 
 **Why:** nothing is stored on the visitor's device, and once the salt is gone nobody, including
-whoever runs the server, can link Monday's number to Tuesday's. **The cost:** someone who comes
+whoever runs the server, can link Monday's number to Tuesday's. With an every-second copy, the old
+salt lives on in that copy for [about two days](docs/privacy.md#where-an-old-salt-can-still-be). **The cost:** someone who comes
 back tomorrow counts as a new visitor tomorrow, so a week's visitors are more than a week's
 people.
 
@@ -220,7 +217,7 @@ sequenceDiagram
   S-->>B: 202 Accepted
 ```
 
-**Why:** an accepted event survives a crash. **The cost:** an answer waits for an upload. Events
+**Why:** an accepted event survives losing the server. **The cost:** an answer waits for an upload. Events
 that arrive together share one upload, and after two seconds the server answers anyway and lets
 Litestream catch up.
 
@@ -259,6 +256,7 @@ The long version of each is under [design choices](docs/how-it-works.md#design-c
 | Add the script to my site, count events and goals | [Tracking a site](docs/tracking.md) |
 | Run it on my own server | [Self-hosting](docs/self-hosting.md) |
 | Run it on Google Cloud | [Google Cloud reference deployment](deploy/gcp/README.md) |
+| Know what an upgrade can change | [Versioning](docs/versioning.md) and the [changelog](CHANGELOG.md) |
 | Look up a setting, an endpoint or a command | [Configuration](docs/reference/configuration.md) · [API](docs/reference/api.md) · [CLI](docs/reference/cli.md) |
 | Change the code | [Development](docs/development.md) |
 

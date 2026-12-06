@@ -170,6 +170,7 @@ This is not legal advice. Check the rules that apply to you. You can adapt this 
 > We count visits to this site with a self-hosted analytics tool. It sets no cookies and stores no
 > IP addresses. For each page view it stores the page, the site that linked to it, the country,
 > and the browser, operating system and device type. To count unique visitors it keeps a one-way
-> code that changes every day, so we cannot recognise you from one day to the next. The data stays
-> on our own server and is not shared with anyone. [If you set RETENTION_DAYS: It is deleted after
+> code that changes every day, so we cannot recognise you from one day to the next. We do
+> not sell it or share it. [If a hosting or backup provider stores it for you: It is stored for us by
+> NAME.] [If you set RETENTION_DAYS: It is deleted after
 > N days.]

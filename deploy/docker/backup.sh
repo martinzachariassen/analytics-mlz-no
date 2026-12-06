@@ -14,7 +14,7 @@
 #
 # Uploads to BACKUP_BUCKET with the service account of the Cloud Run Job (metadata server).
 # With OFFSITE_BACKUP_BUCKET set, daily backups also go to that bucket, which lives in another
-# project and region (deploy/gcp/terraform/main/offsite.tf). For tests, set BACKUP_DEST_DIR (and
+# project and region (deploy/gcp/terraform/main/offsite.tf). Set BACKUP_DEST_DIR (and
 # OFFSITE_BACKUP_DEST_DIR) to write to local folders instead.
 #
 # An empty replica normally means "nothing to back up yet" and exits 0. With
@@ -75,7 +75,7 @@ name="$prefix/$(date -u +%Y-%m-%dT%H%M%SZ)${CLOUD_RUN_EXECUTION:+-${CLOUD_RUN_EX
 gzip -c "$tmp/analytics.db" > "$tmp/backup.db.gz"
 size=$(wc -c < "$tmp/backup.db.gz")
 
-# upload BUCKET DIR: copies the backup to DIR when it is set (tests), otherwise to BUCKET.
+# upload BUCKET DIR: copies the backup to DIR when it is set, otherwise to BUCKET.
 upload() {
   if [ -n "$2" ]; then
     mkdir -p "$2/$prefix"

@@ -10,6 +10,7 @@ they meet.
 | Add the script to my website, count events and goals | [Tracking a site](tracking.md) |
 | Run it on my own server | [Self-hosting](self-hosting.md) |
 | Run it on Google Cloud, like mlz.no | [Google Cloud reference deployment](../deploy/gcp/README.md) |
+| Know what an upgrade can change | [Versioning](versioning.md) |
 | Change the code | [Development](development.md) and [contributing](../.github/CONTRIBUTING.md) |
 | Report a security problem | [Security policy](../.github/SECURITY.md) |
 

@@ -3,6 +3,8 @@
 This page lists every web address the analytics server answers, what to send it and what comes
 back. It is for developers who build on the API, debug the dashboard or want to know what a
 status code means; if you only use the dashboard, you do not need it.
+Only `/api/event` and `/api/script.js` are [stable](../versioning.md); the rest serves the dashboard
+and can change in any version.
 
 The server has two kinds of endpoints. Public ones take events from the tracking script and
 serve the script itself. Dashboard ones need a signed-in user and return sites and statistics as
@@ -594,10 +596,11 @@ Dashboard and health endpoints answer errors as JSON with a message meant for pe
 |---|---|
 | `400` | A bad parameter or body. The message says which, such as `unknown dim`, `limit must be 1-1000`, `unknown filter dimension "prop"` or `invalid request` for a body that is not valid JSON |
 | `401` | `not signed in` |
-| `403` | `cross-origin request`, or the dev sign-in from another machine |
+| `403` | `cross-origin request`, the dev sign-in from another machine, or `demo is read-only` for any change on the public demo |
 | `404` | `site not found`, `goal not found`, or `not found` for an unknown path under `/api` |
 | `405` | `method not allowed`, with an `Allow` header |
 | `409` | The domain or goal already exists |
+| `429` | `too many requests`, under `/api/auth/` only (see [limits](#limits)) |
 | `500` | `internal error`. The cause is in the server log |
 
 `POST /api/event` is the one exception: it answers in plain text (see

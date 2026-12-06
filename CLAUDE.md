@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Cookie-free, self-hostable web analytics: one Go binary, one SQLite file, a 1 KB tracking
+Cookie-free, self-hostable web analytics: one Go binary, one SQLite file, a 1.1 KB tracking
 script and a React dashboard. It runs mlz.no, and it is public so anyone can read it, host it or
 fork it.
 
@@ -18,7 +18,7 @@ repeat it here.
 | `apps/web` | the dashboard: React, Vite, Tailwind, shadcn/ui | [dashboard](docs/development.md#working-on-the-dashboard) |
 | `deploy/docker` | image, compose file, Litestream config, backup and restore tests | [self-hosting](docs/self-hosting.md) |
 | `deploy/gcp/terraform` | the Google Cloud setup behind mlz.no | [deploy/gcp](deploy/gcp/README.md) |
-| `scripts/` | `dev.sh`, `verify.sh`, `github-settings.sh`, `check-replica.sh` | [development](docs/development.md) |
+| `scripts/` | `dev.sh`, `demo.sh`, `verify.sh`, `release-notes.sh`, `github-settings.sh`, `check-replica.sh` | [development](docs/development.md) |
 
 ## Commands
 

@@ -42,7 +42,7 @@ flowchart LR
 
 | Part | Where | What it does |
 |---|---|---|
-| Tracking script | [`apps/tracker`](../apps/tracker/src/core.ts) | About 1 KB. Sends a page view on load and on single-page-app navigation, outbound link clicks and custom events. Never reads or writes cookies. |
+| Tracking script | [`apps/tracker`](../apps/tracker/src/core.ts) | About 1.1 KB gzipped. Sends a page view on load and on single-page-app navigation, outbound link clicks and custom events. Never reads or writes cookies. |
 | Server | [`apps/server`](../apps/server/cmd/analytics/serve.go) | One binary: the event endpoint, the dashboard API, sign-in, the embedded dashboard and admin commands. |
 | Database | one SQLite file (`DATABASE_PATH`) | Everything: sites, events, the daily salt, users, sign-in sessions, goals. |
 | Litestream | [`deploy/docker`](../deploy/docker/entrypoint.sh) | Restores the file from the replica at start, then copies every change to object storage. |
@@ -54,8 +54,8 @@ Firebase Hosting in front of Cloud Run, is in [deploy/gcp](../deploy/gcp/README.
 ## The life of a page view
 
 When a visitor opens a page, the script sends a small JSON message to `POST /api/event`. The
-server answers only after the event is stored and copied to the replica, but the browser does
-not wait for the answer, so the visitor never notices.
+server answers only after the event is stored and, with a replica, copied there (it waits at most
+two seconds for that), but the browser does not wait for the answer, so the visitor never notices.
 
 ```mermaid
 sequenceDiagram
@@ -113,8 +113,9 @@ mixes the salt with the site, the visitor's IP address and their browser descrip
 only the result: a long number that cannot be turned back into the address. The same person on
 the same day gives the same number, so they count once. At midnight the server throws the old
 salt away and makes a new one. From then on the same person gives a different number, and
-because the old salt is gone, nobody, including the person running the server, can work out
-that yesterday's number and today's belong to the same person.
+once every copy of the old salt is gone, nobody, including the person running the server, can work
+out that yesterday's number and today's belong to the same person. With a replica, its last copy
+goes [after about two days](privacy.md#where-an-old-salt-can-still-be).
 
 ```mermaid
 flowchart LR
@@ -122,7 +123,7 @@ flowchart LR
   P --> D2["Day 2: salt B"]
   D1 --> H1["visitor 4821..."]
   D2 --> H2["visitor 9173..."]
-  D1 -.->|"salt A deleted at midnight"| X["gone for good"]
+  D1 -.->|"salt A deleted at midnight"| X["gone"]
 ```
 
 The price is that a person who comes back tomorrow counts as a new visitor tomorrow.
@@ -268,7 +269,7 @@ file; the size guard below counts only pages in use, so it sees the drop without
 
 ## Durability
 
-An event is answered only once it is in the replica. This matters on Cloud Run, where an
+With a replica, an event is answered once it has been copied there, or after two seconds. This matters on Cloud Run, where an
 instance has CPU only while a request is open: without the wait, an accepted event could sit on
 the instance's disk until the next request, and be lost if the instance stopped.
 

@@ -1,4 +1,5 @@
 import { CalendarOff, Link2Off, Scale } from "lucide-react"
+import type { CSSProperties } from "react"
 
 import { type Card, Cards, Code, Section } from "./shared"
 
@@ -7,6 +8,9 @@ const SALTS = [
   { day: "Wednesday", text: "Deleted just after midnight UTC", deleted: true },
   { day: "Thursday", text: "In use today, random", deleted: false },
 ]
+
+// The salts are struck out after the cards have entered, oldest first.
+const FIRST_STRIKE_STEP = 2
 
 const COUNTING: Card[] = [
   {
@@ -39,13 +43,15 @@ export function CountingVisitors() {
       lede="Visitors are counted with a hash instead of a cookie. The salt in it is random, replaced every UTC day, and the old one is deleted."
     >
       <div className="flex flex-col gap-6">
-        <Code>
-          visitor_id = <span className="text-accent-deep">SHA-256</span>
-          (daily_salt, site_id, ip, user_agent){"\n"}
-          <span className="text-fg-muted">
-            {"           "}truncated to 63 bits
-          </span>
-        </Code>
+        <div data-reveal>
+          <Code>
+            visitor_id = <span className="text-accent-deep">SHA-256</span>
+            (daily_salt, site_id, ip, user_agent){"\n"}
+            <span className="text-fg-muted">
+              {"           "}truncated to 63 bits
+            </span>
+          </Code>
+        </div>
         <DailySalts />
         <Cards items={COUNTING} />
       </div>
@@ -55,14 +61,19 @@ export function CountingVisitors() {
 
 function DailySalts() {
   return (
-    <ol className="grid gap-2 sm:grid-cols-3" aria-label="Daily salts">
-      {SALTS.map(({ day, text, deleted }) => (
+    <ol
+      data-reveal="group"
+      className="grid gap-2 sm:grid-cols-3"
+      aria-label="Daily salts"
+    >
+      {SALTS.map(({ day, text, deleted }, index) => (
         <li
           key={day}
-          className={`flex flex-col gap-1 rounded-brand border p-4 text-sm ${deleted ? "bg-surface" : "border-transparent bg-tint"}`}
+          className={`flex flex-col gap-1 rounded-brand border p-4 text-copy ${deleted ? "bg-surface" : "border-transparent bg-tint"}`}
         >
           <span
-            className={`font-mono text-xs ${deleted ? "text-fg-muted line-through" : "text-accent-deep"}`}
+            className={`self-start font-mono text-xs ${deleted ? "strike" : "text-accent-deep"}`}
+            style={deleted ? strikeOrder(FIRST_STRIKE_STEP + index) : undefined}
           >
             salt {day}
           </span>
@@ -71,4 +82,8 @@ function DailySalts() {
       ))}
     </ol>
   )
+}
+
+function strikeOrder(index: number): CSSProperties {
+  return { "--strike": index } as CSSProperties
 }

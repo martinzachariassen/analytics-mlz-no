@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query"
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import { Navigate } from "react-router"
 
+import { useReveal } from "@/hooks/use-reveal"
 import { ApiError, api } from "@/lib/api"
 import { loadTracker, trackPageview } from "@/lib/tracking"
 
@@ -29,6 +30,8 @@ export function HomePage() {
   // their way to the dashboard, and a failed check proves nothing.
   const signedOut = me.error instanceof ApiError && me.error.status === 401
   const tracking = signIn.tracking
+  const page = useRef<HTMLDivElement>(null)
+  useReveal(page)
 
   useEffect(() => {
     if (!signedOut || !tracking) return
@@ -39,7 +42,10 @@ export function HomePage() {
   if (me.isSuccess) return <Navigate to="/sites" replace />
 
   return (
-    <div className="landing relative isolate flex min-h-svh flex-col overflow-x-clip bg-background text-fg">
+    <div
+      ref={page}
+      className="landing relative isolate flex min-h-svh flex-col overflow-x-clip bg-background text-fg"
+    >
       {/* Sized to sit behind the header and hero only. */}
       <div
         aria-hidden
@@ -53,11 +59,15 @@ export function HomePage() {
         <WhatIsStored />
         <DashboardQuestions demoURL={signIn.demoURL} />
         <SelfHost />
-        <Limits />
-        <Faq />
+        <section className="border-t">
+          <div className="mx-auto grid max-w-[1200px] gap-20 px-4 py-20 sm:px-8 lg:grid-cols-2 lg:gap-16 lg:py-24">
+            <Limits />
+            <Faq />
+          </div>
+        </section>
         <ClosingCall demoURL={signIn.demoURL} />
       </main>
-      <Footer />
+      <Footer signIn={signIn} />
     </div>
   )
 }

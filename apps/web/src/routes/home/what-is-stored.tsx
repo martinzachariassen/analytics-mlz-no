@@ -39,17 +39,13 @@ export function WhatIsStored() {
   return (
     <Section
       eyebrow="What is stored"
-      title={
-        <>
-          <em>Everything</em> the server keeps about a page view
-        </>
-      }
+      title="Everything the server keeps about a page view"
       lede={
         <>
           This is the whole list. The full version, with the reasons, is in{" "}
           <a
             href={`${DOCS}/privacy.md`}
-            className="text-accent-deep underline underline-offset-4"
+            className="text-accent-deep underline underline-offset-4 hover:text-fg"
           >
             docs/privacy.md
           </a>
@@ -68,19 +64,19 @@ export function WhatIsStored() {
 function NeverStored() {
   return (
     <div className="flex flex-col gap-3">
-      <h3 className="font-medium">Never stored</h3>
-      <ul className="grid gap-2 sm:grid-cols-3">
+      <h3 className="text-copy font-medium">Never stored</h3>
+      <ul data-reveal="group" className="grid gap-2 sm:grid-cols-3">
         {NEVER_STORED.map((text) => (
           <li
             key={text}
-            className="flex items-start gap-3 rounded-brand border bg-surface p-4 text-sm text-fg-secondary"
+            className="flex items-start gap-3 rounded-brand border bg-surface p-4 text-copy text-fg-secondary"
           >
             <EyeOff className="mt-0.5 size-4 shrink-0 text-accent-deep" />
             {text}
           </li>
         ))}
       </ul>
-      <p className="max-w-[70ch] text-xs leading-relaxed text-fg-muted">
+      <p className="max-w-[70ch] text-sm leading-relaxed text-fg-muted">
         A reverse proxy or hosting platform may log IP addresses in its own
         access logs, outside the application's control. Check or turn those off
         if you want no IP addresses anywhere.

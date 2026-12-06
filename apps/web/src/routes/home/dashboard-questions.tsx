@@ -56,12 +56,9 @@ export function DashboardQuestions({ demoURL }: { demoURL?: string }) {
   return (
     <Section
       tint
+      layout="stacked"
       eyebrow="The dashboard"
-      title={
-        <>
-          Questions it <em>answers</em>
-        </>
-      }
+      title="Questions it answers"
       lede="Period, comparison and filters live in the URL, so any view can be bookmarked or shared with anyone else who can sign in. ⌘K and keyboard shortcuts cover the common actions."
     >
       <Cards items={cards} columns="sm:grid-cols-2 xl:grid-cols-3" />

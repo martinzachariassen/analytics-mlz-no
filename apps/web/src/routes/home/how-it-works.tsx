@@ -1,5 +1,5 @@
 import { Cpu, Database, Globe, ListFilter, type LucideIcon } from "lucide-react"
-import type { ReactNode } from "react"
+import type { CSSProperties, ReactNode } from "react"
 
 import { Code, IconTile, InlineCode, Section } from "./shared"
 
@@ -58,16 +58,15 @@ const VISITOR_NOTE = "rotates daily"
 const REQUEST_KEY_WIDTH = 11
 const STORED_KEY_WIDTH = 9
 
+// Stagger steps (index.css --motion-stagger) before the stored row's first line appears.
+const STORED_ROW_FIRST_STEP = 4
+
 export function HowItWorks() {
   return (
     <Section
       id="how-it-works"
       eyebrow="How it works"
-      title={
-        <>
-          What happens to <em>one</em> page view
-        </>
-      }
+      title="What happens to one page view"
       lede="The IP address and user agent are read once, in memory, to work out a country, a browser and a daily visitor hash. Then they are thrown away. Only one small row reaches the database."
     >
       <div className="flex flex-col gap-8">
@@ -83,7 +82,10 @@ export function HowItWorks() {
 
 function FlowSteps() {
   return (
-    <ol className="grid gap-px overflow-hidden rounded-brand border bg-border sm:grid-cols-2 xl:grid-cols-4">
+    <ol
+      data-reveal
+      className="grid gap-px overflow-hidden rounded-brand border bg-border sm:grid-cols-2 xl:grid-cols-4"
+    >
       {FLOW.map(({ icon, title, text }, index) => (
         <li key={title} className="flex flex-col gap-2 bg-surface p-5">
           <span className="flex items-center justify-between">
@@ -92,8 +94,8 @@ function FlowSteps() {
               {String(index + 1).padStart(2, "0")}
             </span>
           </span>
-          <h3 className="font-medium">{title}</h3>
-          <p className="text-sm leading-relaxed text-fg-secondary">{text}</p>
+          <h3 className="mt-2 text-copy font-medium">{title}</h3>
+          <p className="text-copy text-fg-secondary">{text}</p>
         </li>
       ))}
     </ol>
@@ -102,14 +104,19 @@ function FlowSteps() {
 
 function ReceivedRequest() {
   return (
-    <figure className="flex flex-col gap-2">
-      <figcaption className="text-xs text-fg-muted">
+    <figure data-reveal className="flex flex-col gap-2">
+      <figcaption className="text-sm text-fg-muted">
         What the server receives (example)
       </figcaption>
       <Code>
-        {REQUEST.map(([key, value]) => (
-          <span key={key} className="block text-fg-muted line-through">
-            {key.padEnd(REQUEST_KEY_WIDTH)} {value}
+        {REQUEST.map(([key, value], index) => (
+          <span key={key} className="block">
+            <span
+              className="strike box-decoration-clone"
+              style={strikeOrder(index)}
+            >
+              {key.padEnd(REQUEST_KEY_WIDTH)} {value}
+            </span>
           </span>
         ))}
       </Code>
@@ -119,13 +126,18 @@ function ReceivedRequest() {
 
 function StoredRow() {
   return (
-    <figure className="flex flex-col gap-2">
-      <figcaption className="text-xs text-fg-muted">
+    <figure data-reveal className="flex flex-col gap-2">
+      <figcaption className="text-sm text-fg-muted">
         The row it stores
       </figcaption>
       <Code highlight>
-        {STORED_ROW.map(([key, value]) => (
-          <span key={key} className="block">
+        {STORED_ROW.map(([key, value], index) => (
+          <span
+            key={key}
+            data-reveal
+            className="block"
+            style={afterStrikes(index)}
+          >
             {key.padEnd(STORED_KEY_WIDTH)}{" "}
             <span className="text-accent-deep">{value}</span>
             {key === "visitor" && (
@@ -136,4 +148,14 @@ function StoredRow() {
       </Code>
     </figure>
   )
+}
+
+/** Strikes the received lines out one after the other. */
+function strikeOrder(index: number): CSSProperties {
+  return { "--strike": index } as CSSProperties
+}
+
+/** The stored row fills in while the received lines are struck out. */
+function afterStrikes(index: number): CSSProperties {
+  return { "--i": STORED_ROW_FIRST_STEP + index } as CSSProperties
 }

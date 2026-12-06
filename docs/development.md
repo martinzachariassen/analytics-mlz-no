@@ -311,7 +311,10 @@ they can follow the UI. After a visible change, run `bun run screenshots` in `ap
 ([`scripts/screenshots.ts`](../apps/web/scripts/screenshots.ts)). It builds the binary, seeds a
 throwaway database with a year of demo traffic, and writes the PNGs to
 [`.github/assets`](../.github/assets). Upload `social-preview.png` by hand under the repository's
-**Settings, Social preview**; GitHub has no API for it.
+**Settings, Social preview**; GitHub has no API for it. It also seeds the public demo
+(`seed -public`) and writes the landing page's pictures of it, as WebP in light and dark, to
+[`apps/web/public/landing`](../apps/web/public/landing); the views it takes must match `VIEWS` in
+[`product-showcase.tsx`](../apps/web/src/routes/home/product-showcase.tsx).
 
 ### Colours
 

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { createMemoryRouter, RouterProvider } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -70,9 +71,12 @@ describe("HomePage", () => {
     await waitFor(() => expect(trackerScript()).toBeTruthy())
   })
 
-  it("leaves sign-in to the header when there is a demo", async () => {
+  it("moves sign-in to the footer when there is a demo", async () => {
     renderHome({ "/api/auth/me": notSignedIn, "/api/auth/config": config })
-    expect(await screen.findByRole("link", { name: "Sign in" })).toBeTruthy()
+    const signIn = await screen.findAllByRole("link", { name: "Sign in" })
+    expect(signIn.map((link) => link.dataset.mlzEventPosition)).toEqual([
+      "footer",
+    ])
     expect(
       screen.queryByRole("link", { name: /Sign in with GitHub/ })
     ).toBeNull()
@@ -121,6 +125,26 @@ describe("HomePage", () => {
       "https://demo.example.com/sites/fjordwriting/sources",
       "https://demo.example.com/sites/coffeeroasts/events",
     ])
+  })
+
+  it("switches the dashboard picture and its demo link together", async () => {
+    renderHome({ "/api/auth/me": notSignedIn, "/api/auth/config": config })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole("button", { name: "Events" }))
+
+    expect(
+      screen
+        .getByRole("button", { name: "Events" })
+        .getAttribute("aria-pressed")
+    ).toBe("true")
+    expect(
+      screen.getByRole("img", { name: /Events page/ }).getAttribute("src")
+    ).toMatch(/^\/landing\/events-(dark|light)\.webp$/)
+    expect(
+      screen
+        .getByRole("link", { name: "Open in the live demo" })
+        .getAttribute("href")
+    ).toBe("https://demo.example.com/sites/coffeeroasts/events")
   })
 
   it("does not count a signed-in user", async () => {

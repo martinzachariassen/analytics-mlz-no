@@ -22,6 +22,12 @@
     "Geist Mono Variable", ui-monospace, "SFMono-Regular", Menlo, monospace;
   --font-heading: var(--font-sans);
 
+  /* Landing page copy: the dashboard's 13 px is for dense data, not for reading. */
+  --text-copy: 0.9375rem;
+  --text-copy--line-height: 1.6;
+  --text-lede: 1.0625rem;
+  --text-lede--line-height: 1.6;
+
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-border-strong: var(--border-strong);
@@ -141,6 +147,13 @@
   --grid: color-mix(in oklch, var(--border) 70%, transparent);
   --radius: 8px;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  /* Motion, one set for the whole landing page: docs/plans/landing-page.md. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-fast: 150ms;
+  --motion-base: 240ms;
+  --motion-enter: 560ms;
+  --motion-distance: 14px;
+  --motion-stagger: 80ms;
 }
 
 /* The landing page wears the mlz.no brand colours (v2.0.0, brand.json in
@@ -148,6 +161,7 @@
    --tint for panels. Its type stays the dashboard's Geist. The dashboard keeps its own palette above, because its
    series colours are validated against those surfaces. */
 .landing {
+  interpolate-size: allow-keywords;
   --bg: #f4f2ee;
   --surface: #faf8f4;
   --surface-2: color-mix(in oklch, var(--fg) 5%, var(--surface));
@@ -300,21 +314,59 @@
     font-style: normal;
     color: var(--accent-deep);
   }
+  /* Buttons: the brand's offset shadow on hover, pressed flat on click. */
   .landing [data-slot="button"] {
     border-radius: 4px;
-    transition:
-      box-shadow 0.2s var(--ease),
-      translate 0.2s var(--ease),
-      background-color 0.15s var(--ease);
+    transition-property:
+      box-shadow, translate, background-color, border-color, color;
+    transition-duration: var(--motion-fast);
+    transition-timing-function: var(--ease);
   }
   .landing [data-slot="button"][data-variant="outline"] {
     border: 1.5px solid var(--fg);
   }
   @media (hover: hover) {
     .landing [data-slot="button"]:not([data-variant="ghost"]):hover {
-      box-shadow: 5px 5px 0 0 var(--accent);
+      box-shadow: 4px 4px 0 0 var(--accent);
       translate: -2px -2px;
     }
+  }
+  .landing [data-slot="button"]:not([data-variant="ghost"]):active {
+    box-shadow: 0 0 0 0 var(--accent);
+    translate: 0 0;
+  }
+  /* Text links: an underline that grows in. */
+  .landing .link {
+    text-decoration-line: underline;
+    text-decoration-color: transparent;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 5px;
+    transition:
+      color var(--motion-fast) var(--ease),
+      text-decoration-color var(--motion-fast) var(--ease);
+  }
+  @media (hover: hover) {
+    .landing .link:hover {
+      color: var(--fg);
+      text-decoration-color: currentColor;
+    }
+  }
+  /* Cards with a link: the whole card answers the pointer. */
+  .landing .card-link {
+    transition:
+      background-color var(--motion-fast) var(--ease),
+      border-color var(--motion-fast) var(--ease);
+  }
+  @media (hover: hover) {
+    .landing .card-link:has(a:hover) {
+      background-color: var(--surface-2);
+    }
+    .landing .card-link:has(a:hover) .card-arrow {
+      translate: 2px 0;
+    }
+  }
+  .landing .card-arrow {
+    transition: translate var(--motion-fast) var(--ease);
   }
   .landing-grid {
     background-image:
@@ -327,17 +379,88 @@
       transparent 75%
     );
   }
-  /* Entrance: rise, staggered with --i. */
+  /* Hero entrance, staggered with --i. The headline only moves: it is the largest thing on
+     the first screen, and hiding it would hold back its first paint. */
   .rise {
-    animation: rise 0.6s var(--ease) both;
-    animation-delay: calc(var(--i, 0) * 40ms);
+    animation: landing-enter var(--motion-enter) var(--ease-out) both;
+    animation-delay: calc(var(--i, 0) * var(--motion-stagger));
+  }
+  .rise-slide {
+    animation: landing-slide var(--motion-enter) var(--ease-out) both;
+  }
+  /* Scroll reveals (useReveal). Content is hidden only once the hook has started, so it is
+     never lost to a missing script or observer. A group staggers its children. */
+  .landing [data-reveal][data-revealed]:not([data-reveal="group"]),
+  .landing [data-reveal="group"][data-revealed] > * {
+    animation: landing-enter var(--motion-enter) var(--ease-out) both;
+    animation-delay: calc(var(--i, 0) * var(--motion-stagger));
+  }
+  .landing[data-motion="ready"]
+    [data-reveal]:not([data-reveal="group"], [data-revealed]),
+  .landing[data-motion="ready"] [data-reveal="group"]:not([data-revealed]) > * {
+    opacity: 0;
+  }
+  .landing [data-reveal="group"] > :nth-child(2) {
+    --i: 1;
+  }
+  .landing [data-reveal="group"] > :nth-child(3) {
+    --i: 2;
+  }
+  .landing [data-reveal="group"] > :nth-child(4) {
+    --i: 3;
+  }
+  .landing [data-reveal="group"] > :nth-child(n + 5) {
+    --i: 4;
+  }
+  /* A strike-through drawn left to right once its reveal starts: what the server receives
+     and throws away, and the salts it deletes. A background, not a line-through, so it can
+     grow, and so it follows text that wraps (with box-decoration-clone). */
+  .landing .strike {
+    color: var(--fg-muted);
+    background:
+      linear-gradient(currentColor, currentColor) no-repeat 0 55% / 100% 1px;
+  }
+  .landing [data-revealed] .strike {
+    transition: background-size var(--motion-enter) var(--ease-out);
+    transition-delay: calc(300ms + var(--strike, 0) * var(--motion-stagger));
+  }
+  .landing[data-motion="ready"] [data-reveal]:not([data-revealed]) .strike {
+    background-size: 0% 1px;
+  }
+  /* FAQ: opens and closes in browsers that can animate <details>; elsewhere it snaps. */
+  .landing details::details-content {
+    block-size: 0;
+    overflow-y: clip;
+    transition:
+      block-size var(--motion-base) var(--ease),
+      content-visibility var(--motion-base) allow-discrete;
+  }
+  .landing details[open]::details-content {
+    block-size: auto;
   }
 }
 
-@keyframes rise {
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.landing) {
+    scroll-behavior: smooth;
+  }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--motion-base);
+}
+
+@keyframes landing-enter {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(var(--motion-distance));
+  }
+}
+
+@keyframes landing-slide {
+  from {
+    transform: translateY(var(--motion-distance));
   }
 }
 

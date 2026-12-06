@@ -17,6 +17,16 @@ async function expectAccessible(page: Page) {
   ).toEqual([])
 }
 
+const SCROLL_PAUSE_MS = 100
+
+/** Runs in the page: scrolls down most of a screen at a time until the bottom. */
+async function scrollToBottom(pauseMs: number) {
+  while (window.scrollY + window.innerHeight < document.body.scrollHeight) {
+    window.scrollBy({ top: window.innerHeight * 0.8, behavior: "instant" })
+    await new Promise((resolve) => setTimeout(resolve, pauseMs))
+  }
+}
+
 /** Opens a demo site's overview from the site list; returns its base path. */
 async function openSite(page: Page, name: string) {
   await page.goto("/sites")
@@ -47,6 +57,24 @@ test.describe("signed out", () => {
     await page.getByRole("button", { name: /Switch to (light|dark) mode/ }).click()
     await expect(html).not.toHaveAttribute("data-theme", before ?? "")
     await expectAccessible(page)
+  })
+
+  test.describe("with motion", () => {
+    test.use({ contextOptions: { reducedMotion: "no-preference" } })
+
+    test("the landing page reveals every section on the way down", async ({
+      page,
+    }) => {
+      await page.goto("/")
+      const revealable = page.locator("[data-reveal]")
+      await expect(revealable.first()).toBeAttached()
+      // Scrolls a screen at a time, as a reader would. scrollIntoViewIfNeeded waits for each
+      // element to stop moving, which an entrance animation during a smooth scroll can delay.
+      await page.evaluate(scrollToBottom, SCROLL_PAUSE_MS)
+      for (const element of await revealable.all()) {
+        await expect(element).toHaveAttribute("data-revealed")
+      }
+    })
   })
 
   test("the dashboard sends signed-out visitors home", async ({ page }) => {

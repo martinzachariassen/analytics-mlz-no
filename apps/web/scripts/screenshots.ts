@@ -1,12 +1,16 @@
-// Takes the README screenshots and the GitHub social preview from a freshly seeded server:
+/// <reference lib="dom" />
+
+// Takes the README screenshots, the GitHub social preview and the landing page's pictures of the
+// public demo from freshly seeded servers:
 //
 //   cd apps/web && bun run screenshots
 //
 // Run it after a visible change to the dashboard. It builds the binary with the dashboard
-// embedded (`make build`), seeds a throwaway database and writes PNGs to .github/assets/.
+// embedded (`make build`), seeds throwaway databases, writes PNGs to .github/assets/ and WebPs
+// to apps/web/public/landing/.
 
 import { type ChildProcess, spawn, spawnSync } from "node:child_process"
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { type Browser, chromium, type Page } from "@playwright/test"
@@ -23,6 +27,24 @@ const SCREEN = { width: 1440, height: 900 }
 const PIXEL_RATIO = 2
 const SOCIAL = { width: 1280, height: 640 }
 
+// The landing page shows the public demo as visitors will find it: DEMO=1 and `seed -public`.
+const DEMO_PORT = 18091
+const DEMO_ORIGIN = `http://localhost:${DEMO_PORT}`
+const LANDING_OUT = join(ROOT, "apps", "web", "public", "landing")
+const LANDING_SCREEN = { width: 1280, height: 800 }
+const LANDING_SITE = "/sites/coffeeroasts"
+// Must match VIEWS in src/routes/home/product-showcase.tsx. Realtime is left out: what it shows
+// depends on the hour the script runs.
+const LANDING_VIEWS = [
+  { name: "overview", path: "" },
+  { name: "sources", path: "/sources" },
+  { name: "events", path: "/events" },
+]
+// Whole days only, ending yesterday: today is still filling up and would make every line drop.
+const LANDING_DAYS = 30
+const DAY_MS = 24 * 60 * 60 * 1000
+const WEBP_QUALITY = 0.82
+
 const SERVER_START_TIMEOUT_MS = 30_000
 // Charts draw after their data arrives; this lets the last one finish before the picture.
 const SETTLE_MS = 1_000
@@ -31,8 +53,10 @@ type Theme = "dark" | "light"
 
 async function main() {
   run("make", ["build"])
-  if (await serverAnswers()) {
-    throw new Error(`something already answers on ${ORIGIN}; stop it first`)
+  for (const origin of [ORIGIN, DEMO_ORIGIN]) {
+    if (await serverAnswers(origin)) {
+      throw new Error(`something already answers on ${origin}; stop it first`)
+    }
   }
 
   const dataDir = mkdtempSync(join(tmpdir(), "analytics-screenshots-"))
@@ -48,6 +72,15 @@ async function main() {
     await shootTheme(browser, "dark")
     await shootTheme(browser, "light")
     await shootSocialPreview(browser)
+    await stop(server)
+    server = undefined
+
+    const demoEnv = demoServerEnv(join(dataDir, "demo.db"))
+    run(BINARY, ["seed", "-public"], demoEnv)
+    server = spawn(BINARY, ["serve"], { env: demoEnv, stdio: "inherit" })
+    await waitForServer(server, DEMO_ORIGIN)
+    await shootLanding(browser, "dark")
+    await shootLanding(browser, "light")
   } finally {
     await browser?.close()
     if (server) {
@@ -70,6 +103,22 @@ function serverEnv(databasePath: string): NodeJS.ProcessEnv {
   }
 }
 
+function demoServerEnv(databasePath: string): NodeJS.ProcessEnv {
+  return {
+    ...process.env,
+    DATABASE_PATH: databasePath,
+    ADDR: `127.0.0.1:${DEMO_PORT}`,
+    PUBLIC_URL: DEMO_ORIGIN,
+    DEMO: "1",
+    DEV_LOGIN: "",
+    GITHUB_CLIENT_ID: "",
+    GITHUB_CLIENT_SECRET: "",
+    TRACKER_SCRIPT_URL: "",
+    TRACKER_SITE_ID: "",
+    LOG_LEVEL: "warn",
+  }
+}
+
 function run(command: string, args: string[], env = process.env) {
   const result = spawnSync(command, args, { cwd: ROOT, env, stdio: "inherit" })
   if (result.status !== 0) {
@@ -87,25 +136,25 @@ async function stop(server: ChildProcess) {
   await exited
 }
 
-async function serverAnswers(): Promise<boolean> {
-  return fetch(`${ORIGIN}/healthz`).then(
+async function serverAnswers(origin: string): Promise<boolean> {
+  return fetch(`${origin}/healthz`).then(
     (response) => response.ok,
     () => false
   )
 }
 
-async function waitForServer(server: ChildProcess) {
+async function waitForServer(server: ChildProcess, origin = ORIGIN) {
   const deadline = Date.now() + SERVER_START_TIMEOUT_MS
   while (Date.now() < deadline) {
     if (server.exitCode !== null) {
       throw new Error(`the server stopped with exit code ${server.exitCode}`)
     }
-    if (await serverAnswers()) {
+    if (await serverAnswers(origin)) {
       return
     }
     await new Promise((resolve) => setTimeout(resolve, 200))
   }
-  throw new Error(`the server did not answer on ${ORIGIN} in time`)
+  throw new Error(`the server did not answer on ${origin} in time`)
 }
 
 async function shootTheme(browser: Browser, theme: Theme) {
@@ -153,6 +202,69 @@ async function save(page: Page, name: string) {
   await page.waitForLoadState("networkidle")
   await page.waitForTimeout(SETTLE_MS)
   await page.screenshot({ path: join(OUT, `${name}.png`) })
+}
+
+/** The demo shop's views for the landing page, as WebP, which Playwright cannot write itself. */
+async function shootLanding(browser: Browser, theme: Theme) {
+  const context = await browser.newContext({
+    baseURL: DEMO_ORIGIN,
+    viewport: LANDING_SCREEN,
+    deviceScaleFactor: PIXEL_RATIO,
+    reducedMotion: "reduce",
+  })
+  await context.addInitScript((chosen) => {
+    localStorage.setItem("theme", chosen)
+  }, theme)
+  const page = await context.newPage()
+  const period = landingPeriod()
+  for (const view of LANDING_VIEWS) {
+    await page.goto(`${LANDING_SITE}${view.path}?${period}`)
+    await page.waitForLoadState("networkidle")
+    await page.waitForTimeout(SETTLE_MS)
+    const png = await page.screenshot()
+    const webp = await toWebp(browser, png)
+    writeFileSync(join(LANDING_OUT, `${view.name}-${theme}.webp`), webp)
+  }
+  await context.close()
+}
+
+/** The query for the last LANDING_DAYS whole days, in the dashboard's own URL format. */
+function landingPeriod(): string {
+  const yesterday = new Date(Date.now() - DAY_MS)
+  const first = new Date(yesterday.getTime() - (LANDING_DAYS - 1) * DAY_MS)
+  const query = new URLSearchParams({
+    period: "custom",
+    from: localDay(first),
+    to: localDay(yesterday),
+  })
+  return query.toString()
+}
+
+function localDay(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, "0")
+  const day = String(date.getDate()).padStart(2, "0")
+  return `${date.getFullYear()}-${month}-${day}`
+}
+
+/** Re-encodes a PNG as WebP with the browser's own encoder. */
+async function toWebp(browser: Browser, png: Buffer): Promise<Buffer> {
+  const page = await browser.newPage()
+  const dataURL = await page.evaluate(
+    async ({ base64, quality }) => {
+      const image = new Image()
+      image.src = `data:image/png;base64,${base64}`
+      await image.decode()
+      const canvas = document.createElement("canvas")
+      canvas.width = image.naturalWidth
+      canvas.height = image.naturalHeight
+      canvas.getContext("2d")?.drawImage(image, 0, 0)
+      return canvas.toDataURL("image/webp", quality)
+    },
+    { base64: png.toString("base64"), quality: WEBP_QUALITY }
+  )
+  await page.close()
+  const base64 = dataURL.slice(dataURL.indexOf(",") + 1)
+  return Buffer.from(base64, "base64")
 }
 
 /** A 1280×640 card for links to the repository: the name, one line, and the dashboard. */

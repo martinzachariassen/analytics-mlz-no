@@ -77,11 +77,7 @@ export function SelfHost() {
     <Section
       id="self-host"
       eyebrow="Setup"
-      title={
-        <>
-          Running on <em>your</em> server in three commands
-        </>
-      }
+      title="Running on your server in three commands"
     >
       <div className="flex flex-col gap-10">
         <CommentedCodeBlock entries={SETUP_COMMANDS} />
@@ -101,22 +97,24 @@ export function SelfHost() {
 function CommentedCodeBlock({ entries }: { entries: CommentedCode[] }) {
   const lastIndex = entries.length - 1
   return (
-    <Code>
-      {entries.map((entry, index) => (
-        <Fragment key={entry.comment}>
-          <span className="text-fg-muted">{entry.comment}</span>
-          {"\n"}
-          {entry.code}
-          {index < lastIndex && "\n"}
-        </Fragment>
-      ))}
-    </Code>
+    <div data-reveal>
+      <Code>
+        {entries.map((entry, index) => (
+          <Fragment key={entry.comment}>
+            <span className="text-fg-muted">{entry.comment}</span>
+            {"\n"}
+            {entry.code}
+            {index < lastIndex && "\n"}
+          </Fragment>
+        ))}
+      </Code>
+    </div>
   )
 }
 
 function Steps() {
   return (
-    <ol className="flex flex-col">
+    <ol data-reveal="group" className="flex flex-col">
       {STEPS.map((step, index) => (
         <li
           key={step.title}
@@ -126,8 +124,8 @@ function Steps() {
             {index + 1}
           </span>
           <div className="flex flex-col gap-1">
-            <h3 className="font-medium">{step.title}</h3>
-            <p className="text-sm text-fg-secondary">{step.text}</p>
+            <h3 className="text-copy font-medium">{step.title}</h3>
+            <p className="text-copy text-fg-secondary">{step.text}</p>
           </div>
         </li>
       ))}

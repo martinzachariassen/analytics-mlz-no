@@ -314,26 +314,42 @@
     font-style: normal;
     color: var(--accent-deep);
   }
-  /* Buttons: the brand's offset shadow on hover, pressed flat on click. */
-  .landing [data-slot="button"] {
-    border-radius: 4px;
-    transition-property:
-      box-shadow, translate, background-color, border-color, color;
+  /* Buttons answer with colour only: a button that moves on hover moves what is around it
+     under the pointer. */
+  .landing [data-slot="button"][data-size="lg"] {
+    height: 2.75rem;
+    gap: 0.5rem;
+    padding-inline: 1.25rem;
+    border-radius: var(--radius-md);
+    font-size: 0.9375rem;
+  }
+  .landing [data-slot="button"]:not([data-variant="ghost"]) {
+    translate: none;
+    transition-property: background-color, border-color, color;
     transition-duration: var(--motion-fast);
     transition-timing-function: var(--ease);
   }
   .landing [data-slot="button"][data-variant="outline"] {
-    border: 1.5px solid var(--fg);
+    border-color: var(--border-strong);
+    background: var(--surface);
   }
   @media (hover: hover) {
-    .landing [data-slot="button"]:not([data-variant="ghost"]):hover {
-      box-shadow: 4px 4px 0 0 var(--accent);
-      translate: -2px -2px;
+    .landing [data-slot="button"][data-variant="default"]:hover {
+      background: var(--accent-deep);
+      color: var(--bg);
+    }
+    .landing [data-slot="button"][data-variant="outline"]:hover {
+      border-color: var(--fg);
+      background: var(--surface);
     }
   }
-  .landing [data-slot="button"]:not([data-variant="ghost"]):active {
-    box-shadow: 0 0 0 0 var(--accent);
-    translate: 0 0;
+  .landing [data-slot="button"] .button-arrow {
+    transition: translate var(--motion-fast) var(--ease);
+  }
+  @media (hover: hover) {
+    .landing [data-slot="button"]:hover .button-arrow {
+      translate: 2px 0;
+    }
   }
   /* Text links: an underline that grows in. */
   .landing .link {

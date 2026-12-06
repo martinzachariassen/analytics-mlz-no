@@ -83,6 +83,21 @@ describe("HomePage", () => {
     expect(screen.getByText(/No sign-up/)).toBeTruthy()
   })
 
+  it("gives the hero one main action when the dev login and a demo are both on", async () => {
+    renderHome({
+      "/api/auth/me": notSignedIn,
+      "/api/auth/config": { ...config, providers: ["dev"] },
+    })
+    expect(
+      await screen.findByRole("link", { name: "Open demo dashboard" })
+    ).toBeTruthy()
+    const demo = screen.getAllByRole("link", { name: /live demo/i })
+    expect(demo.map((link) => link.dataset.mlzEventPosition)).not.toContain(
+      "hero"
+    )
+    expect(screen.queryByText(/No sign-up/)).toBeNull()
+  })
+
   it("counts clicks on the self-host links", async () => {
     renderHome({ "/api/auth/me": notSignedIn, "/api/auth/config": config })
     const selfHost = await screen.findAllByRole("link", { name: /Self-host/ })

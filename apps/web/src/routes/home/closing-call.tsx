@@ -21,14 +21,14 @@ export function ClosingCall({ demoURL }: { demoURL?: string }) {
         </p>
         <div className="flex flex-wrap gap-3">
           {demoURL && (
-            <Button asChild size="lg" className="group">
+            <Button asChild size="lg">
               <a
                 href={demoURL}
                 data-mlz-event="demo-open"
                 data-mlz-event-position="closing"
               >
                 Try the live demo
-                <ArrowRight className="transition-transform group-hover:translate-x-0.5" />
+                <ArrowRight className="button-arrow" />
               </a>
             </Button>
           )}

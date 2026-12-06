@@ -113,10 +113,13 @@ Rules:
   `--ease-out`. Only `opacity` and `transform` animate, so nothing reflows.
 - **Stagger** is at most five steps (`--i` 0–4); anything after that enters with the last step,
   so a long grid never takes more than about a second.
-- **Hover** has one language: anything clickable that is a button gets the brand's offset
-  shadow; anything clickable that is a card gets `border-strong`, `surface-2` and its arrow moves
+- **Hover** has one language and nothing moves: a button changes colour (the main one turns
+  violet, an outline one darkens its border) and only its arrow slides 2 px; anything clickable that is a card gets `border-strong`, `surface-2` and its arrow moves
   2 px; text links underline. All over `--motion-fast`. Non-clickable cards do not react.
-- **Press** (`:active`) settles the offset shadow back to 0, so a click feels physical.
+- **No offset shadow on buttons.** It lifted the button 2 px on hover, which made the content
+  around it jump under the pointer; Martin found it unfinished.
+- **One main action in the hero:** the dev login locally, the live demo with `DEMO_URL`, sign-in
+  with GitHub otherwise. Never two buttons to the same demo.
 - **Reduced motion:** the existing global rule stays and the reveal hook skips the hidden start
   state.
 

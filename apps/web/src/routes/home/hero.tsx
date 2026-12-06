@@ -39,7 +39,7 @@ export function Hero({ signIn }: { signIn: SignInOptions }) {
           </div>
         </div>
       </div>
-      <div className="rise" style={riseOrder(3)}>
+      <div className="rise-slide">
         <ProductShowcase demoURL={signIn.demoURL} />
       </div>
       <Facts />

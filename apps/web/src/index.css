@@ -395,8 +395,9 @@
       transparent 75%
     );
   }
-  /* Hero entrance, staggered with --i. The headline only moves: it is the largest thing on
-     the first screen, and hiding it would hold back its first paint. */
+  /* Hero entrance, staggered with --i. The headline and the dashboard picture only move: they
+     are the largest things on the first screen, and hiding them would hold back their first
+     paint. */
   .rise {
     animation: landing-enter var(--motion-enter) var(--ease-out) both;
     animation-delay: calc(var(--i, 0) * var(--motion-stagger));
@@ -411,10 +412,15 @@
     animation: landing-enter var(--motion-enter) var(--ease-out) both;
     animation-delay: calc(var(--i, 0) * var(--motion-stagger));
   }
-  .landing[data-motion="ready"]
-    [data-reveal]:not([data-reveal="group"], [data-revealed]),
-  .landing[data-motion="ready"] [data-reveal="group"]:not([data-revealed]) > * {
-    opacity: 0;
+  /* Screen only: a printout shows what has not been scrolled to yet. */
+  @media screen {
+    .landing[data-motion="ready"]
+      [data-reveal]:not([data-reveal="group"], [data-revealed]),
+    .landing[data-motion="ready"]
+      [data-reveal="group"]:not([data-revealed])
+      > * {
+      opacity: 0;
+    }
   }
   .landing [data-reveal="group"] > :nth-child(2) {
     --i: 1;
@@ -440,8 +446,10 @@
     transition: background-size var(--motion-enter) var(--ease-out);
     transition-delay: calc(300ms + var(--strike, 0) * var(--motion-stagger));
   }
-  .landing[data-motion="ready"] [data-reveal]:not([data-revealed]) .strike {
-    background-size: 0% 1px;
+  @media screen {
+    .landing[data-motion="ready"] [data-reveal]:not([data-revealed]) .strike {
+      background-size: 0% 1px;
+    }
   }
   /* FAQ: opens and closes in browsers that can animate <details>; elsewhere it snaps. */
   .landing details::details-content {

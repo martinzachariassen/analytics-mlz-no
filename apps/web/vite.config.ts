@@ -5,6 +5,8 @@ import react from "@vitejs/plugin-react"
 import { defineConfig, type HtmlTagDescriptor, type Plugin } from "vite"
 import { configDefaults } from "vitest/config"
 
+// Matches <title> in index.html.
+const PREVIEW_TITLE = "mlz. analytics: cookie-free, self-hosted web analytics"
 const DESCRIPTION =
   "Cookie-free, self-hosted web analytics. One Go binary and a SQLite file: visitors, pages, sources and goals, without storing IP addresses."
 // scripts/screenshots.ts writes it, at this size.
@@ -28,7 +30,7 @@ function linkPreview(siteURL = ""): Plugin {
     meta({ name: "description", content: DESCRIPTION }),
     meta({ property: "og:type", content: "website" }),
     meta({ property: "og:site_name", content: "mlz. analytics" }),
-    meta({ property: "og:title", content: "mlz. analytics" }),
+    meta({ property: "og:title", content: PREVIEW_TITLE }),
     meta({ property: "og:description", content: DESCRIPTION }),
     meta({ property: "og:image", content: origin + PREVIEW_IMAGE.path }),
     meta({ property: "og:image:width", content: PREVIEW_IMAGE.width }),

@@ -167,6 +167,13 @@ describe("HomePage", () => {
     ).toBe("https://demo.example.com/sites/coffeeroasts/events")
   })
 
+  it("loads the dashboard picture first, as the largest thing on the first screen", async () => {
+    renderHome({ "/api/auth/config": config })
+    const picture = await screen.findByRole("img", { name: /Overview page/ })
+    expect(picture.getAttribute("fetchpriority")).toBe("high")
+    expect(picture.className).not.toContain("fade-in")
+  })
+
   it("never calls /api/auth/me, whose 401 a browser logs as an error", async () => {
     const calls = renderHome({ "/api/auth/config": config })
     await waitFor(() => expect(trackerScript()).toBeTruthy())

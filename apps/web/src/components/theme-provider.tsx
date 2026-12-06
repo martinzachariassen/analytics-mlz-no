@@ -167,7 +167,11 @@ export function ThemeProvider({
     }
   }, [theme, applyTheme])
 
-  const [palette, setPalette] = React.useState<Palette>("dashboard")
+  // The landing page is at /. Starting with its palette there keeps the toolbar from showing the
+  // dashboard's colour for a frame before the page asks for its own.
+  const [palette, setPalette] = React.useState<Palette>(() =>
+    window.location.pathname === "/" ? "landing" : "dashboard"
+  )
   const resolvedTheme = theme === "system" ? systemTheme : theme
 
   React.useEffect(() => {

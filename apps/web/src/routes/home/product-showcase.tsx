@@ -41,8 +41,6 @@ const VIEWS: View[] = [
 
 type Size = "wide" | "tablet" | "phone"
 
-const THEMES = ["light", "dark"] as const
-
 // The pictures are 1280×800, 720×540 for tablets and 400×500 for phones, at twice the pixels
 // (LANDING_SIZES in scripts/screenshots.ts); the sizes keep the page from shifting.
 const WIDE_WIDTH = 2560
@@ -54,8 +52,6 @@ const PHONE_HEIGHT = 1000
 // Tailwind's sm and lg breakpoints: below them the wide picture would be too small to read.
 const PHONE_QUERY = "(width < 40rem)"
 const TABLET_QUERY = "(width < 64rem)"
-// Browsers without requestIdleCallback (Safari) wait this long instead.
-const IDLE_FALLBACK_MS = 300
 
 /**
  * The real dashboard, as screenshots of the public demo's shop, in the page's theme. With a
@@ -64,22 +60,33 @@ const IDLE_FALLBACK_MS = 300
 export function ProductShowcase({ demoURL }: { demoURL?: string }) {
   const [current, setCurrent] = useState(OVERVIEW)
   const { resolvedTheme } = useTheme()
-  const preloaded = useRef(false)
+  const preloadedTheme = useRef<string>(undefined)
+  // The first picture is the largest thing on the first screen, so it shows as soon as it has
+  // loaded. Only the pictures that replace it fade in.
+  const firstLoaded = useRef(false)
+  const fadeIn = firstLoaded.current
+    ? "animate-in duration-(--motion-base) fade-in"
+    : ""
   const alt = `The ${current.label} page of the dashboard for Nordlys Coffee, a made-up shop`
 
-  // Once the first picture is in, the others load in the background, so switching the view or
-  // the theme never shows an empty frame.
-  const preloadOthers = () => {
-    if (preloaded.current) return
-    preloaded.current = true
-    whenIdle(preloadAllPictures)
+  // A reader who reaches for the views gets the others loaded, so switching never shows an
+  // empty frame. Everyone else downloads only the picture they see.
+  const preloadViews = () => {
+    if (preloadedTheme.current === resolvedTheme) return
+    if (savesData()) return
+    preloadedTheme.current = resolvedTheme
+    preloadAllViews(resolvedTheme)
   }
 
   return (
     <figure className="flex flex-col gap-4">
       <div className="overflow-hidden rounded-brand border border-border-strong bg-surface shadow-(--shadow-pop)">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-surface-2 px-3 py-2">
-          <fieldset className="flex gap-1">
+          <fieldset
+            className="flex gap-1"
+            onPointerEnter={preloadViews}
+            onFocus={preloadViews}
+          >
             <legend className="sr-only">Dashboard views</legend>
             {VIEWS.map((view) => (
               <ViewButton
@@ -120,9 +127,12 @@ export function ProductShowcase({ demoURL }: { demoURL?: string }) {
             alt={alt}
             width={WIDE_WIDTH}
             height={WIDE_HEIGHT}
+            fetchPriority="high"
             decoding="async"
-            onLoad={preloadOthers}
-            className="block h-auto w-full animate-in duration-(--motion-base) fade-in"
+            onLoad={() => {
+              firstLoaded.current = true
+            }}
+            className={`block h-auto w-full ${fadeIn}`}
           />
         </picture>
       </div>
@@ -145,23 +155,21 @@ function sizeForScreen(): Size {
   return "wide"
 }
 
-/** Loads every view in both themes, at the size this screen shows, into the browser's cache. */
-function preloadAllPictures() {
+/** Loads every view in theme, at the size this screen shows, into the browser's cache. */
+function preloadAllViews(theme: string) {
   const size = sizeForScreen()
   for (const view of VIEWS) {
-    for (const theme of THEMES) {
-      const image = new Image()
-      image.src = pictureURL(view.id, theme, size)
-    }
+    const image = new Image()
+    image.src = pictureURL(view.id, theme, size)
   }
 }
 
-function whenIdle(task: () => void) {
-  if (typeof window.requestIdleCallback === "function") {
-    window.requestIdleCallback(task)
-    return
-  }
-  window.setTimeout(task, IDLE_FALLBACK_MS)
+/** Whether the reader has asked the browser to save data (only Chromium says). */
+function savesData(): boolean {
+  const connection = (
+    navigator as Navigator & { connection?: { saveData?: boolean } }
+  ).connection
+  return connection?.saveData === true
 }
 
 function ViewButton({

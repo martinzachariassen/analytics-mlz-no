@@ -13,9 +13,11 @@ import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { ApiError, shouldRetry } from "@/lib/api"
+import { hasLandingPage } from "@/lib/landing-page"
 import { AppLayout } from "@/routes/app-layout"
 import { ErrorPage } from "@/routes/error-page"
 import { HomePage } from "@/routes/home"
+import { SignInPage } from "@/routes/sign-in"
 import { SitesPage } from "@/routes/sites"
 
 // Charts (Recharts) are the bulk of the bundle; load them only when needed.
@@ -66,8 +68,12 @@ const queryClient: QueryClient = new QueryClient({
 })
 
 const router = createBrowserRouter([
-  // Public: what this is, and sign-in. Signed-in visitors go on to /sites.
-  { path: "/", element: <HomePage />, errorElement: <ErrorPage /> },
+  // Public: sign-in, and what this is. Signed-in visitors go on to /sites.
+  {
+    path: "/",
+    element: hasLandingPage() ? <HomePage /> : <SignInPage />,
+    errorElement: <ErrorPage />,
+  },
   { path: "/login", element: <Navigate to="/" replace /> },
   {
     element: <AppLayout />,

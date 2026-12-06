@@ -102,15 +102,35 @@ type file struct {
 	contentType string
 }
 
+// The tag in apps/web/index.html that tells the dashboard what to show at /. A build with
+// LANDING_PAGE=1, as for Firebase Hosting, has it on already.
+const (
+	landingPageOff = `<meta name="landing-page" content="off" />`
+	landingPageOn  = `<meta name="landing-page" content="on" />`
+)
+
+// Options are the settings the dashboard is served with.
+type Options struct {
+	// TrackerOrigin is config.Config.TrackerScriptOrigin.
+	TrackerOrigin string
+	// LandingPage shows the landing page at / instead of a sign-in page.
+	LandingPage bool
+	// IndexedHost is the host, port included, whose landing page search engines may index; empty
+	// keeps every page out.
+	IndexedHost string
+}
+
 // Handler serves the dashboard in fsys, or returns nil when fsys has no index.html.
-// trackerOrigin is config.Config.TrackerOrigin. indexedHost is the host, port included, whose
-// landing page search engines may index; empty keeps every page out.
-func Handler(fsys fs.FS, trackerOrigin, indexedHost string) http.Handler {
+func Handler(fsys fs.FS, options Options) http.Handler {
 	files, err := loadFiles(fsys)
 	if err != nil || files["index.html"] == nil {
 		return nil
 	}
-	headers := pageHeaders(trackerOrigin)
+	if options.LandingPage {
+		page := bytes.Replace(files["index.html"].body, []byte(landingPageOff), []byte(landingPageOn), 1)
+		files["index.html"] = newFile("index.html", page)
+	}
+	headers := pageHeaders(options.TrackerOrigin)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
 		f := files[name]
@@ -125,7 +145,7 @@ func Handler(fsys fs.FS, trackerOrigin, indexedHost string) http.Handler {
 		for _, kv := range headers {
 			h.Set(kv[0], kv[1])
 		}
-		if indexable(r, indexedHost) {
+		if indexable(r, options.IndexedHost) {
 			h.Del("X-Robots-Tag")
 		} else {
 			h.Set("X-Robots-Tag", noindex)

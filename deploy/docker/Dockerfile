@@ -76,7 +76,7 @@ RUN mkdir -p /geoip && \
 
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS server
 ARG VERSION=dev
-LABEL org.opencontainers.image.title="analytics-mlz-no" \
+LABEL org.opencontainers.image.title="mlz analytics" \
       org.opencontainers.image.description="Lightweight, privacy-friendly, self-hostable web analytics" \
       org.opencontainers.image.source="https://github.com/martinzachariassen/analytics-mlz-no" \
       org.opencontainers.image.documentation="https://github.com/martinzachariassen/analytics-mlz-no#readme" \
@@ -114,7 +114,7 @@ ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 # server opens it immutable, and refuses it if its migrations differ from the binary's.
 FROM server AS demo
 ARG SEEDED_AT=""
-LABEL org.opencontainers.image.title="analytics-mlz-no demo" \
+LABEL org.opencontainers.image.title="mlz analytics demo" \
       org.opencontainers.image.created="${SEEDED_AT}"
 COPY --from=demo-data /demo/demo.db /usr/share/analytics/demo.db
 ENV DEMO=1 \

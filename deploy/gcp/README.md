@@ -182,7 +182,9 @@ Then set the repository variables that [`deploy.yml`](../../.github/workflows/de
 `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_SERVICE`, `GCP_WORKLOAD_IDENTITY_PROVIDER` and
 `GCP_DEPLOY_SERVICE_ACCOUNT` (and `GCP_DEMO_SERVICE`, step 12), and `SITE_URL`, the dashboard's
 address, which makes a shared link to the landing page show its picture and gives the page its
-canonical link; all from `terraform output github_deploy_variables`. No secrets are needed. A
+canonical link, and `LANDING_PAGE`, from the Terraform variable `landing_page`; all from
+`terraform output github_deploy_variables`. Run the snippet below again when one of them changes: the
+workflow builds the dashboard with them. No secrets are needed. A
 renamed service or another region also needs the `/api/**` rewrite in `apps/web/firebase.json`
 changed, as in step 8, or the dashboard's API calls go to the old service.
 
@@ -203,8 +205,8 @@ that deploy, and the server refuses a file that does not match its own migration
 
 1. The Cloud Run domain mapping only accepts a domain that the account running Terraform has
    verified: `gcloud domains verify mlz.no` opens Search Console.
-2. Set `demo_domain = "demo.analytics.mlz.no"` and apply. This also sets `DEMO_URL`, so the landing page
-   links to the demo.
+2. Set `demo_domain = "demo.analytics.mlz.no"` and apply. This also sets `DEMO_URL`, so the landing page,
+   when it is on (`landing_page`), links to the demo.
 3. Set `GCP_DEMO_SERVICE` from `terraform output github_deploy_variables` (the snippet above),
    and deploy: merge to `main`, or `make deploy-demo PROJECT=PROJECT_ID DEMO_SERVICE=analytics-demo`.
 4. Create the records from `terraform output demo_dns_records` at your DNS provider (run
@@ -265,6 +267,7 @@ Every variable of the main stack ([`variables.tf`](terraform/main/variables.tf))
 | `backup_hourly_retention_days` | `3` | Days to keep `hourly/` backups. |
 | `backup_daily_retention_days` | `90` | Days to keep `daily/` backups. |
 | `github_repository` | `""` | `owner/name` allowed to deploy through Workload Identity Federation. Empty means only `make deploy`. |
+| `landing_page` | `false` | Show the landing page at `/` instead of a sign-in page (`LANDING_PAGE`). Copy `github_deploy_variables` to the repository and deploy after changing it (step 11). |
 | `demo_domain` | `""` | The public demo's domain, verified in Search Console first (step 12). Empty means no demo. Also becomes `DEMO_URL`. |
 | `landing_tracker_site_id` | `""` | The site, in this instance, that counts the landing page (`TRACKER_SITE_ID`). Empty means not tracked. |
 | `demo_tracker_site_id` | `""` | The site that counts the demo. Needs `demo_domain`. |

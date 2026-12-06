@@ -72,6 +72,10 @@ resource "google_cloud_run_v2_service" "this" {
         name  = "REQUIRE_REPLICA"
         value = var.require_replica ? "1" : "0"
       }
+      env {
+        name  = "LANDING_PAGE"
+        value = var.landing_page ? "1" : "0"
+      }
       # The landing page's "Try the live demo" link, and its own page views and clicks.
       env {
         name  = "DEMO_URL"

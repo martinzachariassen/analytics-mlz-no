@@ -59,11 +59,13 @@ demo:
 	@./scripts/demo.sh
 
 # Production build of the dashboard into apps/web/dist. SITE_URL is the address the page
-# is served at, which link previews need for their picture.
+# is served at, which link previews need for their picture. LANDING_PAGE=1 shows the landing page
+# at /; the Go server can also turn it on at runtime.
 SITE_URL ?=
+LANDING_PAGE ?=
 web:
 	cd apps/web && bun install --frozen-lockfile --silent
-	cd apps/web && SITE_URL=$(SITE_URL) bun run build
+	cd apps/web && SITE_URL=$(SITE_URL) LANDING_PAGE=$(LANDING_PAGE) bun run build
 
 # Copy the dashboard build into the server package, so the next `go build` embeds it.
 WEB_EMBED = apps/server/internal/web/static

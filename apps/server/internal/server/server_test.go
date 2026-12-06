@@ -468,9 +468,10 @@ func TestIndexedHost(t *testing.T) {
 		cfg  config.Config
 		want string
 	}{
-		{config.Config{PublicURL: "https://analytics.example.com"}, "analytics.example.com"},
-		{config.Config{PublicURL: "http://localhost:8080"}, "localhost:8080"},
-		{config.Config{PublicURL: "https://demo.example.com", Demo: true}, ""},
+		{config.Config{PublicURL: "https://analytics.example.com"}, ""},
+		{config.Config{PublicURL: "https://analytics.example.com", LandingPage: true}, "analytics.example.com"},
+		{config.Config{PublicURL: "http://localhost:8080", LandingPage: true}, "localhost:8080"},
+		{config.Config{PublicURL: "https://demo.example.com", LandingPage: true, Demo: true}, ""},
 	} {
 		if got := indexedHost(tc.cfg); got != tc.want {
 			t.Errorf("indexedHost(%+v) = %q, want %q", tc.cfg, got, tc.want)

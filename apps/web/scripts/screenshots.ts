@@ -341,7 +341,7 @@ async function shootSocialPreview(browser: Browser) {
     "base64"
   )
   await shootCard(browser, join(OUT, "social-preview.png"), SOCIAL, {
-    title: "analytics-mlz-no",
+    title: "mlz analytics",
     line: "Cookie-free web analytics. One Go binary, one SQLite file, a 1.1 KB script.",
     picture: `data:image/png;base64,${overview}`,
   })

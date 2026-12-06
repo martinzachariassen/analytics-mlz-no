@@ -225,7 +225,7 @@ function SitePicker() {
           </span>
           <span className="grid min-w-0 flex-1 text-left leading-tight">
             <span className="truncate text-[13px] font-semibold text-fg">
-              {site?.name ?? "mlz. analytics"}
+              {site?.name ?? "mlz analytics"}
             </span>
             <span className="truncate text-xs text-fg-muted">
               {site?.domain ?? "All sites"}

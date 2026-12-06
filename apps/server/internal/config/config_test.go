@@ -127,7 +127,7 @@ func TestTracking(t *testing.T) {
 }
 
 func TestOnOffSettings(t *testing.T) {
-	for _, key := range []string{"DEMO", "DEV_LOGIN"} {
+	for _, key := range []string{"DEMO", "DEV_LOGIN", "LANDING_PAGE"} {
 		for value, want := range map[string]bool{"": false, "0": false, "false": false, "1": true, "true": true} {
 			t.Run(key+"="+value, func(t *testing.T) {
 				t.Setenv("DEMO", "")
@@ -137,7 +137,7 @@ func TestOnOffSettings(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if got := cfg.Demo || cfg.DevLogin; got != want {
+				if got := cfg.Demo || cfg.DevLogin || cfg.LandingPage; got != want {
 					t.Errorf("on = %v, want %v", got, want)
 				}
 			})

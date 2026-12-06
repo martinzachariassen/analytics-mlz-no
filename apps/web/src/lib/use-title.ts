@@ -1,6 +1,6 @@
 import { useEffect } from "react"
 
-export const APP_TITLE = "mlz. analytics"
+export const APP_TITLE = "mlz analytics"
 
 /** The tab title for parts like ["Pages", "mlz.no"]; empty parts are skipped. */
 export function pageTitle(...parts: (string | undefined)[]): string {

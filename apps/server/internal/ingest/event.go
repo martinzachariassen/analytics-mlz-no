@@ -120,7 +120,7 @@ func pageOnSite(rawURL string, site store.Site) (*url.URL, string, error) {
 }
 
 // checkOrigin requires an Origin header on the site's domain. Browsers always send Origin on a
-// POST, sendBeacon included. "null" (a sandboxed iframe, a data: URL) is rejected: any page
+// POST. "null" (a sandboxed iframe, a data: URL) is rejected: any page
 // anywhere can create one, so it would let a third party post events for every site from its
 // visitors' browsers. This does not stop a deliberate script, but it drops naive replays from
 // curl and similar tools.

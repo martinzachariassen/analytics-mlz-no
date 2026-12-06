@@ -51,9 +51,9 @@ Loading the script twice on one page is harmless: the second copy sees `window.m
 
 ## What the script sends
 
-Each page view or event is one small JSON `POST` to `/api/event`. The script uses
-`navigator.sendBeacon`, which survives the page closing, and falls back to `fetch` with
-`keepalive`. The body goes as plain text, so the browser sends no CORS preflight.
+Each page view or event is one small JSON `POST` to `/api/event`. The script uses `fetch`
+with `keepalive`, which survives the page closing and works whatever `Referrer-Policy` your site
+has. The body goes as plain text, so the browser sends no CORS preflight.
 
 ```json
 {"site":"k3m9x2p7q4ab","type":"pageview","url":"https://example.com/pricing?utm_source=newsletter","referrer":"https://news.ycombinator.com"}

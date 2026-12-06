@@ -492,7 +492,7 @@ public and accepts requests from any origin. How to add the script to a site is 
 | `referrer` | no | The URL of the previous page. Only its host name is kept, and only when it is another site |
 | `props` | no | Up to 20 properties of a custom event. Keys are cut to 64 bytes. Values must be strings (cut to 256 bytes), numbers or booleans |
 
-The body may be at most 8 KiB, with any content type, because the browser's `sendBeacon` sends
+The body may be at most 8 KiB, with any content type, because the tracking script sends
 `text/plain` to avoid a CORS preflight. Unknown fields are ignored. The request must carry an
 `Origin` header whose host is the site's domain or a subdomain; browsers always send one on a
 `POST`. `Origin: null` is refused, because any page can produce it from a sandboxed frame.

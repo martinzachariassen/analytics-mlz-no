@@ -17,17 +17,18 @@ beforeEach(() => {
   sent = [];
   window.happyDOM.setURL("https://www.example.com/page");
   Object.defineProperty(navigator, "webdriver", { configurable: true, value: false });
-  Object.defineProperty(navigator, "sendBeacon", {
-    configurable: true,
-    value: vi.fn((url: string, body: string) => {
-      sent.push({ url, body: JSON.parse(body) });
-      return true;
-    }),
-  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string, options: { body: string }) => {
+      sent.push({ url, body: JSON.parse(options.body) });
+      return Promise.resolve(new Response());
+    })
+  );
 });
 
 afterEach(() => {
   delete window.mlz;
+  vi.unstubAllGlobals();
   Object.defineProperty(document, "currentScript", { configurable: true, value: null });
 });
 

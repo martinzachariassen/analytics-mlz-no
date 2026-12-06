@@ -22,7 +22,10 @@ func events(cfg config.Config, args []string) error {
 	from := flags.String("from", "", "start, inclusive: YYYY-MM-DD (UTC) or RFC 3339 (required)")
 	to := flags.String("to", "", "end, exclusive: YYYY-MM-DD (UTC) or RFC 3339 (required)")
 	path := flags.String("path", "", "only delete events for this exact path")
-	_ = flags.Parse(args[1:])
+	err := parseFlags(flags, args[1:])
+	if err != nil {
+		return err
+	}
 
 	fromTime, err := parseTime(*from)
 	if err != nil {

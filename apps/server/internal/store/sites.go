@@ -67,14 +67,21 @@ func NormalizeDomain(in string) string {
 		host = host[:portStart]
 	}
 
-	host = strings.TrimPrefix(host, "www.")
 	host = strings.TrimSuffix(host, ".")
 	if host == "" {
 		return ""
 	}
 
 	ascii, err := idna.Lookup.ToASCII(host)
-	if err != nil || !validDomain(ascii) {
+	if err != nil {
+		return ""
+	}
+
+	// After ToASCII, which turns look-alikes such as a full-width "ｗｗｗ" into a plain "www".
+	for strings.HasPrefix(ascii, "www.") {
+		ascii = strings.TrimPrefix(ascii, "www.")
+	}
+	if !validDomain(ascii) {
 		return ""
 	}
 	return ascii

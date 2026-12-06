@@ -22,16 +22,22 @@ func db(cfg config.Config, args []string) error {
 
 	switch args[0] {
 	case "check":
-		path := dbPath(cfg, "db check", args[1:])
-		err := store.Check(context.Background(), path)
+		path, err := dbPath(cfg, "db check", args[1:])
+		if err != nil {
+			return err
+		}
+		err = store.Check(context.Background(), path)
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
 		fmt.Printf("%s: ok\n", path)
 		return nil
 	case "strip-salts":
-		path := dbPath(cfg, "db strip-salts", args[1:])
-		err := store.StripSalts(context.Background(), path)
+		path, err := dbPath(cfg, "db strip-salts", args[1:])
+		if err != nil {
+			return err
+		}
+		err = store.StripSalts(context.Background(), path)
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
@@ -42,9 +48,12 @@ func db(cfg config.Config, args []string) error {
 	}
 }
 
-func dbPath(cfg config.Config, name string, args []string) string {
+func dbPath(cfg config.Config, name string, args []string) (string, error) {
 	flags := flag.NewFlagSet(name, flag.ExitOnError)
 	path := flags.String("path", cfg.DatabasePath, "database file (default: DATABASE_PATH)")
-	_ = flags.Parse(args)
-	return *path
+	err := parseFlags(flags, args)
+	if err != nil {
+		return "", err
+	}
+	return *path, nil
 }

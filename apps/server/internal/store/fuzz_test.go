@@ -5,7 +5,7 @@ import "testing"
 // FuzzNormalizeDomain checks that a normalised domain is either rejected ("") or valid, and
 // that normalising it again changes nothing.
 func FuzzNormalizeDomain(f *testing.F) {
-	for _, s := range []string{"https://www.Example.com/", "ÆRØ.NO", "blog.mlz.no:8080/x", "a_b.c", "<b>.x.com", "xn--", ".", "localhost"} {
+	for _, s := range []string{"https://www.Example.com/", "ÆRØ.NO", "blog.mlz.no:8080/x", "a_b.c", "<b>.x.com", "xn--", ".", "localhost", "www.www.0", "ｗｗｗ.example.com"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, in string) {

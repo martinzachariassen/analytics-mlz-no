@@ -27,12 +27,16 @@ type period struct {
 	TZ       string
 	Interval string // hour | day | week | month
 	loc      *time.Location
-	start    time.Time
-	end      time.Time // exclusive: midnight after To
+	// Calendar dates are kept as UTC midnights: in UTC every day has a midnight and 24 hours.
+	firstDay time.Time
+	endDay   time.Time // exclusive: the day after To
 }
 
 func (p period) timeRange() store.Range {
-	return store.Range{From: p.start, To: p.end}
+	return store.Range{
+		From: startOfDay(p.firstDay, p.loc),
+		To:   startOfDay(p.endDay, p.loc),
+	}
 }
 
 // parsePeriod reads the from, to, tz and interval query parameters.
@@ -61,11 +65,11 @@ func parsePeriod(q url.Values, now time.Time) (period, error) {
 		p.To = p.From
 	}
 
-	from, err := time.ParseInLocation(time.DateOnly, p.From, loc)
+	from, err := time.Parse(time.DateOnly, p.From)
 	if err != nil {
 		return p, errors.New("from must be YYYY-MM-DD")
 	}
-	to, err := time.ParseInLocation(time.DateOnly, p.To, loc)
+	to, err := time.Parse(time.DateOnly, p.To)
 	if err != nil {
 		return p, errors.New("to must be YYYY-MM-DD")
 	}
@@ -73,10 +77,10 @@ func parsePeriod(q url.Values, now time.Time) (period, error) {
 		return p, errors.New("to must not be before from")
 	}
 
-	p.start = from
-	p.end = time.Date(to.Year(), to.Month(), to.Day()+1, 0, 0, 0, 0, loc)
+	p.firstDay = from
+	p.endDay = to.AddDate(0, 0, 1)
 
-	days := wholeDays(p.start, p.end)
+	days := wholeDays(p.firstDay, p.endDay)
 	if days > maxRangeDays {
 		return p, fmt.Errorf("range must be at most %d days", maxRangeDays)
 	}
@@ -119,40 +123,66 @@ func checkInterval(interval string, days int) error {
 	return nil
 }
 
-// wholeDays counts the days between two midnights. A day with a DST change is 23 or 25 hours
-// long, so the hours are rounded rather than truncated.
-func wholeDays(start, end time.Time) int {
-	hours := end.Sub(start).Hours()
-	return int(hours/24 + 0.5)
+// wholeDays counts the days between two calendar dates.
+func wholeDays(first, end time.Time) int {
+	return int(end.Sub(first) / (24 * time.Hour))
+}
+
+// startOfDay returns the moment a calendar date begins in loc.
+func startOfDay(day time.Time, loc *time.Location) time.Time {
+	midnight := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, loc)
+	if midnight.Day() == day.Day() {
+		return midnight
+	}
+
+	// Where DST starts at midnight, that day has no 00:00 and time.Date can answer 23:00 the
+	// evening before. The day begins when the clocks change.
+	_, clockChange := midnight.ZoneBounds()
+	return clockChange
 }
 
 // bounds returns bucket boundaries from start to end in the period's time zone.
-// Daily and monthly buckets follow local midnight, so DST days are 23 or 25 hours.
+// Daily and monthly buckets follow local days, so DST days are 23 or 25 hours.
 func (p period) bounds() []time.Time {
-	boundaries := []time.Time{p.start}
-	current := p.start
-	for current.Before(p.end) {
-		current = p.nextBoundary(current)
-		if current.After(p.end) {
-			current = p.end
+	if p.Interval == "hour" {
+		return p.hourlyBounds()
+	}
+
+	boundaries := []time.Time{startOfDay(p.firstDay, p.loc)}
+	day := p.firstDay
+	for day.Before(p.endDay) {
+		day = p.nextBoundaryDay(day)
+		if day.After(p.endDay) {
+			day = p.endDay
+		}
+		boundaries = append(boundaries, startOfDay(day, p.loc))
+	}
+	return boundaries
+}
+
+func (p period) hourlyBounds() []time.Time {
+	hours := p.timeRange()
+	boundaries := []time.Time{hours.From}
+	current := hours.From
+	for current.Before(hours.To) {
+		current = current.Add(time.Hour)
+		if current.After(hours.To) {
+			current = hours.To
 		}
 		boundaries = append(boundaries, current)
 	}
 	return boundaries
 }
 
-func (p period) nextBoundary(t time.Time) time.Time {
+func (p period) nextBoundaryDay(day time.Time) time.Time {
 	switch p.Interval {
-	case "hour":
-		return t.Add(time.Hour)
 	case "day":
-		return time.Date(t.Year(), t.Month(), t.Day()+1, 0, 0, 0, 0, p.loc)
+		return day.AddDate(0, 0, 1)
 	case "week":
 		// Weeks start on Monday, so the first bucket may be shorter.
-		nextMonday := t.Day() + daysUntilNextMonday(t.Weekday())
-		return time.Date(t.Year(), t.Month(), nextMonday, 0, 0, 0, 0, p.loc)
+		return day.AddDate(0, 0, daysUntilNextMonday(day.Weekday()))
 	default: // month
-		return time.Date(t.Year(), t.Month()+1, 1, 0, 0, 0, 0, p.loc)
+		return time.Date(day.Year(), day.Month()+1, 1, 0, 0, 0, 0, time.UTC)
 	}
 }
 
@@ -182,20 +212,20 @@ func (p period) comparison(mode string) period {
 
 	switch {
 	case mode == "year":
-		compared.start = p.start.AddDate(-1, 0, 0)
-		compared.end = p.end.AddDate(-1, 0, 0)
-	case p.start.Day() == 1 && p.end.Day() == 1:
-		months := (p.end.Year()-p.start.Year())*12 + int(p.end.Month()-p.start.Month())
-		compared.start = p.start.AddDate(0, -months, 0)
-		compared.end = p.start
+		compared.firstDay = p.firstDay.AddDate(-1, 0, 0)
+		compared.endDay = p.endDay.AddDate(-1, 0, 0)
+	case p.firstDay.Day() == 1 && p.endDay.Day() == 1:
+		months := (p.endDay.Year()-p.firstDay.Year())*12 + int(p.endDay.Month()-p.firstDay.Month())
+		compared.firstDay = p.firstDay.AddDate(0, -months, 0)
+		compared.endDay = p.firstDay
 	default:
-		days := wholeDays(p.start, p.end)
-		compared.start = p.start.AddDate(0, 0, -days)
-		compared.end = p.start
+		days := wholeDays(p.firstDay, p.endDay)
+		compared.firstDay = p.firstDay.AddDate(0, 0, -days)
+		compared.endDay = p.firstDay
 	}
 
-	compared.From = compared.start.Format(time.DateOnly)
-	compared.To = compared.end.AddDate(0, 0, -1).Format(time.DateOnly)
+	compared.From = compared.firstDay.Format(time.DateOnly)
+	compared.To = compared.endDay.AddDate(0, 0, -1).Format(time.DateOnly)
 	return compared
 }
 

@@ -59,6 +59,61 @@ func TestBoundsFollowDST(t *testing.T) {
 	}
 }
 
+func TestBoundsWhereDSTStartsAtMidnight(t *testing.T) {
+	// On these dates local time jumps from 00:00 to 01:00, so the day has no midnight.
+	for _, c := range []struct{ tz, date string }{
+		{"America/Santiago", "2026-09-06"},
+		{"America/Havana", "2026-03-08"},
+		{"America/Sao_Paulo", "2018-11-04"},
+		{"Atlantic/Azores", "2026-03-29"},
+		{"Africa/Cairo", "2026-04-24"},
+		{"Asia/Beirut", "2026-03-29"},
+	} {
+		date, err := time.Parse(time.DateOnly, c.date)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before := date.AddDate(0, 0, -1).Format(time.DateOnly)
+		after := date.AddDate(0, 0, 1).Format(time.DateOnly)
+
+		for _, interval := range []string{"day", "week", "month"} {
+			p, err := parsePeriod(url.Values{"from": {before}, "to": {after}, "tz": {c.tz}, "interval": {interval}}, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			bounds := p.bounds()
+			for i := 1; i < len(bounds); i++ {
+				if !bounds[i].After(bounds[i-1]) {
+					t.Errorf("%s by %s: bound %v is not after %v", c.tz, interval, bounds[i], bounds[i-1])
+				}
+			}
+			if got := bounds[len(bounds)-1]; !got.Equal(p.timeRange().To) {
+				t.Errorf("%s by %s: last bound = %v, want %v", c.tz, interval, got, p.timeRange().To)
+			}
+			if interval != "day" {
+				continue
+			}
+			if len(bounds) != 4 {
+				t.Fatalf("%s: bounds = %v", c.tz, bounds)
+			}
+			if got := bounds[1].Format("2006-01-02 15:04"); got != c.date+" 01:00" {
+				t.Errorf("%s: the day starts at %s, want 01:00", c.tz, got)
+			}
+			if got := bounds[2].Sub(bounds[1]); got != 23*time.Hour {
+				t.Errorf("%s: day length = %v, want 23h", c.tz, got)
+			}
+		}
+
+		hourly, err := parsePeriod(url.Values{"from": {c.date}, "tz": {c.tz}}, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := len(hourly.bounds()) - 1; got != 23 {
+			t.Errorf("%s: hourly buckets = %d, want 23", c.tz, got)
+		}
+	}
+}
+
 func TestBoundsMonthly(t *testing.T) {
 	p, err := parsePeriod(url.Values{"from": {"2026-01-15"}, "to": {"2026-03-10"}, "interval": {"month"}}, now)
 	if err != nil {
@@ -119,9 +174,10 @@ func TestComparison(t *testing.T) {
 		"7 days":     {"2026-11-01", "2026-11-07", "previous", [2]string{"2026-10-25", "2026-10-31"}},
 		"last month": {"2026-10-01", "2026-10-31", "previous", [2]string{"2026-09-01", "2026-09-30"}},
 		"12 months":  {"2025-12-01", "2026-11-30", "", [2]string{"2024-12-01", "2025-11-30"}},
+		"DST day":    {"2026-09-06", "2026-09-06", "previous", [2]string{"2026-09-05", "2026-09-05"}},
 		"year":       {"2026-11-01", "2026-11-07", "year", [2]string{"2025-11-01", "2025-11-07"}},
 	} {
-		p, err := parsePeriod(url.Values{"from": {tc.from}, "to": {tc.to}}, now)
+		p, err := parsePeriod(url.Values{"from": {tc.from}, "to": {tc.to}, "tz": {"America/Santiago"}}, now)
 		if err != nil {
 			t.Fatal(err)
 		}

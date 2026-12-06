@@ -66,13 +66,16 @@ func pageHeaders(trackerOrigin string) [][2]string {
 	return [][2]string{
 		{"Cache-Control", "no-cache"},
 		{"X-Content-Type-Options", "nosniff"},
-		{"X-Robots-Tag", "noindex, nofollow"},
 		{"Referrer-Policy", "strict-origin-when-cross-origin"},
 		{"X-Frame-Options", "DENY"},
 		{"Permissions-Policy", "camera=(), microphone=(), geolocation=(), browsing-topics=()"},
 		{"Content-Security-Policy", contentSecurityPolicy(trackerOrigin)},
 	}
 }
+
+// noindex keeps every page but the landing page out of search engines. firebase.json sets it on
+// every path but /.
+const noindex = "noindex, nofollow"
 
 // immutable are the folders whose file names carry a content hash, so they can be cached for good.
 var immutable = []string{"assets/", "fonts/"}
@@ -100,8 +103,9 @@ type file struct {
 }
 
 // Handler serves the dashboard in fsys, or returns nil when fsys has no index.html.
-// trackerOrigin is config.Config.TrackerOrigin.
-func Handler(fsys fs.FS, trackerOrigin string) http.Handler {
+// trackerOrigin is config.Config.TrackerOrigin. indexedHost is the host, port included, whose
+// landing page search engines may index; empty keeps every page out.
+func Handler(fsys fs.FS, trackerOrigin, indexedHost string) http.Handler {
 	files, err := loadFiles(fsys)
 	if err != nil || files["index.html"] == nil {
 		return nil
@@ -120,6 +124,11 @@ func Handler(fsys fs.FS, trackerOrigin string) http.Handler {
 		h := w.Header()
 		for _, kv := range headers {
 			h.Set(kv[0], kv[1])
+		}
+		if indexable(r, indexedHost) {
+			h.Del("X-Robots-Tag")
+		} else {
+			h.Set("X-Robots-Tag", noindex)
 		}
 		if hashed(name) {
 			h.Set("Cache-Control", immutableCache)
@@ -140,6 +149,15 @@ func Handler(fsys fs.FS, trackerOrigin string) http.Handler {
 		h.Set("ETag", tag)
 		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(body))
 	})
+}
+
+// indexable reports whether r asks for the landing page on the indexed host. Another host, such
+// as the web.app address or an IP address, serves the same page and stays out of search engines.
+func indexable(r *http.Request, indexedHost string) bool {
+	if indexedHost == "" || r.URL.Path != "/" {
+		return false
+	}
+	return strings.EqualFold(r.Host, indexedHost)
 }
 
 // loadFiles reads every file in fsys except hidden ones, keyed by path.

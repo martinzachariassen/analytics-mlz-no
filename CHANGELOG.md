@@ -84,6 +84,10 @@ Version `0.1.0` was prepared on 4 November 2026 but never tagged, so this releas
   `SITE_URL` (`make web SITE_URL=…`, the `SITE_URL` Docker build argument or repository variable)
   so the picture's address is absolute. See
   [configuration](docs/reference/configuration.md#build-arguments).
+- Search engines may index the landing page at `/` on `PUBLIC_URL`'s host. Every other page,
+  every other host and the demo still answer with `X-Robots-Tag: noindex`, and `SITE_URL` adds a
+  canonical link. See [the dashboard](docs/reference/api.md#the-dashboard).
+- The browser's toolbar takes the landing page's colours on the landing page.
 - `GET /api/auth/config` says whether the browser is signed in (`signed_in`), so the landing page
   no longer calls `/api/auth/me` and a visitor's console shows no `401`.
 - The public demo's shop sends a newsletter every Thursday and holds a sale from the 20th to the

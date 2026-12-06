@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -35,13 +36,13 @@ func get(t *testing.T, h http.Handler, path string, header map[string]string) *h
 }
 
 func TestHandlerWithoutBuild(t *testing.T) {
-	if Handler(fstest.MapFS{".gitkeep": {}}, "") != nil {
+	if Handler(fstest.MapFS{".gitkeep": {}}, "", "") != nil {
 		t.Fatal("a build without index.html must not serve a dashboard")
 	}
 }
 
 func TestRouting(t *testing.T) {
-	h := Handler(dist, "")
+	h := Handler(dist, "", "")
 	for path, want := range map[string]string{
 		"/":                 "<title>app</title>",
 		"/sites/abc/pages":  "<title>app</title>",
@@ -63,7 +64,7 @@ func TestRouting(t *testing.T) {
 }
 
 func TestHeaders(t *testing.T) {
-	h := Handler(dist, "")
+	h := Handler(dist, "", "")
 	w := get(t, h, "/sites/abc", nil)
 	for _, kv := range pageHeaders("") {
 		if got := w.Header().Get(kv[0]); got != kv[1] {
@@ -87,8 +88,39 @@ func TestHeaders(t *testing.T) {
 	}
 }
 
+func TestIndexing(t *testing.T) {
+	h := Handler(dist, "", "analytics.example.com")
+	for _, tc := range []struct {
+		host, path string
+		indexed    bool
+	}{
+		{"analytics.example.com", "/", true},
+		{"Analytics.Example.com", "/", true},
+		{"analytics.example.com", "/sites/abc", false},
+		{"analytics.example.com", "/index.html", false},
+		{"analytics.example.web.app", "/", false},
+		{"10.0.0.1:8080", "/", false},
+	} {
+		r := httptest.NewRequest(http.MethodGet, tc.path, nil)
+		r.Host = tc.host
+		w := httptest.NewRecorder()
+		w.Header().Set("X-Robots-Tag", noindex) // as the server's own middleware sets it
+		h.ServeHTTP(w, r)
+		got := w.Header().Get("X-Robots-Tag")
+		if tc.indexed && got != "" {
+			t.Errorf("%s%s: X-Robots-Tag = %q, want none", tc.host, tc.path, got)
+		}
+		if !tc.indexed && got != noindex {
+			t.Errorf("%s%s: X-Robots-Tag = %q, want %q", tc.host, tc.path, got, noindex)
+		}
+	}
+	if got := get(t, Handler(dist, "", ""), "/", nil).Header().Get("X-Robots-Tag"); got != noindex {
+		t.Errorf("without an indexed host: X-Robots-Tag = %q, want %q", got, noindex)
+	}
+}
+
 func TestGzipAndETag(t *testing.T) {
-	h := Handler(dist, "")
+	h := Handler(dist, "", "")
 	w := get(t, h, "/assets/index-abc.js", map[string]string{"Accept-Encoding": "gzip"})
 	if w.Header().Get("Content-Encoding") != "gzip" || w.Header().Get("Vary") != "Accept-Encoding" {
 		t.Fatalf("headers = %v", w.Header())
@@ -126,6 +158,7 @@ func TestMatchesFirebaseHosting(t *testing.T) {
 			}
 			Headers []struct {
 				Source  string
+				Regex   string
 				Headers []struct{ Key, Value string }
 			}
 		}
@@ -146,6 +179,16 @@ func TestMatchesFirebaseHosting(t *testing.T) {
 			if !slices.Equal(got, pageHeaders("")) {
 				t.Errorf("headers for ** differ from firebase.json:\n got %v\nwant %v", pageHeaders(""), got)
 			}
+		case len(hdr.Headers) == 1 && hdr.Headers[0].Key == "X-Robots-Tag" && hdr.Headers[0].Value == noindex:
+			pattern, err := regexp.Compile(hdr.Regex)
+			if err != nil {
+				t.Fatalf("firebase.json noindex regex %q: %v", hdr.Regex, err)
+			}
+			for path, want := range map[string]bool{"/": false, "/sites/abc": true, "/index.html": true, "/robots.txt": true} {
+				if got := pattern.MatchString(path); got != want {
+					t.Errorf("firebase.json noindex on %s = %v, want %v, as indexable decides", path, got, want)
+				}
+			}
 		case len(hdr.Headers) == 1 && hdr.Headers[0].Key == "Cache-Control" && hdr.Headers[0].Value == immutableCache:
 			dir := strings.TrimSuffix(strings.TrimPrefix(hdr.Source, "/"), "**")
 			if !slices.Contains(immutable, dir) {
@@ -156,7 +199,7 @@ func TestMatchesFirebaseHosting(t *testing.T) {
 		}
 	}
 
-	h := Handler(dist, "")
+	h := Handler(dist, "", "")
 	for _, rw := range cfg.Hosting.Rewrites {
 		if rw.Destination == "" {
 			continue // the /api/** rewrite to Cloud Run; the server answers /api itself
@@ -176,7 +219,7 @@ func TestMatchesFirebaseHosting(t *testing.T) {
 }
 
 func TestTrackerOriginInPolicy(t *testing.T) {
-	h := Handler(dist, "https://t.example.com")
+	h := Handler(dist, "https://t.example.com", "")
 	w := get(t, h, "/", nil)
 	csp := w.Header().Get("Content-Security-Policy")
 	for _, directive := range []string{"connect-src 'self' https://t.example.com", "https://t.example.com;"} {

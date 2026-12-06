@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react"
 import { Navigate } from "react-router"
 
+import { useLandingThemeColor } from "@/components/theme-provider"
 import { useReveal } from "@/hooks/use-reveal"
 import { loadTracker, trackPageview } from "@/lib/tracking"
 
@@ -28,6 +29,7 @@ export function HomePage() {
   const tracking = signIn.tracking
   const page = useRef<HTMLDivElement>(null)
   useReveal(page)
+  useLandingThemeColor()
 
   useEffect(() => {
     if (!signedOut || !tracking) return

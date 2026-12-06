@@ -548,6 +548,13 @@ dashboard's own routes work on reload. A missing file under `/assets/` or `/font
 instead, so a stale page fails loudly. Hashed files are cached for a year, everything else is
 revalidated. A binary without the dashboard answers these paths with `404`.
 
+Search engines may index only the landing page: `/` asked for on `PUBLIC_URL`'s host comes
+without `X-Robots-Tag`. Every other path, and `/` on any other host such as an IP address,
+answers with `X-Robots-Tag: noindex, nofollow`; in demo mode every path does. `robots.txt` keeps
+crawlers out of `/api/` only, so they can load the landing page's scripts. Firebase Hosting cannot
+tell its hosts apart, so in production `/` is indexable on the `web.app` address too; the
+canonical link that `SITE_URL` adds points search engines to the public host.
+
 ## Limits
 
 | Limit | Value | Why |
@@ -600,4 +607,5 @@ All JSON responses carry `Cache-Control: no-store`. Every API and script respons
 `X-Robots-Tag: noindex, nofollow` and, when `PUBLIC_URL` is `https`,
 `Strict-Transport-Security: max-age=31536000; includeSubDomains`. The server sets these itself,
 so an install without a proxy in front gets them too. The dashboard's files replace the
-content security policy and referrer policy with their own.
+content security policy and referrer policy with their own, and the landing page drops
+`X-Robots-Tag` on the public host (see [the dashboard](#the-dashboard)).

@@ -13,7 +13,9 @@ const PREVIEW_IMAGE = { path: "/og-image.png", width: "1200", height: "630" }
 /**
  * The description and link preview tags. Open Graph and X take the picture only from an absolute
  * URL, which needs the host the build is for: SITE_URL, such as https://analytics.example.com.
- * Without it the path stays relative, which some apps still follow.
+ * Without it the path stays relative, which some apps still follow. The canonical link points
+ * search engines from the other hosts that serve the same page, such as the web.app address, to
+ * SITE_URL.
  */
 function linkPreview(siteURL = ""): Plugin {
   const origin = siteURL.replace(/\/+$/, "")
@@ -35,6 +37,11 @@ function linkPreview(siteURL = ""): Plugin {
   ]
   if (origin) {
     tags.push(meta({ property: "og:url", content: `${origin}/` }))
+    tags.push({
+      tag: "link",
+      attrs: { rel: "canonical", href: `${origin}/` },
+      injectTo: "head",
+    })
   }
   return {
     name: "link-preview",

@@ -215,10 +215,10 @@ The smallest change that removes most of the "unfinished" feeling.
 
 Needs a decision from Martin first (see open questions).
 
-- [ ] `<meta name="description">`, Open Graph and Twitter tags, with the social preview image
+- [x] `<meta name="description">`, Open Graph and Twitter tags, with the social preview image
       `bun run screenshots` already writes.
-- [ ] `theme-color` that follows the landing palette.
-- [ ] If the page should be indexed: drop `noindex` for `/` on `PUBLIC_URL`'s host only, and
+- [x] `theme-color` that follows the landing palette.
+- [x] If the page should be indexed: drop `noindex` for `/` on `PUBLIC_URL`'s host only, and
       keep it on the dashboard routes, the `web.app` address and the demo. This touches
       `internal/web` and `internal/server`, so it also updates their tests and
       docs/reference/configuration.md.
@@ -240,7 +240,8 @@ Each PR:
    They show the product as it is and cannot drift, at the cost of an image download.
 2. **Should analytics.mlz.no's landing page be indexed by search engines?** Today everything is
    `noindex`. Recommendation: index `/` on the public host only, since the repository is public
-   and the page is the project's front door.
+   and the page is the project's front door. Decided: yes. Firebase Hosting cannot tell its hosts apart,
+   so a canonical link covers the `web.app` address.
 3. **"Sign in" in the header for everyone?** Recommendation: only in the footer when a demo is
    configured, since visitors cannot use it.
 4. **Pre-render the landing page into `index.html`?** It would remove the blank first moment

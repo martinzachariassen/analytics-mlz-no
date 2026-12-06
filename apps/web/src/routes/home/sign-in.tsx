@@ -37,6 +37,8 @@ export type SignInOptions = {
   /** The public demo, when the server names one (DEMO_URL). */
   demoURL?: string
   tracking?: Tracking
+  /** Undefined until the server has answered. */
+  signedIn?: boolean
 }
 
 export function useSignInOptions(): SignInOptions {
@@ -61,6 +63,7 @@ export function useSignInOptions(): SignInOptions {
     loginURL,
     demoURL: config.data?.demo_url,
     tracking: config.data?.tracking,
+    signedIn: config.data?.signed_in,
   }
 }
 
@@ -73,6 +76,9 @@ export function SignIn({ options }: { options: SignInOptions }) {
   const authError = params.get("auth_error")
   const { github, dev, loginURL, demoURL } = options
   const noProviderConfigured = options.isSuccess && !github && !dev
+  // One main action. Locally the dev login is the demo, so the live demo stays in the header.
+  const showLiveDemo = Boolean(demoURL) && !dev
+  const showGitHub = github && !dev && !demoURL
 
   return (
     <div className="flex flex-col gap-3">
@@ -101,27 +107,27 @@ export function SignIn({ options }: { options: SignInOptions }) {
       )}
       <div className="flex flex-wrap gap-3">
         {dev && (
-          <Button asChild size="lg" className="group">
+          <Button asChild size="lg">
             <a href={loginURL("dev")}>
               Open demo dashboard
-              <ArrowRight className="transition-transform group-hover:translate-x-0.5" />
+              <ArrowRight className="button-arrow" />
             </a>
           </Button>
         )}
-        {demoURL && (
-          <Button asChild size="lg" className="group">
+        {showLiveDemo && (
+          <Button asChild size="lg">
             <a
               href={demoURL}
               data-mlz-event="demo-open"
               data-mlz-event-position="hero"
             >
               Try the live demo
-              <ArrowRight className="transition-transform group-hover:translate-x-0.5" />
+              <ArrowRight className="button-arrow" />
             </a>
           </Button>
         )}
-        {/* With a demo, the hero is for visitors: sign-in stays in the header. */}
-        {github && !demoURL && (
+        {/* With a demo, the hero is for visitors: sign-in moves to the footer. */}
+        {showGitHub && (
           <Button asChild size="lg">
             {/* Full page navigation: the server redirects to GitHub. */}
             <a
@@ -144,7 +150,7 @@ export function SignIn({ options }: { options: SignInOptions }) {
           </a>
         </Button>
       </div>
-      {demoURL && (
+      {showLiveDemo && (
         <p className="text-xs text-fg-muted">
           No sign-up. Two sample sites with a year of made-up traffic,
           read-only.

@@ -56,6 +56,8 @@ export type AuthConfig = {
   demo_url?: string
   /** The script the landing page and the demo count their visitors with; absent loads none. */
   tracking?: Tracking
+  /** Whether this browser's session would be accepted; always true on the demo. */
+  signed_in: boolean
 }
 
 /** `demo` is set on the public, read-only demo, where nothing can be changed. */

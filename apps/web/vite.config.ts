@@ -2,12 +2,58 @@
 import { resolve } from "node:path"
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
-import { defineConfig } from "vite"
+import { defineConfig, type HtmlTagDescriptor, type Plugin } from "vite"
 import { configDefaults } from "vitest/config"
+
+// Matches <title> in index.html.
+const PREVIEW_TITLE = "mlz. analytics: cookie-free, self-hosted web analytics"
+const DESCRIPTION =
+  "Cookie-free, self-hosted web analytics. One Go binary and a SQLite file: visitors, pages, sources and goals, without storing IP addresses."
+// scripts/screenshots.ts writes it, at this size.
+const PREVIEW_IMAGE = { path: "/og-image.png", width: "1200", height: "630" }
+
+/**
+ * The description and link preview tags. Open Graph and X take the picture only from an absolute
+ * URL, which needs the host the build is for: SITE_URL, such as https://analytics.example.com.
+ * Without it the path stays relative, which some apps still follow. The canonical link points
+ * search engines from the other hosts that serve the same page, such as the web.app address, to
+ * SITE_URL.
+ */
+function linkPreview(siteURL = ""): Plugin {
+  const origin = siteURL.replace(/\/+$/, "")
+  const meta = (attrs: Record<string, string>): HtmlTagDescriptor => ({
+    tag: "meta",
+    attrs,
+    injectTo: "head",
+  })
+  const tags = [
+    meta({ name: "description", content: DESCRIPTION }),
+    meta({ property: "og:type", content: "website" }),
+    meta({ property: "og:site_name", content: "mlz. analytics" }),
+    meta({ property: "og:title", content: PREVIEW_TITLE }),
+    meta({ property: "og:description", content: DESCRIPTION }),
+    meta({ property: "og:image", content: origin + PREVIEW_IMAGE.path }),
+    meta({ property: "og:image:width", content: PREVIEW_IMAGE.width }),
+    meta({ property: "og:image:height", content: PREVIEW_IMAGE.height }),
+    meta({ name: "twitter:card", content: "summary_large_image" }),
+  ]
+  if (origin) {
+    tags.push(meta({ property: "og:url", content: `${origin}/` }))
+    tags.push({
+      tag: "link",
+      attrs: { rel: "canonical", href: `${origin}/` },
+      injectTo: "head",
+    })
+  }
+  return {
+    name: "link-preview",
+    transformIndexHtml: () => tags,
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), linkPreview(process.env.SITE_URL)],
   server: {
     // The OAuth callback and PUBLIC_URL name this port; silently moving to 5174 would break sign-in.
     strictPort: true,

@@ -180,7 +180,9 @@ environment in the repository that only `main` may deploy to
 ([`scripts/github-settings.sh`](../../scripts/github-settings.sh) does it for this repository).
 Then set the repository variables that [`deploy.yml`](../../.github/workflows/deploy.yml) reads:
 `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_SERVICE`, `GCP_WORKLOAD_IDENTITY_PROVIDER` and
-`GCP_DEPLOY_SERVICE_ACCOUNT` (and `GCP_DEMO_SERVICE`, step 12), all from `terraform output github_deploy_variables`. No secrets are needed. A
+`GCP_DEPLOY_SERVICE_ACCOUNT` (and `GCP_DEMO_SERVICE`, step 12), and `SITE_URL`, the dashboard's
+address, which makes a shared link to the landing page show its picture and gives the page its
+canonical link; all from `terraform output github_deploy_variables`. No secrets are needed. A
 renamed service or another region also needs the `/api/**` rewrite in `apps/web/firebase.json`
 changed, as in step 8, or the dashboard's API calls go to the old service. Optionally set
 `TRACKER_ORIGIN` (such as `https://t.example.com`) to make the dashboard's "Tracking code" page

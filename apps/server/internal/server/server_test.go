@@ -463,6 +463,21 @@ func TestDashboardFallback(t *testing.T) {
 	}
 }
 
+func TestIndexedHost(t *testing.T) {
+	for _, tc := range []struct {
+		cfg  config.Config
+		want string
+	}{
+		{config.Config{PublicURL: "https://analytics.example.com"}, "analytics.example.com"},
+		{config.Config{PublicURL: "http://localhost:8080"}, "localhost:8080"},
+		{config.Config{PublicURL: "https://demo.example.com", Demo: true}, ""},
+	} {
+		if got := indexedHost(tc.cfg); got != tc.want {
+			t.Errorf("indexedHost(%+v) = %q, want %q", tc.cfg, got, tc.want)
+		}
+	}
+}
+
 func TestHealthz(t *testing.T) {
 	h, _, st := setupWithStore(t)
 	health := func() (int, map[string]string, http.Header) {

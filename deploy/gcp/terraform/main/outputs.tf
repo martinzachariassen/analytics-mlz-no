@@ -55,6 +55,7 @@ output "github_deploy_variables" {
     GCP_WORKLOAD_IDENTITY_PROVIDER = google_iam_workload_identity_pool_provider.github[0].name
     GCP_DEPLOY_SERVICE_ACCOUNT     = google_service_account.deploy[0].email
     GCP_DEMO_SERVICE               = local.demo_enabled ? local.demo_service : ""
+    SITE_URL                       = local.public_url
   } : null
 }
 

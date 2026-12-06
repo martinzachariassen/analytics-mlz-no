@@ -1,9 +1,12 @@
 import * as React from "react"
 
+import { withCrossFade } from "@/lib/cross-fade"
 import { isTyping } from "@/lib/keys"
 
 type Theme = "dark" | "light" | "system"
 type ResolvedTheme = "dark" | "light"
+/** Which page's colours the browser's toolbar takes. */
+type Palette = "dashboard" | "landing"
 
 type ThemeProviderProps = {
   children: React.ReactNode
@@ -18,14 +21,16 @@ type ThemeProviderState = {
   setTheme: (theme: Theme) => void
   /** Switches between dark and light; "system" flips whatever the system shows now. */
   toggleTheme: () => void
+  setPalette: (palette: Palette) => void
 }
 
 const COLOR_SCHEME_QUERY = "(prefers-color-scheme: dark)"
 const THEME_VALUES: Theme[] = ["dark", "light", "system"]
-// Must match the <meta name="theme-color"> values in index.html.
-const THEME_COLOR: Record<ResolvedTheme, string> = {
-  dark: "#0c0d10",
-  light: "#f9fafc",
+// The --bg of each palette in index.css. index.html starts with the landing page's, where most
+// visits begin, and must match it.
+const THEME_COLOR: Record<Palette, Record<ResolvedTheme, string>> = {
+  dashboard: { dark: "#0c0d10", light: "#f9fafc" },
+  landing: { dark: "#121214", light: "#f4f2ee" },
 }
 
 // localStorage throws in some private windows and sandboxed frames; the theme still works then.
@@ -133,11 +138,6 @@ export function ThemeProvider({
 
       // The mlz brand keys dark mode off data-theme (see index.html).
       root.setAttribute("data-theme", resolvedTheme)
-      for (const meta of document.querySelectorAll(
-        'meta[name="theme-color"]'
-      )) {
-        meta.setAttribute("content", THEME_COLOR[resolvedTheme])
-      }
 
       if (restoreTransitions) {
         restoreTransitions()
@@ -167,6 +167,19 @@ export function ThemeProvider({
     }
   }, [theme, applyTheme])
 
+  // The landing page is at /. Starting with its palette there keeps the toolbar from showing the
+  // dashboard's colour for a frame before the page asks for its own.
+  const [palette, setPalette] = React.useState<Palette>(() =>
+    window.location.pathname === "/" ? "landing" : "dashboard"
+  )
+  const resolvedTheme = theme === "system" ? systemTheme : theme
+
+  React.useEffect(() => {
+    for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
+      meta.setAttribute("content", THEME_COLOR[palette][resolvedTheme])
+    }
+  }, [palette, resolvedTheme])
+
   React.useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.repeat) {
@@ -185,7 +198,7 @@ export function ThemeProvider({
         return
       }
 
-      toggleTheme()
+      withCrossFade(toggleTheme)
     }
 
     window.addEventListener("keydown", handleKeyDown)
@@ -223,11 +236,12 @@ export function ThemeProvider({
   const value = React.useMemo(
     () => ({
       theme,
-      resolvedTheme: theme === "system" ? systemTheme : theme,
+      resolvedTheme,
       setTheme,
       toggleTheme,
+      setPalette,
     }),
-    [theme, systemTheme, setTheme, toggleTheme]
+    [theme, resolvedTheme, setTheme, toggleTheme]
   )
 
   return (
@@ -245,4 +259,14 @@ export const useTheme = () => {
   }
 
   return context
+}
+
+/** Gives the browser's toolbar the landing page's colours while the calling page is shown. */
+export function useLandingThemeColor() {
+  const { setPalette } = useTheme()
+
+  React.useEffect(() => {
+    setPalette("landing")
+    return () => setPalette("dashboard")
+  }, [setPalette])
 }

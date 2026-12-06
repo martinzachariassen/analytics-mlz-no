@@ -1,4 +1,4 @@
-import { RowTable, Section } from "./shared"
+import { RowTable, SectionHeading } from "./shared"
 
 const LIMITS = [
   [
@@ -22,15 +22,9 @@ const LIMITS = [
 
 export function Limits() {
   return (
-    <Section
-      eyebrow="Limits"
-      title={
-        <>
-          When it is <em>not</em> the right tool
-        </>
-      }
-    >
+    <div className="flex flex-col gap-10">
+      <SectionHeading eyebrow="Limits" title="When it is not the right tool" />
       <RowTable headings={["You need", "Why mlz won't do it"]} rows={LIMITS} />
-    </Section>
+    </div>
   )
 }

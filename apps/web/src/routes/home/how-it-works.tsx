@@ -1,41 +1,8 @@
-import { Cpu, Database, Globe, ListFilter, type LucideIcon } from "lucide-react"
-import type { ReactNode } from "react"
+import { EyeOff } from "lucide-react"
+import type { CSSProperties } from "react"
 
-import { Code, IconTile, InlineCode, Section } from "./shared"
-
-const FLOW: { icon: LucideIcon; title: string; text: ReactNode }[] = [
-  {
-    icon: Globe,
-    title: "Browser",
-    text: (
-      <>
-        The script sends <InlineCode>POST /api/event</InlineCode> with the site,
-        the page and the referrer's host. No query string, except{" "}
-        <InlineCode>utm_*</InlineCode> tags.
-      </>
-    ),
-  },
-  {
-    icon: ListFilter,
-    title: "Filter",
-    text: "Rate limits, known bots dropped, and the site, URL and Origin must belong together.",
-  },
-  {
-    icon: Cpu,
-    title: "Reduce, in memory",
-    text: "IP address to country. User agent to browser, OS and device. Both to a daily visitor hash.",
-  },
-  {
-    icon: Database,
-    title: "Store",
-    text: (
-      <>
-        One row in SQLite, without the IP address or the user agent. The browser
-        gets <InlineCode>202 Accepted</InlineCode>.
-      </>
-    ),
-  },
-]
+import { DOCS } from "./links"
+import { Code, hangingIndent, Section } from "./shared"
 
 const REQUEST = [
   ["ip", "203.0.113.42"],
@@ -52,64 +19,71 @@ const STORED_ROW = [
   ["visitor", "5c1e9a0f7d3b2e61"],
 ] as const
 
-const VISITOR_NOTE = "rotates daily"
+const NEVER_STORED = [
+  "IP addresses, in the database or the server's own logs",
+  "Raw user agents. Only the derived browser, OS and device",
+  "Query strings, in-page anchors and referrer paths",
+]
+
+const VISITOR_NOTE = "daily hash"
 
 // Pads every key to the longest one in its list, so the values line up in a column.
 const REQUEST_KEY_WIDTH = 11
 const STORED_KEY_WIDTH = 9
+
+// Stagger steps (index.css --motion-stagger) before the stored row's first line appears.
+const STORED_ROW_FIRST_STEP = 4
 
 export function HowItWorks() {
   return (
     <Section
       id="how-it-works"
       eyebrow="How it works"
-      title={
+      title="What happens to one page view"
+      lede={
         <>
-          What happens to <em>one</em> page view
+          The IP address and user agent are read once, in memory, to work out a
+          country, a browser and a daily visitor hash. Then they are thrown
+          away. Only one small row reaches the database; every field it can hold
+          is listed in{" "}
+          <a href={`${DOCS}/privacy.md`} className="link text-accent-deep">
+            docs/privacy.md
+          </a>
+          .
         </>
       }
-      lede="The IP address and user agent are read once, in memory, to work out a country, a browser and a daily visitor hash. Then they are thrown away. Only one small row reaches the database."
     >
       <div className="flex flex-col gap-8">
-        <FlowSteps />
         <div className="grid gap-4 md:grid-cols-2">
           <ReceivedRequest />
           <StoredRow />
         </div>
+        <NeverStored />
       </div>
     </Section>
   )
 }
 
-function FlowSteps() {
-  return (
-    <ol className="grid gap-px overflow-hidden rounded-brand border bg-border sm:grid-cols-2 xl:grid-cols-4">
-      {FLOW.map(({ icon, title, text }, index) => (
-        <li key={title} className="flex flex-col gap-2 bg-surface p-5">
-          <span className="flex items-center justify-between">
-            <IconTile icon={icon} />
-            <span className="eyebrow text-accent-deep">
-              {String(index + 1).padStart(2, "0")}
-            </span>
-          </span>
-          <h3 className="font-medium">{title}</h3>
-          <p className="text-sm leading-relaxed text-fg-secondary">{text}</p>
-        </li>
-      ))}
-    </ol>
-  )
-}
-
 function ReceivedRequest() {
   return (
-    <figure className="flex flex-col gap-2">
-      <figcaption className="text-xs text-fg-muted">
+    <figure data-reveal className="flex flex-col gap-2">
+      <figcaption className="text-sm text-fg-muted">
         What the server receives (example)
       </figcaption>
       <Code>
-        {REQUEST.map(([key, value]) => (
-          <span key={key} className="block text-fg-muted line-through">
-            {key.padEnd(REQUEST_KEY_WIDTH)} {value}
+        {REQUEST.map(([key, value], index) => (
+          <span
+            key={key}
+            className="block"
+            style={hangingIndent(REQUEST_KEY_WIDTH + 1)}
+          >
+            <span
+              className="strike box-decoration-clone"
+              style={strikeOrder(index)}
+            >
+              {key.padEnd(REQUEST_KEY_WIDTH)}{" "}
+              <span className={breakAnywhereIfNoSpaces(value)}>{value}</span>
+            </span>
           </span>
         ))}
       </Code>
@@ -119,21 +93,79 @@ function ReceivedRequest() {
 
 function StoredRow() {
   return (
-    <figure className="flex flex-col gap-2">
-      <figcaption className="text-xs text-fg-muted">
+    <figure data-reveal className="flex flex-col gap-2">
+      <figcaption className="text-sm text-fg-muted">
         The row it stores
       </figcaption>
       <Code highlight>
-        {STORED_ROW.map(([key, value]) => (
-          <span key={key} className="block">
+        {STORED_ROW.map(([key, value], index) => (
+          <span
+            key={key}
+            data-reveal
+            className="block"
+            style={{
+              ...hangingIndent(STORED_KEY_WIDTH + 1),
+              ...afterStrikes(index),
+            }}
+          >
             {key.padEnd(STORED_KEY_WIDTH)}{" "}
             <span className="text-accent-deep">{value}</span>
             {key === "visitor" && (
-              <span className="text-fg-secondary"> {VISITOR_NOTE}</span>
+              <>
+                {" "}
+                <span className="whitespace-nowrap text-fg-secondary">
+                  {VISITOR_NOTE}
+                </span>
+              </>
             )}
           </span>
         ))}
       </Code>
     </figure>
   )
+}
+
+function NeverStored() {
+  return (
+    <div className="flex flex-col gap-3">
+      <h3 className="text-copy font-medium">Never stored</h3>
+      <ul data-reveal="group" className="grid gap-2 sm:grid-cols-3">
+        {NEVER_STORED.map((text) => (
+          <li
+            key={text}
+            className="flex items-start gap-3 rounded-brand border bg-surface p-4 text-copy text-fg-secondary"
+          >
+            <EyeOff className="mt-0.5 size-4 shrink-0 text-accent-deep" />
+            {text}
+          </li>
+        ))}
+      </ul>
+      <p className="max-w-[70ch] text-sm leading-relaxed text-fg-muted">
+        A reverse proxy or hosting platform may log IP addresses in its own
+        access logs, outside the application's control. Check or turn those off
+        if you want no IP addresses anywhere.
+      </p>
+    </div>
+  )
+}
+
+/**
+ * A URL has no space to wrap at, so the browser would move all of it below its key and leave
+ * the key struck out alone on its line.
+ */
+function breakAnywhereIfNoSpaces(value: string): string | undefined {
+  if (value.includes(" ")) {
+    return undefined
+  }
+  return "break-all"
+}
+
+/** Strikes the received lines out one after the other. */
+function strikeOrder(index: number): CSSProperties {
+  return { "--strike": index } as CSSProperties
+}
+
+/** The stored row fills in while the received lines are struck out. */
+function afterStrikes(index: number): CSSProperties {
+  return { "--i": STORED_ROW_FIRST_STEP + index } as CSSProperties
 }

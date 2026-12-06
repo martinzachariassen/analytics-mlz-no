@@ -105,6 +105,7 @@ A short tour of what to click:
 |---|---|
 | Growth, quiet weekends, a July dip, a quiet Christmas | Overview, period "12 months", comparison "year" |
 | A traffic spike (Hacker News on the blog, Reddit on the docs) | Overview, "Last 30 days", the insights |
+| A weekly newsletter (Thursdays) and a payday sale (the 20th to the 24th) on the public demo's shop | Sources and Events on `coffeeroasts`, "Last month" |
 | Visitors right now | Realtime on the blog or the docs |
 | A long tail of pages, a unicode path, several hostnames | Pages; search for `sqlite`; the Hostnames tab |
 | UTM campaigns (`autumn-launch`, `newsletter`, `linkedin`) | Sources, the UTM tabs |
@@ -311,7 +312,13 @@ they can follow the UI. After a visible change, run `bun run screenshots` in `ap
 ([`scripts/screenshots.ts`](../apps/web/scripts/screenshots.ts)). It builds the binary, seeds a
 throwaway database with a year of demo traffic, and writes the PNGs to
 [`.github/assets`](../.github/assets). Upload `social-preview.png` by hand under the repository's
-**Settings, Social preview**; GitHub has no API for it.
+**Settings, Social preview**; GitHub has no API for it. It also seeds the public demo
+(`seed -public`) and writes the landing page's pictures of it, as WebP in light and dark and in a
+wide, a tablet and a phone size, to [`apps/web/public/landing`](../apps/web/public/landing); the
+views it takes must match `VIEWS` in
+[`product-showcase.tsx`](../apps/web/src/routes/home/product-showcase.tsx). From them it makes the
+link preview, [`apps/web/public/og-image.png`](../apps/web/public/og-image.png). Last it builds
+the binary again, so it embeds the new pictures.
 
 ### Colours
 

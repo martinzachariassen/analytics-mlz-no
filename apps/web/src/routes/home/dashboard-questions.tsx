@@ -1,11 +1,4 @@
-import {
-  FileSpreadsheet,
-  MousePointerClick,
-  Radio,
-  Tag,
-  Target,
-  TrendingUp,
-} from "lucide-react"
+import { MousePointerClick, Radio, Tag, Target } from "lucide-react"
 
 import { DEMO_BLOG, DEMO_SHOP, demoLink } from "./links"
 import { type Card, Cards, Section } from "./shared"
@@ -19,12 +12,6 @@ const QUESTIONS: Question[] = [
     title: "Who is here right now?",
     text: "Realtime: visitors in the last five minutes, the pages they are on and where they came from.",
     demoPath: `${DEMO_SHOP}/realtime`,
-  },
-  {
-    icon: TrendingUp,
-    title: "Is this better than last month?",
-    text: "Every number compares with the previous period, or with the same dates last year.",
-    demoPath: DEMO_BLOG,
   },
   {
     icon: Target,
@@ -44,27 +31,18 @@ const QUESTIONS: Question[] = [
     text: "Custom events with properties, from one HTML attribute or mlz.track().",
     demoPath: `${DEMO_SHOP}/events`,
   },
-  {
-    icon: FileSpreadsheet,
-    title: "Can I take it to a spreadsheet?",
-    text: "Every report exports CSV with the current period, filters and comparison.",
-  },
 ]
 
 export function DashboardQuestions({ demoURL }: { demoURL?: string }) {
   const cards = QUESTIONS.map((question) => toCard(question, demoURL))
   return (
     <Section
-      tint
+      layout="stacked"
       eyebrow="The dashboard"
-      title={
-        <>
-          Questions it <em>answers</em>
-        </>
-      }
-      lede="Period, comparison and filters live in the URL, so any view can be bookmarked or shared with anyone else who can sign in. ⌘K and keyboard shortcuts cover the common actions."
+      title="Questions it answers"
+      lede="Every number compares with the previous period or last year, and every report exports CSV. Period, comparison and filters live in the URL, so any view can be bookmarked or shared."
     >
-      <Cards items={cards} columns="sm:grid-cols-2 xl:grid-cols-3" />
+      <Cards items={cards} columns="sm:grid-cols-2 xl:grid-cols-4" />
     </Section>
   )
 }

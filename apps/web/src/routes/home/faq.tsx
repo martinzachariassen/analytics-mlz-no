@@ -1,8 +1,9 @@
+import { Plus } from "lucide-react"
 import type { ReactNode, SyntheticEvent } from "react"
 
 import { trackEvent } from "@/lib/tracking"
 
-import { InlineCode, Section } from "./shared"
+import { InlineCode, SectionHeading } from "./shared"
 
 /** `id` names the question in the faq-open event, so its numbers survive a rewording. */
 const FAQ: { id: string; question: string; answer: ReactNode }[] = [
@@ -51,31 +52,29 @@ const FAQ: { id: string; question: string; answer: ReactNode }[] = [
 
 export function Faq() {
   return (
-    <Section
-      eyebrow="FAQ"
-      title={
-        <>
-          Questions people ask <em>first</em>
-        </>
-      }
-    >
-      <div className="flex flex-col">
+    <div id="faq" className="flex scroll-mt-24 flex-col gap-10">
+      <SectionHeading eyebrow="FAQ" title="Questions people ask first" />
+      <div data-reveal="group" className="flex flex-col border-t">
         {FAQ.map(({ id, question, answer }) => (
           <details
             key={id}
             onToggle={(event) => trackOpen(event, id)}
-            className="group border-b py-4 first:pt-0"
+            className="group border-b"
           >
-            <summary className="cursor-pointer font-medium marker:text-fg-muted">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 text-copy font-medium transition-colors duration-(--motion-fast) hover:text-accent-deep [&::-webkit-details-marker]:hidden">
               {question}
+              <Plus
+                aria-hidden
+                className="size-4 shrink-0 text-fg-muted transition-transform duration-(--motion-base) group-open:rotate-45"
+              />
             </summary>
-            <p className="mt-2 max-w-[70ch] text-sm leading-relaxed text-fg-secondary">
+            <p className="max-w-[70ch] pb-5 text-copy text-fg-secondary">
               {answer}
             </p>
           </details>
         ))}
       </div>
-    </Section>
+    </div>
   )
 }
 

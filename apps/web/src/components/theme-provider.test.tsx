@@ -3,7 +3,11 @@ import { act, cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { ThemeProvider, useTheme } from "@/components/theme-provider"
+import {
+  ThemeProvider,
+  useLandingThemeColor,
+  useTheme,
+} from "@/components/theme-provider"
 
 afterEach(() => {
   cleanup()
@@ -30,7 +34,19 @@ function Probe() {
   )
 }
 
+function Landing() {
+  useLandingThemeColor()
+  return null
+}
+
 const html = () => document.documentElement.getAttribute("data-theme")
+
+function themeColor() {
+  const meta = document.createElement("meta")
+  meta.name = "theme-color"
+  document.head.appendChild(meta)
+  return meta
+}
 
 describe("ThemeProvider", () => {
   it("toggles between dark and light with D, and remembers it", async () => {
@@ -90,5 +106,26 @@ describe("ThemeProvider", () => {
       )
     })
     expect(screen.getByRole("button").textContent).toBe("light/light")
+  })
+
+  it("gives the toolbar the landing colours while the landing page is shown", async () => {
+    systemPrefers(true)
+    const meta = themeColor()
+    const { rerender } = render(
+      <ThemeProvider>
+        <Landing />
+        <Probe />
+      </ThemeProvider>
+    )
+    expect(meta.content).toBe("#121214")
+    await userEvent.keyboard("d")
+    expect(meta.content).toBe("#f4f2ee")
+    rerender(
+      <ThemeProvider>
+        <Probe />
+      </ThemeProvider>
+    )
+    expect(meta.content).toBe("#f9fafc")
+    meta.remove()
   })
 })

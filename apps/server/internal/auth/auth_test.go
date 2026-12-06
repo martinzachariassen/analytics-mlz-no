@@ -314,6 +314,48 @@ func TestConfig(t *testing.T) {
 	}
 }
 
+func TestConfigSaysWhetherSignedIn(t *testing.T) {
+	h := newHarness(t)
+	signedIn := func(cookie *http.Cookie) bool {
+		t.Helper()
+		w := h.do("GET", "/api/auth/config", cookie)
+		var body struct {
+			SignedIn *bool `json:"signed_in"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || body.SignedIn == nil {
+			t.Fatalf("config = %s", w.Body)
+		}
+		return *body.SignedIn
+	}
+
+	if signedIn(nil) {
+		t.Error("signed in without a cookie")
+	}
+	state := sessionCookie(h.do("GET", "/api/auth/github/login", nil))
+	if signedIn(state) {
+		t.Error("signed in with a sign-in state cookie")
+	}
+	session := sessionCookie(h.signIn("martin"))
+	if !signedIn(session) {
+		t.Error("not signed in with a session")
+	}
+
+	h.svc.Allowed = []string{"someone-else"}
+	if signedIn(session) {
+		t.Error("signed in while off the allowlist")
+	}
+	// Unlike Require, asking signs no one out: back on the list, the session still works.
+	h.svc.Allowed = []string{"martinzachariassen:1"}
+	if me := h.do("GET", "/api/auth/me", session); me.Code != http.StatusOK {
+		t.Errorf("me after config = %d, want 200", me.Code)
+	}
+
+	h.svc.Demo = true
+	if !signedIn(nil) {
+		t.Error("not signed in on the demo")
+	}
+}
+
 func TestSessionExpires(t *testing.T) {
 	h := newHarness(t)
 	c := sessionCookie(h.signIn("martin"))

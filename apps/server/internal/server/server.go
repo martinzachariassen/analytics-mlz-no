@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"runtime/debug"
 	"strings"
 	"time"
@@ -102,11 +103,24 @@ func New(cfg config.Config, st *store.Store, authn *auth.Service, loc *geo.Locat
 
 	mux.HandleFunc("GET /healthz", healthz(st, log))
 
-	root := fallback(mux, web.Handler(web.Files, cfg.TrackerOrigin()))
+	root := fallback(mux, web.Handler(web.Files, cfg.TrackerOrigin(), indexedHost(cfg)))
 	if cfg.Demo {
 		root = readOnly(root)
 	}
 	return recoverPanics(log, secure(cfg, root))
+}
+
+// indexedHost is PUBLIC_URL's host, whose landing page search engines may index. A demo is
+// never indexed: its made-up data is not the project's front page.
+func indexedHost(cfg config.Config) string {
+	if cfg.Demo {
+		return ""
+	}
+	public, err := url.Parse(cfg.PublicURL)
+	if err != nil {
+		return "" // config.Load validates PUBLIC_URL, so this does not happen
+	}
+	return public.Host
 }
 
 // demoProtect is the dashboard API's wrapper in demo mode, where anyone may read: it adds a

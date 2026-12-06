@@ -42,6 +42,13 @@ type Profile struct {
 	hostPrefixes []weighted[string]
 	// Referrer of the big traffic spike in the last month.
 	spikeRef string
+	// newsletter is where the extra visits come from on newsletterDay, when it goes out each
+	// week. The zero source sends none.
+	newsletter    source
+	newsletterDay time.Weekday
+	// saleFrom and saleTo are the days of the month with a sale, when visitors buy more. Zero
+	// means no sale.
+	saleFrom, saleTo int
 }
 
 // longTail returns n paths built by name(i), weighted 1/(i+1) and scaled to sum to total,
@@ -219,8 +226,13 @@ var Shop = &Profile{
 		{source{ref: "google.com", utmSource: "google", utmMedium: "cpc", utmCampaign: "brand"}, 4},
 		{source{ref: "instagram.com", utmSource: "instagram", utmMedium: "social", utmCampaign: "winter-blend"}, 3},
 	},
-	hostPrefixes: []weighted[string]{{"", 95}, {"www.", 5}},
-	spikeRef:     "instagram.com",
+	hostPrefixes:  []weighted[string]{{"", 95}, {"www.", 5}},
+	spikeRef:      "instagram.com",
+	newsletter:    source{utmSource: "newsletter", utmMedium: "email", utmCampaign: "weekly-roast"},
+	newsletterDay: time.Thursday,
+	// Payday in Norway is the 20th.
+	saleFrom: 20,
+	saleTo:   24,
 }
 
 var (
@@ -333,6 +345,18 @@ const (
 	noSpike             = -1
 	// spikeReferrerShare is the share of a spike day's visits that come from the spike's referrer.
 	spikeReferrerShare = 0.55
+	// spikeIntent scales how often a visitor from the spike buys: they came to look, so the
+	// spike shows in visits and sources but hardly in purchases.
+	spikeIntent = 0.3
+
+	// newsletterBoost is the extra traffic on newsletter day, as a share of the day's mean.
+	newsletterBoost = 0.5
+	// newsletterShare is the share of that day's visits that come from the newsletter.
+	newsletterShare = newsletterBoost / (1 + newsletterBoost)
+	// saleIntent scales how often visitors buy during a sale.
+	saleIntent = 2.2
+	// maxBuyChance keeps a scaled chance of buying below certain.
+	maxBuyChance = 0.9
 
 	spamDaysAgo   = 3
 	spamRequests  = 48
@@ -448,6 +472,11 @@ func seedHistory(ctx context.Context, st *store.Store, r *rand.Rand, siteID stri
 // seedDay writes one day's visits, some of them by visitors coming back the same day.
 func seedDay(ctx context.Context, st *store.Store, r *rand.Rand, siteID string, o Options, day time.Time, daysAgo int, spikes spikeDays) (int, error) {
 	mean, spikeRef := dayTraffic(o, day, daysAgo, spikes)
+	newsletterDay := isNewsletterDay(o.Profile, day)
+	if newsletterDay {
+		mean *= 1 + newsletterBoost
+	}
+	dayIntent := buyingIntent(o.Profile, day)
 	visits := int(math.Max(0, mean+r.NormFloat64()*mean*visitJitter))
 	starts := visitStarts(r, day, visits, seedEnd(o))
 
@@ -462,10 +491,15 @@ func seedDay(ctx context.Context, st *store.Store, r *rand.Rand, siteID string, 
 		} else {
 			seen = append(seen, guest)
 		}
+		if newsletterDay && r.Float64() < newsletterShare {
+			src = o.Profile.newsletter
+		}
+		intent := dayIntent
 		if spikeRef != "" && r.Float64() < spikeReferrerShare {
 			src = source{ref: spikeRef}
+			intent *= spikeIntent
 		}
-		count, err := visit(ctx, st, r, siteID, o, guest, start, src)
+		count, err := visit(ctx, st, r, siteID, o, guest, start, src, intent)
 		written += count
 		if err != nil {
 			return written, err
@@ -487,6 +521,22 @@ func dayTraffic(o Options, day time.Time, daysAgo int, spikes spikeDays) (float6
 		return mean * smallSpikeFactor, smallSpikeRef
 	}
 	return mean, ""
+}
+
+// isNewsletterDay says whether p's newsletter goes out on day.
+func isNewsletterDay(p *Profile, day time.Time) bool {
+	return p.newsletter != (source{}) && day.Weekday() == p.newsletterDay
+}
+
+// buyingIntent scales how often visitors buy on day: more during p's sale.
+func buyingIntent(p *Profile, day time.Time) float64 {
+	if p.saleFrom == 0 {
+		return 1
+	}
+	if day.Day() < p.saleFrom || day.Day() > p.saleTo {
+		return 1
+	}
+	return saleIntent
 }
 
 // isBigSpike says whether the big spike falls daysAgo days before today. Ahead of today it
@@ -540,7 +590,8 @@ func seedRealtime(ctx context.Context, st *store.Store, r *rand.Rand, siteID str
 		start := o.Now.Add(-time.Duration(secondsAgo) * time.Second)
 		guest := newVisitor(r)
 		src := pick(r, o.Profile.sources)
-		count, err := visit(ctx, st, r, siteID, o, guest, start, src)
+		intent := buyingIntent(o.Profile, start.In(o.Location))
+		count, err := visit(ctx, st, r, siteID, o, guest, start, src, intent)
 		written += count
 		if err != nil {
 			return written, err
@@ -611,9 +662,9 @@ func visitHost(r *rand.Rand, p *Profile, domain string) string {
 }
 
 // visit writes the part of one session that falls before seedEnd.
-func visit(ctx context.Context, st *store.Store, r *rand.Rand, siteID string, o Options, v visitor, start time.Time, src source) (int, error) {
+func visit(ctx context.Context, st *store.Store, r *rand.Rand, siteID string, o Options, v visitor, start time.Time, src source, intent float64) (int, error) {
 	written := 0
-	for _, ev := range visitEvents(r, siteID, o.Hostname, o.Profile, v, start, src) {
+	for _, ev := range visitEvents(r, siteID, o.Hostname, o.Profile, v, start, src, intent) {
 		if ev.Time.After(seedEnd(o)) {
 			continue
 		}
@@ -626,8 +677,8 @@ func visit(ctx context.Context, st *store.Store, r *rand.Rand, siteID string, o 
 }
 
 // visitEvents builds one session: an entry page view, maybe more page views,
-// and occasionally custom or outbound-link events.
-func visitEvents(r *rand.Rand, siteID, hostname string, p *Profile, v visitor, start time.Time, src source) []store.Event {
+// and occasionally custom or outbound-link events. intent scales how often the visitor buys.
+func visitEvents(r *rand.Rand, siteID, hostname string, p *Profile, v visitor, start time.Time, src source, intent float64) []store.Event {
 	base := store.Event{
 		SiteID:    siteID,
 		Hostname:  visitHost(r, p, hostname),
@@ -658,7 +709,7 @@ func visitEvents(r *rand.Rand, siteID, hostname string, p *Profile, v visitor, s
 			ev.UTMCampaign = src.utmCampaign
 		}
 		events = append(events, ev)
-		if custom, ok := maybeEvent(r, base, path, at); ok {
+		if custom, ok := maybeEvent(r, base, path, at, intent); ok {
 			events = append(events, custom)
 		}
 		gap := time.Duration(minPageGapSecs+r.IntN(pageGapSecs)) * time.Second
@@ -695,7 +746,8 @@ func Live(ctx context.Context, st *store.Store, siteID string, o Options) error 
 		for range arrivals {
 			guest := newVisitor(r)
 			src := pick(r, o.Profile.sources)
-			queue = append(queue, visitEvents(r, siteID, o.Hostname, o.Profile, guest, now, src)...)
+			intent := buyingIntent(o.Profile, now.In(o.Location))
+			queue = append(queue, visitEvents(r, siteID, o.Hostname, o.Profile, guest, now, src, intent)...)
 		}
 		last = now
 		slices.SortFunc(queue, func(a, b store.Event) int { return a.Time.Compare(b.Time) })
@@ -736,7 +788,8 @@ func poisson(r *rand.Rand, mean float64) int {
 }
 
 // maybeEvent returns the custom event a page view at path sometimes leads to, if it does.
-func maybeEvent(r *rand.Rand, base store.Event, path string, at time.Time) (store.Event, bool) {
+// intent scales the chance of the events that are a purchase.
+func maybeEvent(r *rand.Rand, base store.Event, path string, at time.Time, intent float64) (store.Event, bool) {
 	ev := base
 	ev.Type = "event"
 	ev.Path = path
@@ -756,13 +809,13 @@ func maybeEvent(r *rand.Rand, base store.Event, path string, at time.Time) (stor
 		ev.Props = map[string]string{"plan": plan, "seats": seats}
 	case path == "/pricing" && roll < 0.25:
 		ev.Name = "signup-start" // an event without properties
-	case strings.HasPrefix(path, "/products/") && roll < 0.12:
+	case strings.HasPrefix(path, "/products/") && roll < buyChance(0.12, intent):
 		ev.Name = "add-to-cart"
 		ev.Props = map[string]string{"product": strings.TrimPrefix(path, "/products/")}
-	case path == "/checkout" && roll < 0.55:
+	case path == "/checkout" && roll < buyChance(0.55, intent):
 		ev.Name = "checkout-complete"
 		ev.Props = map[string]string{"payment": pick(r, paymentMethods)}
-	case path == "/subscriptions" && roll < 0.1:
+	case path == "/subscriptions" && roll < buyChance(0.1, intent):
 		ev.Name = "subscribe"
 		ev.Props = map[string]string{"plan": pick(r, subscriptionPlans)}
 	case strings.HasPrefix(path, "/docs/") && roll < 0.05:
@@ -778,6 +831,11 @@ func maybeEvent(r *rand.Rand, base store.Event, path string, at time.Time) (stor
 		return ev, false
 	}
 	return ev, true
+}
+
+// buyChance is chance scaled by intent, never quite certain.
+func buyChance(chance, intent float64) float64 {
+	return math.Min(maxBuyChance, chance*intent)
 }
 
 // searchQuery draws a search term, most often one of the first few in searchQueries.

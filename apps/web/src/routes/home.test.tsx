@@ -135,7 +135,6 @@ describe("HomePage", () => {
     })
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
       "https://demo.example.com/sites/coffeeroasts/realtime",
-      "https://demo.example.com/sites/fjordwriting",
       "https://demo.example.com/sites/coffeeroasts",
       "https://demo.example.com/sites/fjordwriting/sources",
       "https://demo.example.com/sites/coffeeroasts/events",

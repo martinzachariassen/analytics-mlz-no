@@ -40,9 +40,9 @@ const LANDING_VIEWS = [
   { name: "sources", path: "/sources" },
   { name: "events", path: "/events" },
 ]
-// Whole days only, ending yesterday: today is still filling up and would make every line drop.
-const LANDING_DAYS = 30
-const DAY_MS = 24 * 60 * 60 * 1000
+// A whole calendar month against the one before: the shop's weekly newsletter and its sale on
+// payday (the 20th) both show, and no line drops at the end the way today's would.
+const LANDING_PERIOD = "period=last_month"
 const WEBP_QUALITY = 0.82
 
 const SERVER_START_TIMEOUT_MS = 30_000
@@ -216,9 +216,8 @@ async function shootLanding(browser: Browser, theme: Theme) {
     localStorage.setItem("theme", chosen)
   }, theme)
   const page = await context.newPage()
-  const period = landingPeriod()
   for (const view of LANDING_VIEWS) {
-    await page.goto(`${LANDING_SITE}${view.path}?${period}`)
+    await page.goto(`${LANDING_SITE}${view.path}?${LANDING_PERIOD}`)
     await page.waitForLoadState("networkidle")
     await page.waitForTimeout(SETTLE_MS)
     const png = await page.screenshot()
@@ -226,24 +225,6 @@ async function shootLanding(browser: Browser, theme: Theme) {
     writeFileSync(join(LANDING_OUT, `${view.name}-${theme}.webp`), webp)
   }
   await context.close()
-}
-
-/** The query for the last LANDING_DAYS whole days, in the dashboard's own URL format. */
-function landingPeriod(): string {
-  const yesterday = new Date(Date.now() - DAY_MS)
-  const first = new Date(yesterday.getTime() - (LANDING_DAYS - 1) * DAY_MS)
-  const query = new URLSearchParams({
-    period: "custom",
-    from: localDay(first),
-    to: localDay(yesterday),
-  })
-  return query.toString()
-}
-
-function localDay(date: Date): string {
-  const month = String(date.getMonth() + 1).padStart(2, "0")
-  const day = String(date.getDate()).padStart(2, "0")
-  return `${date.getFullYear()}-${month}-${day}`
 }
 
 /** Re-encodes a PNG as WebP with the browser's own encoder. */

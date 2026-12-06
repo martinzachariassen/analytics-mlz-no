@@ -32,13 +32,6 @@ const SCRIPT_TAG: CommentedCode[] = [
   },
 ]
 
-const GOAL_BUTTON: CommentedCode[] = [
-  {
-    comment: "<!-- a goal -->",
-    code: '<button data-mlz-event="signup">Sign up</button>',
-  },
-]
-
 const HOSTING: Card[] = [
   {
     icon: Container,
@@ -57,38 +50,21 @@ const HOSTING: Card[] = [
   },
 ]
 
-const STEPS = [
-  {
-    title: "Add your site",
-    text: "Give it a name and a domain in the dashboard.",
-  },
-  {
-    title: "Paste one line",
-    text: "Put the script tag in your site's <head>. No configuration needed.",
-  },
-  {
-    title: "Watch the numbers",
-    text: "Visitors, pages, sources and events show up within seconds. Single-page apps are tracked without extra code.",
-  },
-]
-
 export function SelfHost() {
   return (
     <Section
+      tint
       id="self-host"
       eyebrow="Setup"
       title="Running on your server in three commands"
+      lede="Then paste one script tag into your site, and page views, sources and events show up within seconds. Single-page apps are tracked without extra code."
     >
       <div className="flex flex-col gap-10">
-        <CommentedCodeBlock entries={SETUP_COMMANDS} />
-        <Cards items={HOSTING} />
-        <div className="grid gap-10 md:grid-cols-2">
-          <Steps />
-          <div className="flex flex-col justify-center gap-3">
-            <CommentedCodeBlock entries={SCRIPT_TAG} />
-            <CommentedCodeBlock entries={GOAL_BUTTON} />
-          </div>
+        <div className="flex flex-col gap-3">
+          <CommentedCodeBlock entries={SETUP_COMMANDS} />
+          <CommentedCodeBlock entries={SCRIPT_TAG} />
         </div>
+        <Cards items={HOSTING} />
       </div>
     </Section>
   )
@@ -109,26 +85,5 @@ function CommentedCodeBlock({ entries }: { entries: CommentedCode[] }) {
         ))}
       </Code>
     </div>
-  )
-}
-
-function Steps() {
-  return (
-    <ol data-reveal="group" className="flex flex-col">
-      {STEPS.map((step, index) => (
-        <li
-          key={step.title}
-          className="flex gap-5 border-b py-5 first:pt-0 last:border-0"
-        >
-          <span className="display text-[36px] text-accent-deep">
-            {index + 1}
-          </span>
-          <div className="flex flex-col gap-1">
-            <h3 className="text-copy font-medium">{step.title}</h3>
-            <p className="text-copy text-fg-secondary">{step.text}</p>
-          </div>
-        </li>
-      ))}
-    </ol>
   )
 }

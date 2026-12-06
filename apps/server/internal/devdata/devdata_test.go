@@ -119,6 +119,30 @@ func TestShopHasConversions(t *testing.T) {
 	}
 }
 
+func TestShopWeekAndMonth(t *testing.T) {
+	thursday := time.Date(2026, 11, 5, 0, 0, 0, 0, time.UTC)
+	if !isNewsletterDay(Shop, thursday) || isNewsletterDay(Shop, thursday.AddDate(0, 0, 1)) {
+		t.Error("the shop's newsletter should go out on Thursdays only")
+	}
+	if isNewsletterDay(Blog, thursday) {
+		t.Error("the blog has no weekly newsletter")
+	}
+
+	payday := time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC)
+	if buyingIntent(Shop, payday) != saleIntent || buyingIntent(Shop, payday.AddDate(0, 0, -1)) != 1 {
+		t.Error("the shop's sale should start on the 20th")
+	}
+	if buyingIntent(Shop, payday.AddDate(0, 0, 5)) != 1 {
+		t.Error("the shop's sale should end on the 24th")
+	}
+	if buyingIntent(Blog, payday) != 1 {
+		t.Error("the blog has no sale")
+	}
+	if got := buyChance(0.55, saleIntent); got != maxBuyChance {
+		t.Errorf("buyChance(0.55, sale) = %v, want it capped at %v", got, maxBuyChance)
+	}
+}
+
 // TestSeedCoverage checks the data that makes each dashboard feature testable locally
 // (docs/development.md, "The demo data").
 func TestSeedCoverage(t *testing.T) {
@@ -211,7 +235,7 @@ func TestVisitEventsSplitsLongPauses(t *testing.T) {
 	r := rand.New(rand.NewPCG(7, 8))
 	start := time.Date(2026, 11, 3, 10, 0, 0, 0, time.UTC)
 	for range 5000 {
-		evs := visitEvents(r, "s", "localhost", Blog, newVisitor(r), start, source{})
+		evs := visitEvents(r, "s", "localhost", Blog, newVisitor(r), start, source{}, 1)
 		for i := 1; i < len(evs); i++ {
 			if evs[i].Type == "pageview" && evs[i].Time.Sub(evs[i-1].Time) > store.SessionTimeout {
 				return

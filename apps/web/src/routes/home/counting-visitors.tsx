@@ -1,7 +1,6 @@
-import { CalendarOff, Link2Off, Scale } from "lucide-react"
 import type { CSSProperties } from "react"
 
-import { type Card, Cards, Code, Section } from "./shared"
+import { Code, Section } from "./shared"
 
 const SALTS = [
   { day: "Tuesday", text: "Deleted just after midnight UTC", deleted: true },
@@ -9,26 +8,8 @@ const SALTS = [
   { day: "Thursday", text: "In use today, random", deleted: false },
 ]
 
-// The salts are struck out after the cards have entered, oldest first.
+// The salts are struck out after the hash has entered, oldest first.
 const FIRST_STRIKE_STEP = 2
-
-const COUNTING: Card[] = [
-  {
-    icon: CalendarOff,
-    title: "Not linkable across days",
-    text: "Without yesterday's salt, yesterday's ids cannot be recomputed or tied to today's.",
-  },
-  {
-    icon: Link2Off,
-    title: "Not linkable across sites",
-    text: "The site id is part of the hash, so one person has a different id on every site.",
-  },
-  {
-    icon: Scale,
-    title: "The trade-off",
-    text: "Someone who visits on three days counts as three visitors. Uniques over several days are the sum of daily uniques.",
-  },
-]
 
 export function CountingVisitors() {
   return (
@@ -40,7 +21,7 @@ export function CountingVisitors() {
           A visitor id that <em>forgets</em> itself every night
         </>
       }
-      lede="Visitors are counted with a hash instead of a cookie. The salt in it is random, replaced every UTC day, and the old one is deleted."
+      lede="Visitors are counted with a hash instead of a cookie. Its salt is random, replaced every UTC day and the old one deleted, so an id cannot be tied to yesterday's or to the same person on another site. The cost: someone who visits on three days counts as three visitors."
     >
       <div className="flex flex-col gap-6">
         <div data-reveal>
@@ -53,7 +34,6 @@ export function CountingVisitors() {
           </Code>
         </div>
         <DailySalts />
-        <Cards items={COUNTING} />
       </div>
     </Section>
   )

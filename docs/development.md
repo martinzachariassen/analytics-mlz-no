@@ -105,6 +105,7 @@ A short tour of what to click:
 |---|---|
 | Growth, quiet weekends, a July dip, a quiet Christmas | Overview, period "12 months", comparison "year" |
 | A traffic spike (Hacker News on the blog, Reddit on the docs) | Overview, "Last 30 days", the insights |
+| A weekly newsletter (Thursdays) and a payday sale (the 20th to the 24th) on the public demo's shop | Sources and Events on `coffeeroasts`, "Last month" |
 | Visitors right now | Realtime on the blog or the docs |
 | A long tail of pages, a unicode path, several hostnames | Pages; search for `sqlite`; the Hostnames tab |
 | UTM campaigns (`autumn-launch`, `newsletter`, `linkedin`) | Sources, the UTM tabs |

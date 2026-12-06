@@ -17,7 +17,6 @@ import { HowItWorks } from "./home/how-it-works"
 import { Limits } from "./home/limits"
 import { SelfHost } from "./home/self-host"
 import { useSignInOptions } from "./home/sign-in"
-import { WhatIsStored } from "./home/what-is-stored"
 
 /**
  * Public home page: what this is, how it counts, and how to sign in. It renders immediately,
@@ -56,7 +55,6 @@ export function HomePage() {
         <Hero signIn={signIn} />
         <HowItWorks />
         <CountingVisitors />
-        <WhatIsStored />
         <DashboardQuestions demoURL={signIn.demoURL} />
         <SelfHost />
         <section className="border-t">

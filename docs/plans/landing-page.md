@@ -194,11 +194,11 @@ The smallest change that removes most of the "unfinished" feeling.
 - [ ] Order: hero, product (PR 3), how it works with counting visitors folded in as its last
       step, what is stored (the ten-row table behind a "See every field" disclosure, the
       "never stored" cards always visible), self-host, limits and FAQ side by side, closing call.
-      Target: under 4,500 px on a desktop and 8,000 px on a phone. Partly done: limits and FAQ
-      are side by side. The table stays visible, since "this is the whole list" is the point of
-      the section, and counting visitors stays its own section. The page is longer than before
-      (about 7,000 px on a desktop) because the hero now holds the full-width dashboard; to be
-      tuned together.
+      Target: under 4,500 px on a desktop and 8,000 px on a phone. Now about 5,400 px and
+      8,700 px (from 7,100 and 12,000): "What is stored" is gone, its "never stored" cards moved
+      into how it works and its table left to docs/privacy.md; the flow steps, the counting
+      cards and the self-host steps are gone, since the ledes and the code said the same; the
+      dashboard questions are four. Counting visitors stays its own short section.
 - [x] Vary the layout: full-width sections for the product and the closing call, the current
       two-column layout for the reading sections.
 - [x] Type scale for the landing page: body copy 15–16 px, card text 15 px, headline sizes from

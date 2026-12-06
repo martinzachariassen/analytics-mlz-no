@@ -50,13 +50,15 @@ count() {
   sqlite3 "$work/db/analytics.db" 'SELECT count(*) FROM events'
 }
 
-echo "==> REQUIRE_REPLICA=1 with an empty replica must refuse to start"
-cleanup_start
-if docker run --rm -v "$data:/data" -v "$replica:/replica" \
-    -e LITESTREAM_REPLICA_URL=file:///replica -e REQUIRE_REPLICA=1 "$IMAGE" >/dev/null 2>&1; then
-  echo "FAIL: the server started with an empty replica and REQUIRE_REPLICA=1" >&2
-  exit 1
-fi
+for value in 1 true yes; do
+  echo "==> REQUIRE_REPLICA=$value with an empty replica must refuse to start"
+  cleanup_start
+  if docker run --rm -v "$data:/data" -v "$replica:/replica" \
+      -e LITESTREAM_REPLICA_URL=file:///replica -e REQUIRE_REPLICA="$value" "$IMAGE" >/dev/null 2>&1; then
+    echo "FAIL: the server started with an empty replica and REQUIRE_REPLICA=$value" >&2
+    exit 1
+  fi
+done
 
 echo "==> first start (empty database)"
 start

@@ -88,12 +88,23 @@ func TestSiteNamesAndIDs(t *testing.T) {
 	if _, err := st.CreateSite(ctx, "x", "   "); !errors.Is(err, ErrDomainRequired) {
 		t.Fatalf("blank: err = %v", err)
 	}
-	// Updating with an empty domain keeps it; an empty name falls back to the domain.
-	updated, err := st.UpdateSite(ctx, site.ID, "", "")
-	if err != nil || updated.Domain != "a.example" || updated.Name != "a.example" {
-		t.Fatalf("UpdateSite(empty) = %+v, %v", updated, err)
+	name := "My site"
+	empty := ""
+	updated, err := st.UpdateSite(ctx, site.ID, SiteUpdate{Name: &name})
+	if err != nil || updated.Domain != "a.example" || updated.Name != "My site" {
+		t.Fatalf("UpdateSite(name) = %+v, %v", updated, err)
 	}
-	if _, err := st.UpdateSite(ctx, "missing", "x", ""); !errors.Is(err, ErrNotFound) {
+	// Absent fields and an empty domain are kept.
+	updated, err = st.UpdateSite(ctx, site.ID, SiteUpdate{Domain: &empty})
+	if err != nil || updated.Domain != "a.example" || updated.Name != "My site" {
+		t.Fatalf("UpdateSite(empty domain) = %+v, %v", updated, err)
+	}
+	// An empty name falls back to the domain.
+	updated, err = st.UpdateSite(ctx, site.ID, SiteUpdate{Name: &empty})
+	if err != nil || updated.Domain != "a.example" || updated.Name != "a.example" {
+		t.Fatalf("UpdateSite(empty name) = %+v, %v", updated, err)
+	}
+	if _, err := st.UpdateSite(ctx, "missing", SiteUpdate{Name: &name}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("update missing: %v", err)
 	}
 	seen := map[string]bool{}
@@ -327,7 +338,8 @@ func TestSiteCacheInvalidation(t *testing.T) {
 	if got, err := st.GetSite(ctx, site.ID); err != nil || got.Domain != "a.example" {
 		t.Fatalf("got %+v, %v", got, err)
 	}
-	if _, err := st.UpdateSite(ctx, site.ID, "A", "b.example"); err != nil {
+	domain := "b.example"
+	if _, err := st.UpdateSite(ctx, site.ID, SiteUpdate{Domain: &domain}); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := st.GetSite(ctx, site.ID); got.Domain != "b.example" {

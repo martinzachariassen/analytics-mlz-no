@@ -91,8 +91,10 @@ type Service struct {
 	// DemoURL and Tracking are passed on to the landing page and the demo; see config.Config.
 	DemoURL  string
 	Tracking Tracking
-	Log      *slog.Logger
-	Now      func() time.Time
+	// TrackerOrigin is the origin in the dashboard's tracking snippet; see config.Config.
+	TrackerOrigin string
+	Log           *slog.Logger
+	Now           func() time.Time
 }
 
 // Tracking is the script the landing page and the public demo count their visitors with.
@@ -103,11 +105,12 @@ type Tracking struct {
 }
 
 type configResponse struct {
-	Providers []string  `json:"providers"`
-	PublicURL string    `json:"public_url"`
-	DemoURL   string    `json:"demo_url,omitempty"`
-	Tracking  *Tracking `json:"tracking,omitempty"`
-	SignedIn  bool      `json:"signed_in"`
+	Providers     []string  `json:"providers"`
+	PublicURL     string    `json:"public_url"`
+	DemoURL       string    `json:"demo_url,omitempty"`
+	Tracking      *Tracking `json:"tracking,omitempty"`
+	TrackerOrigin string    `json:"tracker_origin,omitempty"`
+	SignedIn      bool      `json:"signed_in"`
 }
 
 // Register adds the auth routes to mux.
@@ -207,10 +210,11 @@ func renewal(now time.Time, sess store.Session) time.Time {
 // state cookie must be set on the host the provider redirects back to: PUBLIC_URL.
 func (s *Service) config(w http.ResponseWriter, r *http.Request) {
 	response := configResponse{
-		Providers: []string{},
-		PublicURL: s.PublicURL,
-		DemoURL:   s.DemoURL,
-		SignedIn:  s.signedIn(r),
+		Providers:     []string{},
+		PublicURL:     s.PublicURL,
+		DemoURL:       s.DemoURL,
+		TrackerOrigin: s.TrackerOrigin,
+		SignedIn:      s.signedIn(r),
 	}
 	if s.Provider != nil {
 		response.Providers = append(response.Providers, s.Provider.Name())

@@ -301,14 +301,16 @@ func TestConfig(t *testing.T) {
 		!strings.Contains(w.Body.String(), `"public_url":"https://stats.example.com"`) {
 		t.Fatalf("config = %s", w.Body)
 	}
-	if strings.Contains(w.Body.String(), "tracking") || strings.Contains(w.Body.String(), "demo_url") {
+	if strings.Contains(w.Body.String(), "track") || strings.Contains(w.Body.String(), "demo_url") {
 		t.Fatalf("config without tracking or a demo = %s", w.Body)
 	}
 
 	h.svc.DemoURL = "https://demo.example.com"
+	h.svc.TrackerOrigin = "https://t.example.com"
 	h.svc.Tracking = Tracking{Script: "https://t.example.com/api/script.js", Site: "abcdefghijkm"}
 	w = h.do("GET", "/api/auth/config", nil)
 	if !strings.Contains(w.Body.String(), `"demo_url":"https://demo.example.com"`) ||
+		!strings.Contains(w.Body.String(), `"tracker_origin":"https://t.example.com"`) ||
 		!strings.Contains(w.Body.String(), `"tracking":{"script":"https://t.example.com/api/script.js","site":"abcdefghijkm"}`) {
 		t.Fatalf("config with tracking and a demo = %s", w.Body)
 	}

@@ -94,12 +94,16 @@ func TestTracking(t *testing.T) {
 		{"site alone", map[string]string{"TRACKER_SITE_ID": "abcdefghijkm"}, "set together", ""},
 		{"script not a URL", map[string]string{"TRACKER_SCRIPT_URL": "javascript:alert(1)", "TRACKER_SITE_ID": "abcdefghijkm"}, "TRACKER_SCRIPT_URL must be", ""},
 		{"script host breaks a policy", map[string]string{"TRACKER_SCRIPT_URL": "https://t.example.com;script-src*/x.js", "TRACKER_SITE_ID": "abcdefghijkm"}, "TRACKER_SCRIPT_URL must be", ""},
+		{"snippet origin", map[string]string{"TRACKER_ORIGIN": "https://t.example.com/"}, "", ""},
+		{"snippet origin not a URL", map[string]string{"TRACKER_ORIGIN": "t.example.com"}, "TRACKER_ORIGIN must be an absolute", ""},
+		{"snippet origin with a path", map[string]string{"TRACKER_ORIGIN": "https://t.example.com/api/script.js"}, "TRACKER_ORIGIN must be an origin", ""},
+		{"snippet origin breaks out of the tag", map[string]string{"TRACKER_ORIGIN": `https://t.example.com"onload="x`}, "TRACKER_ORIGIN must be", ""},
 		{"demo url", map[string]string{"DEMO_URL": "https://demo.example.com"}, "", ""},
 		{"demo url not a URL", map[string]string{"DEMO_URL": "demo.example.com"}, "DEMO_URL must be", ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			for _, k := range []string{"DEMO_URL", "TRACKER_SCRIPT_URL", "TRACKER_SITE_ID"} {
+			for _, k := range []string{"DEMO_URL", "TRACKER_SCRIPT_URL", "TRACKER_SITE_ID", "TRACKER_ORIGIN"} {
 				t.Setenv(k, "")
 			}
 			for k, v := range c.env {
@@ -110,8 +114,8 @@ func TestTracking(t *testing.T) {
 				if err != nil {
 					t.Fatalf("Load() error = %v", err)
 				}
-				if got := cfg.TrackerOrigin(); got != c.wantOrigin {
-					t.Errorf("TrackerOrigin() = %q, want %q", got, c.wantOrigin)
+				if got := cfg.TrackerScriptOrigin(); got != c.wantOrigin {
+					t.Errorf("TrackerScriptOrigin() = %q, want %q", got, c.wantOrigin)
 				}
 				return
 			}
@@ -119,6 +123,44 @@ func TestTracking(t *testing.T) {
 				t.Fatalf("Load() error = %v, want %q", err, c.wantErr)
 			}
 		})
+	}
+}
+
+func TestOnOffSettings(t *testing.T) {
+	for _, key := range []string{"DEMO", "DEV_LOGIN"} {
+		for value, want := range map[string]bool{"": false, "0": false, "false": false, "1": true, "true": true} {
+			t.Run(key+"="+value, func(t *testing.T) {
+				t.Setenv("DEMO", "")
+				t.Setenv("DEV_LOGIN", "")
+				t.Setenv(key, value)
+				cfg, err := Load()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := cfg.Demo || cfg.DevLogin; got != want {
+					t.Errorf("on = %v, want %v", got, want)
+				}
+			})
+		}
+		for _, value := range []string{"yes", "on", "2", " "} {
+			t.Run(key+"="+value, func(t *testing.T) {
+				t.Setenv(key, value)
+				_, err := Load()
+				if err == nil || !strings.Contains(err.Error(), key+" must be 1, true, 0 or false") {
+					t.Errorf("Load() error = %v", err)
+				}
+			})
+		}
+	}
+}
+
+func TestMaxDatabaseMB(t *testing.T) {
+	for value, want := range map[string]int{"": 5120, "0": 0, "200": 200} {
+		t.Setenv("MAX_DATABASE_MB", value)
+		cfg, err := Load()
+		if err != nil || cfg.MaxDatabaseMB != want {
+			t.Errorf("MAX_DATABASE_MB=%q: %d, %v, want %d", value, cfg.MaxDatabaseMB, err, want)
+		}
 	}
 }
 

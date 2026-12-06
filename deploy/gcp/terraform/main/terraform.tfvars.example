@@ -2,6 +2,7 @@
 project_id           = "analytics-mlz-no"
 domain               = "analytics.mlz.no"
 extra_domains        = ["t.mlz.no"] # optional alias, e.g. a short host for the tracking script
+tracker_origin       = "https://t.mlz.no" # optional, the host the dashboard's tracking snippet uses
 github_client_id     = "Ov23li..."
 allowed_github_users = ["martinzachariassen:12345678"] # username:numeric GitHub id, see docs/self-hosting.md
 retention_days       = 0

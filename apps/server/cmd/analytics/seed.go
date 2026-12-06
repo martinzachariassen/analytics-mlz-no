@@ -338,7 +338,7 @@ func seedOptions(demo demoSite, flags seedFlags) devdata.Options {
 // keepDemoSite leaves an existing demo site's data alone, but brings its name up to date.
 func keepDemoSite(ctx context.Context, st *store.Store, cfg config.Config, flags seedFlags, demo demoSite, existing store.Site) error {
 	if existing.Name != demo.name {
-		_, err := st.UpdateSite(ctx, existing.ID, demo.name, "")
+		_, err := st.UpdateSite(ctx, existing.ID, store.SiteUpdate{Name: &demo.name})
 		if err != nil {
 			return err
 		}

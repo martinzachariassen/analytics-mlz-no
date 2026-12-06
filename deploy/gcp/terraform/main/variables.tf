@@ -42,6 +42,12 @@ variable "extra_domains" {
   }
 }
 
+variable "tracker_origin" {
+  description = "Origin the dashboard's tracking snippet loads the script from (TRACKER_ORIGIN), e.g. https://t.example.com for a host in extra_domains. Empty = the address the dashboard is opened on."
+  type        = string
+  default     = ""
+}
+
 variable "demo_domain" {
   description = "Domain for the public demo (demo.tf), e.g. demo.example.com: a read-only dashboard with made-up data, reseeded on every deploy. It must be verified in Search Console first. Empty = no demo. Also sets DEMO_URL, the landing page's demo link."
   type        = string

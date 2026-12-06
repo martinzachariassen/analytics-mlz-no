@@ -1,10 +1,6 @@
 import { Link } from "react-router"
 
-import {
-  CodeBlock,
-  EventSnippets,
-  snippetFor,
-} from "@/components/tracking-snippet"
+import { EventSnippets, ScriptTag } from "@/components/tracking-snippet"
 import type { Site } from "@/lib/api"
 
 /** A pulsing dot that stays still for people who prefer reduced motion. */
@@ -49,7 +45,7 @@ export function WaitingForData({
           to the dashboard as soon as the first page view arrives.
         </p>
       </div>
-      <CodeBlock code={snippetFor(site.id)} />
+      <ScriptTag siteId={site.id} />
       <details className="group flex flex-col gap-3 text-sm">
         <summary className="cursor-pointer font-medium text-fg">
           Custom events

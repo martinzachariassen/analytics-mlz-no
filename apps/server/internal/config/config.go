@@ -59,6 +59,9 @@ type Config struct {
 	// tracked. Both empty loads no script.
 	TrackerScriptURL string
 	TrackerSiteID    string
+	// TrackerOrigin is where the dashboard's tracking snippet loads the script from, such as a
+	// short host for the same server. Empty uses the address the dashboard is opened on.
+	TrackerOrigin string
 
 	// LogLevel is the lowest level that is logged: debug, info (default), warn or error.
 	LogLevel slog.Level
@@ -83,11 +86,15 @@ func (c Config) LogValue() slog.Value {
 		slog.Bool("demo", c.Demo),
 		slog.String("demo_url", c.DemoURL),
 		slog.String("tracker_script_url", c.TrackerScriptURL),
+		slog.String("tracker_origin", c.TrackerOrigin),
 	)
 }
 
 // defaultIngestRateLimit is INGEST_RATE_LIMIT when it is not set, in requests per second.
 const defaultIngestRateLimit = 200
+
+// defaultMaxDatabaseMB is MAX_DATABASE_MB when it is not set: 5 GiB.
+const defaultMaxDatabaseMB = 5 * 1024
 
 // Load reads configuration from the environment.
 func Load() (Config, error) {
@@ -110,14 +117,21 @@ func read() (Config, error) {
 		GitHubClientID:     os.Getenv("GITHUB_CLIENT_ID"),
 		GitHubClientSecret: os.Getenv("GITHUB_CLIENT_SECRET"),
 		AllowedGitHubUsers: splitList(os.Getenv("ALLOWED_GITHUB_USERS")),
-		DevLogin:           os.Getenv("DEV_LOGIN") == "1",
-		Demo:               os.Getenv("DEMO") == "1",
 		DemoURL:            os.Getenv("DEMO_URL"),
 		TrackerScriptURL:   os.Getenv("TRACKER_SCRIPT_URL"),
 		TrackerSiteID:      os.Getenv("TRACKER_SITE_ID"),
+		TrackerOrigin:      strings.TrimSuffix(os.Getenv("TRACKER_ORIGIN"), "/"),
 		LitestreamSocket:   os.Getenv("LITESTREAM_SOCKET"),
 	}
 	var err error
+	c.DevLogin, err = envBool("DEV_LOGIN")
+	if err != nil {
+		return c, err
+	}
+	c.Demo, err = envBool("DEMO")
+	if err != nil {
+		return c, err
+	}
 	c.LogLevel, err = parseLogLevel(env("LOG_LEVEL", "info"))
 	if err != nil {
 		return c, err
@@ -134,7 +148,7 @@ func read() (Config, error) {
 	if err != nil {
 		return c, err
 	}
-	c.MaxDatabaseMB, err = envInt("MAX_DATABASE_MB", 0)
+	c.MaxDatabaseMB, err = envInt("MAX_DATABASE_MB", defaultMaxDatabaseMB)
 	if err != nil {
 		return c, err
 	}
@@ -142,7 +156,7 @@ func read() (Config, error) {
 }
 
 func (c Config) validate() error {
-	if err := validatePublicURL(c.PublicURL); err != nil {
+	if err := validateOrigin("PUBLIC_URL", c.PublicURL); err != nil {
 		return err
 	}
 	if (c.GitHubClientID == "") != (c.GitHubClientSecret == "") {
@@ -184,6 +198,14 @@ func (c Config) validateTracking() error {
 	if c.DemoURL != "" && !isHTTPURL(c.DemoURL) {
 		return fmt.Errorf("DEMO_URL must be an absolute http(s) URL, got %q", c.DemoURL)
 	}
+	if c.TrackerOrigin != "" {
+		if !isHTTPURL(c.TrackerOrigin) {
+			return fmt.Errorf("TRACKER_ORIGIN must be an absolute http(s) URL, got %q", c.TrackerOrigin)
+		}
+		if err := validateOrigin("TRACKER_ORIGIN", c.TrackerOrigin); err != nil {
+			return err
+		}
+	}
 	if (c.TrackerScriptURL == "") != (c.TrackerSiteID == "") {
 		return errors.New("TRACKER_SCRIPT_URL and TRACKER_SITE_ID must be set together")
 	}
@@ -217,9 +239,9 @@ func isPlainHost(host string) bool {
 	return true
 }
 
-// TrackerOrigin is the scheme and host of TRACKER_SCRIPT_URL, which the dashboard must be
+// TrackerScriptOrigin is the scheme and host of TRACKER_SCRIPT_URL, which the dashboard must be
 // allowed to load the script from and send events to. Empty when tracking is off.
-func (c Config) TrackerOrigin() string {
+func (c Config) TrackerScriptOrigin() string {
 	if c.TrackerScriptURL == "" {
 		return ""
 	}
@@ -249,14 +271,14 @@ func isCanonicalID(id string) bool {
 	return strconv.FormatUint(n, 10) == id
 }
 
-// validatePublicURL requires an absolute origin with no path, query or fragment.
-func validatePublicURL(raw string) error {
+// validateOrigin requires an absolute origin with no path, query or fragment.
+func validateOrigin(name, raw string) error {
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return fmt.Errorf("PUBLIC_URL must be an absolute http(s) URL, got %q", raw)
+		return fmt.Errorf("%s must be an absolute http(s) URL, got %q", name, raw)
 	}
 	if u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
-		return fmt.Errorf("PUBLIC_URL must be an origin without a path, got %q", raw)
+		return fmt.Errorf("%s must be an origin without a path, got %q", name, raw)
 	}
 	return nil
 }
@@ -305,6 +327,17 @@ func parseLogLevel(v string) (slog.Level, error) {
 		return slog.LevelError, nil
 	}
 	return 0, fmt.Errorf("LOG_LEVEL must be debug, info, warn or error, got %q", v)
+}
+
+func envBool(key string) (bool, error) {
+	value := os.Getenv(key)
+	switch value {
+	case "1", "true":
+		return true, nil
+	case "", "0", "false":
+		return false, nil
+	}
+	return false, fmt.Errorf("%s must be 1, true, 0 or false, got %q", key, value)
 }
 
 func envInt(key string, fallback int) (int, error) {

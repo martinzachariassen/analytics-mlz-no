@@ -97,6 +97,11 @@ type siteRequest struct {
 	Domain string `json:"domain"`
 }
 
+type siteUpdateRequest struct {
+	Name   *string `json:"name"`
+	Domain *string `json:"domain"`
+}
+
 func (a *API) listSites(w http.ResponseWriter, r *http.Request) {
 	sites, err := a.Store.ListSites(r.Context())
 	if err != nil {
@@ -145,17 +150,17 @@ func (a *API) getSite(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, out)
 }
 
-// updateSite changes the fields that are present: an absent or empty domain keeps the
-// current one, an absent or empty name defaults to the domain.
+// updateSite changes only the fields that are present.
 func (a *API) updateSite(w http.ResponseWriter, r *http.Request) {
-	var req siteRequest
+	var req siteUpdateRequest
 	err := httpx.ReadJSON(w, r, &req)
 	if err != nil {
 		httpx.Error(w, http.StatusBadRequest, "invalid request")
 		return
 	}
 
-	site, err := a.Store.UpdateSite(r.Context(), r.PathValue("id"), req.Name, req.Domain)
+	update := store.SiteUpdate{Name: req.Name, Domain: req.Domain}
+	site, err := a.Store.UpdateSite(r.Context(), r.PathValue("id"), update)
 	if a.siteError(w, err) {
 		return
 	}

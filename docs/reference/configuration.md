@@ -30,6 +30,8 @@ On this page:
 - An empty variable counts as unset and gets its default.
 - Number settings must be whole numbers of 0 or more. Anything else stops the server at startup
   with `NAME must be a non-negative integer`.
+- On/off settings (`DEMO`, `DEV_LOGIN`, `REQUIRE_REPLICA`, `BACKUP_EXPECT_DATA`) take `1` or `true`
+  for on, `0` or `false` for off. Anything else is an error: `NAME must be 1, true, 0 or false`.
 - A value that is wrong or a combination that is unsafe stops the server at startup with an
   error, instead of running half-configured. See
   [settings the server refuses](#settings-the-server-refuses).
@@ -58,6 +60,7 @@ never logged), so you can check what it picked up.
 |---|---|---|
 | `PUBLIC_URL` | `http://localhost:8080` | The address where people open the dashboard, such as `https://analytics.example.com`. It must be an origin: `http` or `https`, a host, no path, query, fragment or user name. A trailing `/` is removed. The server uses it for the GitHub callback (`<PUBLIC_URL>/api/auth/github/callback`), for the redirect after sign-in, and as the one origin that is always allowed to change data (the [cross-origin check](api.md#authentication-and-the-cross-origin-check)). Its host is the only one whose landing page search engines may index (see [the dashboard](api.md#the-dashboard)). When it starts with `https://`, the session cookie gets the `Secure` flag and every response gets `Strict-Transport-Security`. It must be `https://` when GitHub sign-in is on, unless it points to localhost, because a session cookie sent over plain HTTP can be stolen on the way. |
 | `PORT` | `8080` | The port to listen on, on every interface. Hosting platforms such as Cloud Run set it for you. |
+| `TRACKER_ORIGIN` | none (the address the dashboard is opened on) | Where the dashboard's tracking snippet loads the script from, such as `https://t.example.com`. Set it when the same server also answers on a shorter host name. An origin, like `PUBLIC_URL`. |
 | `ADDR` | `:$PORT` | The full listen address, such as `127.0.0.1:9000`. When set, it wins over `PORT`. Use it to listen on one interface only. |
 
 ## Sign-in
@@ -105,7 +108,7 @@ in the [API reference](api.md#limits).
 | Variable | Default | What it does and why |
 |---|---|---|
 | `INGEST_RATE_LIMIT` | `200` | The most events per second the server accepts from all clients together, with a burst of twice that. SQLite has one writer, and this keeps a flood from queuing behind it. Events over the limit get `503` with `Retry-After: 5`. `0` turns the global limit off; the per-client limits stay. |
-| `MAX_DATABASE_MB` | `0` (no limit) | Stops accepting events (`503`) while the database is larger than this many megabytes (MiB), so a flood cannot fill the disk, or the memory on a host where the disk lives in memory, such as Cloud Run. The size is the space in use, not counting free pages or the WAL, and is read at most every 30 seconds. The dashboard keeps working. To resume, delete events or raise the limit. The log says `database is over MAX_DATABASE_MB; ingestion paused` when it starts and `ingestion resumed` when it ends. |
+| `MAX_DATABASE_MB` | `5120` (5 GiB) | Stops accepting events (`503`) while the database is larger than this many megabytes (MiB), so a flood cannot fill the disk, or the memory on a host where the disk lives in memory, such as Cloud Run. The size is the space in use, not counting free pages or the WAL, and is read at most every 30 seconds. The dashboard keeps working. To resume, delete events or raise the limit; `0` turns it off. Set it below the free space on your disk. The log says `database is over MAX_DATABASE_MB; ingestion paused` when it starts and `ingestion resumed` when it ends. |
 
 ## Logging
 
@@ -167,7 +170,7 @@ on a schedule; see [deploy/gcp](../../deploy/gcp/README.md#backups).
 
 | Variable | Default | What it does and why |
 |---|---|---|
-| `DEV_LOGIN` | off | `1` signs everyone who opens the dashboard in as the user `dev`, with no provider, so you can work on the dashboard without a GitHub app. Any other value is off. Because it lets anyone in, the server refuses it unless `PUBLIC_URL` is a plain `http` address on `localhost`, `127.0.0.1` or `::1` and GitHub sign-in is off, and the dev sign-in answers only connections from the same machine. `analytics seed -reset` also requires it, so that command cannot wipe a production database. `make dev` sets it. |
+| `DEV_LOGIN` | off | `1` signs everyone who opens the dashboard in as the user `dev`, with no provider, so you can work on the dashboard without a GitHub app. Because it lets anyone in, the server refuses it unless `PUBLIC_URL` is a plain `http` address on `localhost`, `127.0.0.1` or `::1` and GitHub sign-in is off, and the dev sign-in answers only connections from the same machine. `analytics seed -reset` also requires it, so that command cannot wipe a production database. `make dev` sets it. |
 
 ## Settings the server refuses
 
@@ -185,8 +188,10 @@ The server checks these at startup and exits with the message shown.
 | `DEV_LOGIN=1` together with GitHub sign-in | `DEV_LOGIN=1 cannot be combined with GitHub sign-in` | A production setup must never also have the open door. |
 | `DEMO=1` together with GitHub sign-in or `DEV_LOGIN=1` | `DEMO=1 cannot be combined with GitHub sign-in or DEV_LOGIN=1` | A public demo must not have a way to sign in to anything. |
 | Only one of `TRACKER_SCRIPT_URL` and `TRACKER_SITE_ID` is set | `TRACKER_SCRIPT_URL and TRACKER_SITE_ID must be set together` | The script cannot count without a site. |
+| `TRACKER_ORIGIN` is not an `http(s)` origin | `TRACKER_ORIGIN must be an absolute http(s) URL`, or `must be an origin without a path` | The value ends up in the tracking snippet, followed by `/api/script.js`. |
 | `DEMO_URL` or `TRACKER_SCRIPT_URL` is not an `http(s)` URL with a plain host | `DEMO_URL must be an absolute http(s) URL` (or `TRACKER_SCRIPT_URL`) | The values end up in links and in the Content-Security-Policy. |
 | `LOG_LEVEL` is not one of the four levels | `LOG_LEVEL must be debug, info, warn or error` | A typo should not hide logs. |
+| An on/off setting is not `1`, `true`, `0` or `false` | `NAME must be 1, true, 0 or false` | A typo should not quietly leave a setting off. |
 | A number setting is negative or not a number | `NAME must be a non-negative integer` | A typo should not turn a limit off. |
 | `REQUIRE_REPLICA=1` without `LITESTREAM_REPLICA_URL` (Docker image) | `REQUIRE_REPLICA=1 needs LITESTREAM_REPLICA_URL` | A server that must have a replica cannot run without one. |
 
@@ -200,5 +205,4 @@ These are not environment variables: they are set when you build the Docker imag
 |---|---|---|
 | `VERSION` | `dev` | The version `analytics version` prints. The release workflow sets it to the tag. |
 | `DBIP_MONTH` | empty | Which monthly DB-IP Lite Country file to bundle, as `YYYY-MM`. Empty takes this month, or last month early in the month before the new file is out. Set it for a build you can repeat byte for byte. |
-| `TRACKER_ORIGIN` | empty | The origin the dashboard's "Tracking code" snippet points at. Empty uses the dashboard's own origin, which is right when the image serves both the dashboard and the script. |
 | `SITE_URL` | empty | The address the dashboard is served at, such as `https://analytics.example.com`, usually `PUBLIC_URL`. A link to the page shared in Slack, iMessage or on social media shows a picture only when its URL is absolute, and the page is static, so the build has to know the host. Empty leaves the picture's URL relative, which some apps still follow. It also becomes the page's canonical link, which points search engines from other hosts serving the same page to this one. |

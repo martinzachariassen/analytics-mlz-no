@@ -9,6 +9,8 @@
 # The port binds to localhost: put a reverse proxy (Caddy, nginx, Traefik) with TLS in front and
 # set PROXY_HOPS=1 in .env. The container runs read-only as an unprivileged user with no
 # capabilities; /data is the only writable volume.
+name: analytics
+
 services:
   analytics:
     build:

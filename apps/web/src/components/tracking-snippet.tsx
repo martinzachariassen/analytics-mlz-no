@@ -1,16 +1,26 @@
+import { useQuery } from "@tanstack/react-query"
 import { Check, Copy } from "lucide-react"
 import { useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
+import { api } from "@/lib/api"
 
-/** Origin that serves /api/script.js. Same as the dashboard unless VITE_TRACKER_ORIGIN is set. */
-const trackerOrigin =
-  (import.meta.env.VITE_TRACKER_ORIGIN as string | undefined) ||
-  window.location.origin
+/** The script tag for a site. The dashboard's own origin always serves the script too. */
+export function ScriptTag({ siteId }: { siteId: string }) {
+  const config = useQuery({
+    queryKey: ["auth-config"],
+    queryFn: api.authConfig,
+  })
+  if (config.isPending) return <Skeleton className="h-16 w-full" />
 
-export function snippetFor(siteId: string): string {
-  return `<script defer src="${trackerOrigin}/api/script.js" data-site="${siteId}"></script>`
+  const origin = config.data?.tracker_origin ?? window.location.origin
+  return (
+    <CodeBlock
+      code={`<script defer src="${origin}/api/script.js" data-site="${siteId}"></script>`}
+    />
+  )
 }
 
 export function CodeBlock({ code }: { code: string }) {
@@ -62,7 +72,7 @@ export function TrackingSnippet({ siteId }: { siteId: string }) {
           Add this to the{" "}
           <code className="font-mono text-xs">&lt;head&gt;</code> of every page:
         </p>
-        <CodeBlock code={snippetFor(siteId)} />
+        <ScriptTag siteId={siteId} />
         <p className="text-fg-muted">
           Page views (including client-side navigation) and outbound link clicks
           are tracked automatically. The script sets no cookies.

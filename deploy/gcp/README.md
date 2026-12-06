@@ -184,9 +184,7 @@ Then set the repository variables that [`deploy.yml`](../../.github/workflows/de
 address, which makes a shared link to the landing page show its picture and gives the page its
 canonical link; all from `terraform output github_deploy_variables`. No secrets are needed. A
 renamed service or another region also needs the `/api/**` rewrite in `apps/web/firebase.json`
-changed, as in step 8, or the dashboard's API calls go to the old service. Optionally set
-`TRACKER_ORIGIN` (such as `https://t.example.com`) to make the dashboard's "Tracking code" page
-hand out a short host from `extra_domains`.
+changed, as in step 8, or the dashboard's API calls go to the old service.
 
 ```sh
 terraform output -json github_deploy_variables |
@@ -253,6 +251,7 @@ Every variable of the main stack ([`variables.tf`](terraform/main/variables.tf))
 | `service_name` | `analytics` | Cloud Run service name. Also in `apps/web/firebase.json`. |
 | `domain` | `""` | Custom domain for the dashboard and tracking. Empty means only `PROJECT_ID.web.app`. Becomes `PUBLIC_URL`. |
 | `extra_domains` | `[]` | More hostnames for the same site, such as a short host for the script. No redirect, because a redirect breaks `POST /api/event`. |
+| `tracker_origin` | `""` | The origin in the dashboard's tracking snippet (`TRACKER_ORIGIN`), such as `https://t.example.com` for a host in `extra_domains`. Empty means the address the dashboard is opened on. |
 | `github_client_id` | `""` | The OAuth app's client id. The secret goes in Secret Manager. |
 | `allowed_github_users` | `[]` | Who may sign in, each `"login:id"`. |
 | `retention_days` | `0` | Delete events older than this. 0 keeps them forever. |

@@ -19,7 +19,7 @@ func TestEveryVariableIsDocumented(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	re := regexp.MustCompile(`(?:env|envInt|os\.Getenv)\("([A-Z0-9_]+)"`)
+	re := regexp.MustCompile(`(?:env|envInt|envBool|os\.Getenv)\("([A-Z0-9_]+)"`)
 	vars := re.FindAllStringSubmatch(string(src), -1)
 	if len(vars) < 10 {
 		t.Fatalf("found only %d variables in config.go; has the way they are read changed?", len(vars))

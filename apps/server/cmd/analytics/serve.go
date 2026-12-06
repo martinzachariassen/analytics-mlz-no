@@ -125,12 +125,13 @@ func shutdown(srv *http.Server, log *slog.Logger) {
 
 func newAuthService(cfg config.Config, st *store.Store, log *slog.Logger) *auth.Service {
 	service := &auth.Service{
-		Store:     st,
-		Allowed:   cfg.AllowedGitHubUsers,
-		PublicURL: cfg.PublicURL,
-		DemoURL:   cfg.DemoURL,
-		Tracking:  auth.Tracking{Script: cfg.TrackerScriptURL, Site: cfg.TrackerSiteID},
-		Log:       log,
+		Store:         st,
+		Allowed:       cfg.AllowedGitHubUsers,
+		PublicURL:     cfg.PublicURL,
+		DemoURL:       cfg.DemoURL,
+		TrackerOrigin: cfg.TrackerOrigin,
+		Tracking:      auth.Tracking{Script: cfg.TrackerScriptURL, Site: cfg.TrackerSiteID},
+		Log:           log,
 	}
 
 	switch {

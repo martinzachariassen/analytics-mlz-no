@@ -79,7 +79,7 @@ Step by step, in [`ingest.Handler`](../apps/server/internal/ingest/ingest.go):
 1. **In the browser.** The script skips localhost, automated browsers (`navigator.webdriver`),
    visitors who set `mlz_ignore` in `localStorage`, and Do Not Track when the site asks for it.
    It removes every query parameter except `utm_*`, sends only the scheme and host of the
-   referrer, and posts with `sendBeacon` as `text/plain`, which needs no CORS preflight.
+   referrer, and posts with `fetch` as `text/plain`, which needs no CORS preflight.
 2. **Rate limits and pause.** See [bots and abuse](#bots-and-abuse).
 3. **Bot check.** A bot gets `202` and nothing is stored, so it learns nothing.
 4. **Read the body.** At most 8 KB of JSON, any content type.

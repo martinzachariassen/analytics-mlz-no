@@ -27,15 +27,15 @@ function start(cfg: Config) {
   return t;
 }
 
-/** Replaces navigator.sendBeacon; `accept` is what the browser reports (false = not queued). */
-function mockBeacon(accept: boolean) {
-  Object.defineProperty(navigator, "sendBeacon", {
-    configurable: true,
-    value: vi.fn((_url: string, body: string) => {
-      if (accept) sent.push(JSON.parse(body));
-      return accept;
-    }),
-  });
+/** Replaces fetch with one that records what was sent. */
+function mockFetch() {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((_url: string, options: { body: string }) => {
+      sent.push(JSON.parse(options.body));
+      return Promise.resolve(new Response());
+    })
+  );
 }
 
 beforeEach(() => {
@@ -45,7 +45,7 @@ beforeEach(() => {
   localStorage.clear();
   // happy-dom reports itself as an automated browser; the tracker would ignore it.
   Object.defineProperty(navigator, "webdriver", { configurable: true, value: false });
-  mockBeacon(true);
+  mockFetch();
 });
 
 afterEach(() => {
@@ -72,7 +72,6 @@ describe("page views", () => {
     expect(sent).toEqual([
       { site: "site123", type: "pageview", url: "https://www.example.com/start?utm_source=newsletter" },
     ]);
-    expect(navigator.sendBeacon).toHaveBeenCalledWith(base.endpoint, expect.any(String));
   });
 
   it("sends the referrer's origin with the first page view only", () => {
@@ -194,12 +193,11 @@ describe("page views", () => {
 });
 
 describe("sending", () => {
-  it("falls back to fetch with keepalive when sendBeacon does not queue the request", async () => {
-    mockBeacon(false);
-    const fetch = vi.fn(() => Promise.resolve(new Response()));
-    vi.stubGlobal("fetch", fetch);
+  it("sends with fetch and keepalive, never with sendBeacon", () => {
+    const sendBeacon = vi.fn(() => true);
+    Object.defineProperty(navigator, "sendBeacon", { configurable: true, value: sendBeacon });
     start(base);
-    expect(fetch).toHaveBeenCalledWith(base.endpoint, {
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(base.endpoint, {
       method: "POST",
       body: JSON.stringify({
         site: "site123",
@@ -208,10 +206,10 @@ describe("sending", () => {
       }),
       keepalive: true,
     });
+    expect(sendBeacon).not.toHaveBeenCalled();
   });
 
   it("swallows fetch errors", async () => {
-    mockBeacon(false);
     vi.stubGlobal(
       "fetch",
       vi.fn(() => Promise.reject(new TypeError("offline")))
@@ -220,20 +218,9 @@ describe("sending", () => {
     await Promise.resolve(); // let the rejection settle; an unhandled one would fail the run
   });
 
-  it("uses fetch when sendBeacon does not exist", () => {
-    Object.defineProperty(navigator, "sendBeacon", { configurable: true, value: undefined });
-    const fetch = vi.fn(() => Promise.resolve(new Response()));
-    vi.stubGlobal("fetch", fetch);
-    start(base);
-    expect(fetch).toHaveBeenCalledTimes(1);
-  });
-
   it("never throws into the page, even when sending fails synchronously", () => {
-    Object.defineProperty(navigator, "sendBeacon", {
-      configurable: true,
-      value: () => {
-        throw new TypeError("blocked by CSP");
-      },
+    vi.stubGlobal("fetch", () => {
+      throw new TypeError("blocked by the page");
     });
     const api = start(base);
     expect(() => history.pushState({}, "", "/a")).not.toThrow();

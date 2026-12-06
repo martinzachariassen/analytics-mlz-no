@@ -53,9 +53,9 @@ export function init(cfg: Config): Api & { stop?(): void } {
         ...p,
         referrer: p.referrer?.split("/", 3).join("/"),
       });
-      if (!navigator.sendBeacon?.(cfg.endpoint, body)) {
-        fetch(cfg.endpoint, { method: "POST", body, keepalive: true }).catch(() => {});
-      }
+      // Not sendBeacon: on a page with Referrer-Policy no-referrer or same-origin, Firefox and Safari
+      // send it with `Origin: null`, which the server refuses.
+      fetch(cfg.endpoint, { method: "POST", body, keepalive: true }).catch(() => {});
     } catch {}
   }
 

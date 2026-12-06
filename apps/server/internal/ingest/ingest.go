@@ -171,7 +171,7 @@ func (h *Handler) withinLimits(w http.ResponseWriter, r *http.Request, ip string
 }
 
 func (h *Handler) readPayload(w http.ResponseWriter, r *http.Request) (Payload, bool) {
-	// sendBeacon sends text/plain to avoid a CORS preflight, so any content type is accepted.
+	// The tracker sends text/plain to avoid a CORS preflight, so any content type is accepted.
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {

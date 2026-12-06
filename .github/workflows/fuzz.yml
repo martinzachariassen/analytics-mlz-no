@@ -21,6 +21,7 @@ jobs:
       matrix:
         include:
           - { package: ./internal/ingest, target: FuzzEvent }
+          - { package: ./internal/ingest, target: FuzzUserAgent }
           - { package: ./internal/httpx, target: FuzzClientIP }
           - { package: ./internal/api, target: FuzzCell }
           - { package: ./internal/store, target: FuzzNormalizeDomain }

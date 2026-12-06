@@ -4,22 +4,15 @@ package store
 import (
 	"context"
 	"database/sql"
-	"embed"
 	"errors"
 	"fmt"
-	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
-	"sort"
-	"strconv"
 	"strings"
 
 	_ "modernc.org/sqlite" // registers the "sqlite" driver
 )
-
-//go:embed migrations/*.sql
-var migrationsFS embed.FS
 
 // Store is the application's data access layer. db is the only writer, with one connection
 // because SQLite has one writer; rdb is a read-only pool, so slow dashboard queries never hold
@@ -290,126 +283,4 @@ func (s *Store) Close() error {
 // health checks.
 func (s *Store) Ping(ctx context.Context) error {
 	return s.rdb.PingContext(ctx)
-}
-
-// migrate applies the embedded migrations that schema_migrations does not list yet, in
-// version order, each in its own transaction.
-func (s *Store) migrate(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx,
-		`CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)`)
-	if err != nil {
-		return err
-	}
-
-	files, err := fs.Glob(migrationsFS, "migrations/*.sql")
-	if err != nil {
-		return err
-	}
-	sort.Strings(files)
-
-	fileByVersion := make(map[int]string, len(files))
-	for _, file := range files {
-		name := filepath.Base(file)
-		version, err := migrationVersion(name)
-		if err != nil {
-			return err
-		}
-		other, duplicate := fileByVersion[version]
-		if duplicate {
-			return fmt.Errorf("migrations %s and %s have the same version", other, name)
-		}
-		fileByVersion[version] = name
-
-		applied, err := s.migrationApplied(ctx, version)
-		if err != nil {
-			return err
-		}
-		if applied {
-			continue
-		}
-
-		err = s.applyMigration(ctx, file, version)
-		if err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// checkMigrated fails unless exactly the embedded migrations have been applied, so a file
-// that cannot be migrated is never served with a schema the code does not expect.
-func (s *Store) checkMigrated(ctx context.Context) error {
-	files, err := fs.Glob(migrationsFS, "migrations/*.sql")
-	if err != nil {
-		return err
-	}
-
-	var applied int
-	err = s.rdb.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&applied)
-	if err != nil {
-		return fmt.Errorf("not an analytics database: %w", err)
-	}
-
-	for _, file := range files {
-		version, err := migrationVersion(filepath.Base(file))
-		if err != nil {
-			return err
-		}
-		done, err := s.migrationApplied(ctx, version)
-		if err != nil {
-			return err
-		}
-		if !done {
-			return fmt.Errorf("migration %s has not been applied; seed the file again with this version", filepath.Base(file))
-		}
-	}
-	if applied != len(files) {
-		return fmt.Errorf("the file has %d migrations and this version has %d; seed the file again with this version", applied, len(files))
-	}
-	return nil
-}
-
-// migrationVersion reads the number a migration file name starts with, as in 0003_goals.sql.
-func migrationVersion(name string) (int, error) {
-	prefix, _, _ := strings.Cut(name, "_")
-	version, err := strconv.Atoi(prefix)
-	if err != nil {
-		return 0, fmt.Errorf("migration %s: name must start with a number", name)
-	}
-	return version, nil
-}
-
-func (s *Store) migrationApplied(ctx context.Context, version int) (bool, error) {
-	var count int
-	err := s.db.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM schema_migrations WHERE version = ?`, version).Scan(&count)
-	if err != nil {
-		return false, err
-	}
-	return count > 0, nil
-}
-
-func (s *Store) applyMigration(ctx context.Context, file string, version int) error {
-	body, err := migrationsFS.ReadFile(file)
-	if err != nil {
-		return err
-	}
-
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-
-	_, err = tx.ExecContext(ctx, string(body))
-	if err != nil {
-		_ = tx.Rollback()
-		return fmt.Errorf("migration %s: %w", filepath.Base(file), err)
-	}
-
-	_, err = tx.ExecContext(ctx, `INSERT INTO schema_migrations (version) VALUES (?)`, version)
-	if err != nil {
-		_ = tx.Rollback()
-		return err
-	}
-	return tx.Commit()
 }

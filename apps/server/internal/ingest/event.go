@@ -54,7 +54,7 @@ func (h *Handler) buildEvent(ctx context.Context, r *http.Request, payload Paylo
 		Type:     "pageview",
 		Hostname: host,
 		Path:     storedPath(pageURL),
-		Browser:  parsed.Name,
+		Browser:  browserName(parsed),
 		OS:       parsed.OS,
 		Device:   deviceType(parsed),
 	}

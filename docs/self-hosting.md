@@ -297,7 +297,7 @@ rather than `latest`, so a restart never upgrades you by surprise.
 
 On start, the server applies any new database migrations, in order, before it listens. Migrations
 are only ever added, never edited, so any earlier database can be brought up to date. They also
-only move forward: an older version may not work with a database a newer one has migrated. To
+only move forward: a version refuses to start on a database that a newer one has migrated. To
 roll back, restore the backup from before the upgrade and start the older version; events since
 that backup are lost.
 

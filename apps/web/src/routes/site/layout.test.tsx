@@ -119,10 +119,10 @@ describe("SiteLayout onboarding", () => {
     })
     const { unmount } = renderInSite(layout)
     await waitFor(() =>
-      expect(document.title).toBe("Overview · Blog · mlz. analytics")
+      expect(document.title).toBe("Overview · Blog · mlz analytics")
     )
     unmount()
-    expect(document.title).toBe("mlz. analytics")
+    expect(document.title).toBe("mlz analytics")
   })
 })
 

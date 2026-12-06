@@ -9,10 +9,7 @@ export function Footer({ signIn }: { signIn: SignInOptions }) {
   return (
     <footer className="border-t">
       <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-8 text-sm text-fg-muted sm:px-8">
-        <span>
-          mlz<span className="text-accent-deep">.</span> analytics —
-          self-hosted, open source
-        </span>
+        <span>mlz analytics — self-hosted, open source</span>
         <nav aria-label="Footer" className="flex flex-wrap gap-x-5 gap-y-1">
           <a href={`${DOCS}/README.md`} className="link">
             Docs

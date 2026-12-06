@@ -36,13 +36,13 @@ func get(t *testing.T, h http.Handler, path string, header map[string]string) *h
 }
 
 func TestHandlerWithoutBuild(t *testing.T) {
-	if Handler(fstest.MapFS{".gitkeep": {}}, "", "") != nil {
+	if Handler(fstest.MapFS{".gitkeep": {}}, Options{}) != nil {
 		t.Fatal("a build without index.html must not serve a dashboard")
 	}
 }
 
 func TestRouting(t *testing.T) {
-	h := Handler(dist, "", "")
+	h := Handler(dist, Options{})
 	for path, want := range map[string]string{
 		"/":                 "<title>app</title>",
 		"/sites/abc/pages":  "<title>app</title>",
@@ -64,7 +64,7 @@ func TestRouting(t *testing.T) {
 }
 
 func TestHeaders(t *testing.T) {
-	h := Handler(dist, "", "")
+	h := Handler(dist, Options{})
 	w := get(t, h, "/sites/abc", nil)
 	for _, kv := range pageHeaders("") {
 		if got := w.Header().Get(kv[0]); got != kv[1] {
@@ -89,7 +89,7 @@ func TestHeaders(t *testing.T) {
 }
 
 func TestIndexing(t *testing.T) {
-	h := Handler(dist, "", "analytics.example.com")
+	h := Handler(dist, Options{IndexedHost: "analytics.example.com"})
 	for _, tc := range []struct {
 		host, path string
 		indexed    bool
@@ -114,13 +114,32 @@ func TestIndexing(t *testing.T) {
 			t.Errorf("%s%s: X-Robots-Tag = %q, want %q", tc.host, tc.path, got, noindex)
 		}
 	}
-	if got := get(t, Handler(dist, "", ""), "/", nil).Header().Get("X-Robots-Tag"); got != noindex {
+	if got := get(t, Handler(dist, Options{}), "/", nil).Header().Get("X-Robots-Tag"); got != noindex {
 		t.Errorf("without an indexed host: X-Robots-Tag = %q, want %q", got, noindex)
 	}
 }
 
+func TestLandingPage(t *testing.T) {
+	index, err := os.ReadFile("../../../web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	build := fstest.MapFS{"index.html": {Data: index}}
+	off := get(t, Handler(build, Options{}), "/", nil)
+	if !strings.Contains(off.Body.String(), landingPageOff) {
+		t.Errorf("by default, the page does not contain %s", landingPageOff)
+	}
+	on := get(t, Handler(build, Options{LandingPage: true}), "/", nil)
+	if !strings.Contains(on.Body.String(), landingPageOn) {
+		t.Errorf("with the landing page, the page does not contain %s", landingPageOn)
+	}
+	if on.Header().Get("ETag") == off.Header().Get("ETag") {
+		t.Error("a browser would keep the old page when the setting changes")
+	}
+}
+
 func TestGzipAndETag(t *testing.T) {
-	h := Handler(dist, "", "")
+	h := Handler(dist, Options{})
 	w := get(t, h, "/assets/index-abc.js", map[string]string{"Accept-Encoding": "gzip"})
 	if w.Header().Get("Content-Encoding") != "gzip" || w.Header().Get("Vary") != "Accept-Encoding" {
 		t.Fatalf("headers = %v", w.Header())
@@ -199,7 +218,7 @@ func TestMatchesFirebaseHosting(t *testing.T) {
 		}
 	}
 
-	h := Handler(dist, "", "")
+	h := Handler(dist, Options{})
 	for _, rw := range cfg.Hosting.Rewrites {
 		if rw.Destination == "" {
 			continue // the /api/** rewrite to Cloud Run; the server answers /api itself
@@ -219,7 +238,7 @@ func TestMatchesFirebaseHosting(t *testing.T) {
 }
 
 func TestTrackerOriginInPolicy(t *testing.T) {
-	h := Handler(dist, "https://t.example.com", "")
+	h := Handler(dist, Options{TrackerOrigin: "https://t.example.com"})
 	w := get(t, h, "/", nil)
 	csp := w.Header().Get("Content-Security-Policy")
 	for _, directive := range []string{"connect-src 'self' https://t.example.com", "https://t.example.com;"} {

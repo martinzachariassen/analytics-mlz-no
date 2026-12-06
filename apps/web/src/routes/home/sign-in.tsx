@@ -71,17 +71,15 @@ function authErrorMessage(code: string): string {
   return AUTH_ERRORS.get(code) ?? SIGN_IN_FAILED
 }
 
-export function SignIn({ options }: { options: SignInOptions }) {
+/** Why sign-in failed or is not possible, and a placeholder until the server has answered. */
+export function SignInStatus({ options }: { options: SignInOptions }) {
   const [params] = useSearchParams()
   const authError = params.get("auth_error")
-  const { github, dev, loginURL, demoURL } = options
+  const { github, dev } = options
   const noProviderConfigured = options.isSuccess && !github && !dev
-  // One main action. Locally the dev login is the demo, so the live demo stays in the header.
-  const showLiveDemo = Boolean(demoURL) && !dev
-  const showGitHub = github && !dev && !demoURL
 
   return (
-    <div className="flex flex-col gap-3">
+    <>
       {authError && (
         <Alert variant="destructive">
           <CircleAlert />
@@ -105,6 +103,19 @@ export function SignIn({ options }: { options: SignInOptions }) {
           </AlertDescription>
         </Alert>
       )}
+    </>
+  )
+}
+
+export function SignIn({ options }: { options: SignInOptions }) {
+  const { github, dev, loginURL, demoURL } = options
+  // One main action. Locally the dev login is the demo, so the live demo stays in the header.
+  const showLiveDemo = Boolean(demoURL) && !dev
+  const showGitHub = github && !dev && !demoURL
+
+  return (
+    <div className="flex flex-col gap-3">
+      <SignInStatus options={options} />
       <div className="flex flex-wrap gap-3">
         {dev && (
           <Button asChild size="lg">
@@ -161,7 +172,7 @@ export function SignIn({ options }: { options: SignInOptions }) {
   )
 }
 
-function DevLoginNote() {
+export function DevLoginNote() {
   return (
     <p className="max-w-[52ch] text-xs leading-relaxed text-fg-muted">
       No account or password needed: you will be signed in as{" "}

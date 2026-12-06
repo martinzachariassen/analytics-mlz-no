@@ -103,17 +103,21 @@ func New(cfg config.Config, st *store.Store, authn *auth.Service, loc *geo.Locat
 
 	mux.HandleFunc("GET /healthz", healthz(st, log))
 
-	root := fallback(mux, web.Handler(web.Files, cfg.TrackerScriptOrigin(), indexedHost(cfg)))
+	root := fallback(mux, web.Handler(web.Files, web.Options{
+		TrackerOrigin: cfg.TrackerScriptOrigin(),
+		LandingPage:   cfg.LandingPage,
+		IndexedHost:   indexedHost(cfg),
+	}))
 	if cfg.Demo {
 		root = readOnly(root)
 	}
 	return recoverPanics(log, secure(cfg, root))
 }
 
-// indexedHost is PUBLIC_URL's host, whose landing page search engines may index. A demo is
-// never indexed: its made-up data is not the project's front page.
+// indexedHost is PUBLIC_URL's host, whose landing page search engines may index. Empty when
+// there is no landing page, and for a demo: its made-up data is not the project's front page.
 func indexedHost(cfg config.Config) string {
-	if cfg.Demo {
+	if cfg.Demo || !cfg.LandingPage {
 		return ""
 	}
 	public, err := url.Parse(cfg.PublicURL)

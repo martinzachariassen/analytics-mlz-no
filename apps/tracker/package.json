@@ -2,7 +2,7 @@
   "name": "@analytics-mlz-no/tracker",
   "private": true,
   "type": "module",
-  "description": "Tiny, cookie-free tracking script for analytics-mlz-no",
+  "description": "Tiny, cookie-free tracking script for mlz analytics",
   "license": "MIT",
   "scripts": {
     "build": "esbuild src/index.ts --bundle --minify --format=iife --target=es2022 --define:MLZ_TEST=false --legal-comments=none --outfile=../server/internal/script/script.js",

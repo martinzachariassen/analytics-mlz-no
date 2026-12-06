@@ -52,6 +52,9 @@ type Config struct {
 	// "demo" user, nothing can be changed and no events are accepted. Not with any sign-in.
 	Demo bool
 
+	// LandingPage presents the project to visitors at /, and lets search engines index it. Off
+	// shows a plain sign-in page.
+	LandingPage bool
 	// DemoURL is where the landing page's "Try the live demo" button goes. Empty hides it.
 	DemoURL string
 	// TrackerScriptURL and TrackerSiteID make the landing page and the public demo count their
@@ -84,6 +87,7 @@ func (c Config) LogValue() slog.Value {
 		slog.Bool("github", c.GitHubEnabled()),
 		slog.Bool("dev_login", c.DevLogin),
 		slog.Bool("demo", c.Demo),
+		slog.Bool("landing_page", c.LandingPage),
 		slog.String("demo_url", c.DemoURL),
 		slog.String("tracker_script_url", c.TrackerScriptURL),
 		slog.String("tracker_origin", c.TrackerOrigin),
@@ -129,6 +133,10 @@ func read() (Config, error) {
 		return c, err
 	}
 	c.Demo, err = envBool("DEMO")
+	if err != nil {
+		return c, err
+	}
+	c.LandingPage, err = envBool("LANDING_PAGE")
 	if err != nil {
 		return c, err
 	}

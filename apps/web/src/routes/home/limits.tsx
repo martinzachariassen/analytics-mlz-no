@@ -24,7 +24,10 @@ export function Limits() {
   return (
     <div className="flex flex-col gap-10">
       <SectionHeading eyebrow="Limits" title="When it is not the right tool" />
-      <RowTable headings={["You need", "Why mlz won't do it"]} rows={LIMITS} />
+      <RowTable
+        headings={["You need", "Why mlz analytics won't do it"]}
+        rows={LIMITS}
+      />
     </div>
   )
 }

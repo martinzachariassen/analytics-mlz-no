@@ -63,6 +63,7 @@ Version `0.1.0` was prepared on 4 November 2026 but never tagged, so this releas
   server opens that file immutable and never counts an event before its time, so the demo stays
   current for a year without writing anything. `make demo` runs it on
   <http://demo.localhost:8082>. See [configuration](docs/reference/configuration.md#landing-page-and-public-demo).
+- `/` is a plain sign-in page. `LANDING_PAGE=1` shows the project's landing page there instead.
 - `DEMO_URL` makes the live demo the landing page's main action: a "Try the live demo" button in
   the hero and the closing call, a "Live demo" link in the header, an "Open in the live demo" link
   on the dashboard pictures, and "See it in the demo" links on the dashboard's feature cards. With
@@ -84,7 +85,7 @@ Version `0.1.0` was prepared on 4 November 2026 but never tagged, so this releas
   `SITE_URL` (`make web SITE_URL=…`, the `SITE_URL` Docker build argument or repository variable)
   so the picture's address is absolute. See
   [configuration](docs/reference/configuration.md#build-arguments).
-- Search engines may index the landing page at `/` on `PUBLIC_URL`'s host. Every other page,
+- Search engines may index the landing page at `/` on `PUBLIC_URL`'s host, when it is on. Every other page,
   every other host and the demo still answer with `X-Robots-Tag: noindex`, and `SITE_URL` adds a
   canonical link. See [the dashboard](docs/reference/api.md#the-dashboard).
 - The browser's toolbar takes the landing page's colours on the landing page.

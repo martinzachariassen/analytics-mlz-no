@@ -1,6 +1,6 @@
 <div align="center">
 
-# analytics-mlz-no
+# mlz analytics
 
 **Cookie-free web analytics you can host yourself.**<br>
 One Go binary, one SQLite file, a 1.1 KB tracking script and a dashboard worth opening.

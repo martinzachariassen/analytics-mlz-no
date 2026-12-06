@@ -28,6 +28,20 @@ async function scrollToBottom(pauseMs: number) {
   }
 }
 
+/** Serves / with the landing page on, as the server does with LANDING_PAGE=1. */
+async function turnOnLandingPage(page: Page) {
+  await page.route("/", async (route) => {
+    const response = await route.fetch()
+    const html = await response.text()
+    const off = '<meta name="landing-page" content="off" />'
+    expect(html).toContain(off)
+    await route.fulfill({
+      response,
+      body: html.replace(off, off.replace("off", "on")),
+    })
+  })
+}
+
 /** Opens a demo site's overview from the site list; returns its base path. */
 async function openSite(page: Page, name: string) {
   await page.goto("/sites")
@@ -39,9 +53,23 @@ async function openSite(page: Page, name: string) {
 test.describe("signed out", () => {
   test.use({ storageState: { cookies: [], origins: [] } })
 
+  test("the sign-in page is accessible and not indexed", async ({ page }) => {
+    await page.goto("/")
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible()
+    await expect(
+      page.getByRole("link", { name: "Open demo dashboard" })
+    ).toBeVisible()
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+      "content",
+      /noindex/
+    )
+    await expectAccessible(page)
+  })
+
   test("the landing page offers sign-in and is accessible", async ({
     page,
   }) => {
+    await turnOnLandingPage(page)
     await page.goto("/")
     await expect(
       page.getByRole("link", { name: "Open demo dashboard" })
@@ -52,6 +80,7 @@ test.describe("signed out", () => {
   test("the landing page switches theme and stays accessible", async ({
     page,
   }) => {
+    await turnOnLandingPage(page)
     await page.goto("/")
     const html = page.locator("html")
     const before = await html.getAttribute("data-theme")
@@ -66,6 +95,7 @@ test.describe("signed out", () => {
     test("the landing page reveals every section on the way down", async ({
       page,
     }) => {
+      await turnOnLandingPage(page)
       await page.goto("/")
       const revealable = page.locator("[data-reveal]")
       await expect(revealable.first()).toBeAttached()
@@ -81,6 +111,7 @@ test.describe("signed out", () => {
       test.use({ viewport: PHONE })
 
       test("the menu takes the reader to the section", async ({ page }) => {
+        await turnOnLandingPage(page)
         await page.goto("/")
         await page.getByRole("button", { name: "Open menu" }).click()
         await page

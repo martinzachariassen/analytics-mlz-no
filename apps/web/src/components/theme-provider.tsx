@@ -1,7 +1,7 @@
 import * as React from "react"
-
 import { withCrossFade } from "@/lib/cross-fade"
 import { isTyping } from "@/lib/keys"
+import { hasLandingPage } from "@/lib/landing-page"
 
 type Theme = "dark" | "light" | "system"
 type ResolvedTheme = "dark" | "light"
@@ -170,7 +170,9 @@ export function ThemeProvider({
   // The landing page is at /. Starting with its palette there keeps the toolbar from showing the
   // dashboard's colour for a frame before the page asks for its own.
   const [palette, setPalette] = React.useState<Palette>(() =>
-    window.location.pathname === "/" ? "landing" : "dashboard"
+    window.location.pathname === "/" && hasLandingPage()
+      ? "landing"
+      : "dashboard"
   )
   const resolvedTheme = theme === "system" ? systemTheme : theme
 

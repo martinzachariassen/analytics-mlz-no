@@ -6,7 +6,7 @@ import { defineConfig, type HtmlTagDescriptor, type Plugin } from "vite"
 import { configDefaults } from "vitest/config"
 
 // Matches <title> in index.html.
-const PREVIEW_TITLE = "mlz. analytics: cookie-free, self-hosted web analytics"
+const PREVIEW_TITLE = "mlz analytics: cookie-free, self-hosted web analytics"
 const DESCRIPTION =
   "Cookie-free, self-hosted web analytics. One Go binary and a SQLite file: visitors, pages, sources and goals, without storing IP addresses."
 // scripts/screenshots.ts writes it, at this size.
@@ -29,7 +29,7 @@ function linkPreview(siteURL = ""): Plugin {
   const tags = [
     meta({ name: "description", content: DESCRIPTION }),
     meta({ property: "og:type", content: "website" }),
-    meta({ property: "og:site_name", content: "mlz. analytics" }),
+    meta({ property: "og:site_name", content: "mlz analytics" }),
     meta({ property: "og:title", content: PREVIEW_TITLE }),
     meta({ property: "og:description", content: DESCRIPTION }),
     meta({ property: "og:image", content: origin + PREVIEW_IMAGE.path }),
@@ -51,9 +51,32 @@ function linkPreview(siteURL = ""): Plugin {
   }
 }
 
+/**
+ * Turns the landing page on in the build, for a host that serves it as static files and cannot
+ * do it at runtime like the Go server (apps/server/internal/web), such as Firebase Hosting.
+ */
+function landingPage(setting = ""): Plugin {
+  const on = setting === "1" || setting === "true"
+  return {
+    name: "landing-page",
+    transformIndexHtml: (html) =>
+      on
+        ? html.replace(
+            '<meta name="landing-page" content="off" />',
+            '<meta name="landing-page" content="on" />'
+          )
+        : html,
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss(), linkPreview(process.env.SITE_URL)],
+  plugins: [
+    react(),
+    tailwindcss(),
+    linkPreview(process.env.SITE_URL),
+    landingPage(process.env.LANDING_PAGE),
+  ],
   server: {
     // The OAuth callback and PUBLIC_URL name this port; silently moving to 5174 would break sign-in.
     strictPort: true,

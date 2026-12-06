@@ -11,13 +11,13 @@ const FAQ: { id: string; question: string; answer: ReactNode }[] = [
     id: "cookie-banner",
     question: "Do I need a cookie banner?",
     answer:
-      "mlz sets no cookies and stores no personal data, which in most jurisdictions means no consent banner is needed for this kind of measurement. That is not legal advice; check the rules that apply to you.",
+      "mlz analytics sets no cookies and stores no personal data, which in most jurisdictions means no consent banner is needed for this kind of measurement. That is not legal advice; check the rules that apply to you.",
   },
   {
     id: "server-logs",
     question: "Why not just read my server logs?",
     answer:
-      "Logs count bots, assets and prefetches, and keep full IP addresses. mlz drops known bots, counts page changes in single-page apps, records goals and custom events, and never writes an IP address to disk.",
+      "Logs count bots, assets and prefetches, and keep full IP addresses. mlz analytics drops known bots, counts page changes in single-page apps, records goals and custom events, and never writes an IP address to disk.",
   },
   {
     id: "country",

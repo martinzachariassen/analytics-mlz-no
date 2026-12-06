@@ -20,6 +20,7 @@ export ADDR="127.0.0.1:$API_PORT"
 # links to `make demo`. It is counted on landing.localhost only: the site matches that host,
 # and a signed-in visitor is never counted.
 LANDING_URL="http://landing.localhost:$WEB_PORT"
+export LANDING_PAGE=1
 export TRACKER_SCRIPT_URL="$API_URL/api/script.js" TRACKER_SITE_ID=devfrontpage DEMO_URL="http://demo.localhost:8082"
 
 if [ -t 1 ]; then

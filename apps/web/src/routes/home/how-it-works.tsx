@@ -2,7 +2,7 @@ import { EyeOff } from "lucide-react"
 import type { CSSProperties } from "react"
 
 import { DOCS } from "./links"
-import { Code, Section } from "./shared"
+import { Code, hangingIndent, Section } from "./shared"
 
 const REQUEST = [
   ["ip", "203.0.113.42"],
@@ -72,7 +72,11 @@ function ReceivedRequest() {
       </figcaption>
       <Code>
         {REQUEST.map(([key, value], index) => (
-          <span key={key} className="block">
+          <span
+            key={key}
+            className="block"
+            style={hangingIndent(REQUEST_KEY_WIDTH + 1)}
+          >
             <span
               className="strike box-decoration-clone"
               style={strikeOrder(index)}
@@ -98,7 +102,10 @@ function StoredRow() {
             key={key}
             data-reveal
             className="block"
-            style={afterStrikes(index)}
+            style={{
+              ...hangingIndent(STORED_KEY_WIDTH + 1),
+              ...afterStrikes(index),
+            }}
           >
             {key.padEnd(STORED_KEY_WIDTH)}{" "}
             <span className="text-accent-deep">{value}</span>

@@ -193,6 +193,14 @@ export function Code({
   )
 }
 
+/**
+ * For one line of a Code block: when it wraps, the rest starts `characters` in, under the value,
+ * instead of back at the left edge.
+ */
+export function hangingIndent(characters: number): CSSProperties {
+  return { paddingLeft: `${characters}ch`, textIndent: `-${characters}ch` }
+}
+
 export function InlineCode({ children }: { children: ReactNode }) {
   return (
     <code className="rounded-sm bg-surface-2 px-1 py-0.5 font-mono text-[0.9em] wrap-anywhere">

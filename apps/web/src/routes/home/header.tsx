@@ -1,6 +1,5 @@
 import { Menu, Moon, Sun } from "lucide-react"
 import { useEffect, useState } from "react"
-import { flushSync } from "react-dom"
 import { Link } from "react-router"
 
 import { Wordmark } from "@/components/brand-mark"
@@ -16,6 +15,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet"
+import { withCrossFade } from "@/lib/cross-fade"
 
 import { REPO } from "./links"
 import type { SignInOptions } from "./sign-in"
@@ -28,7 +28,6 @@ const SECTIONS = [
 
 // How far the page scrolls before the header gets its background and border.
 const SCROLLED_AFTER_PX = 8
-const REDUCED_MOTION = "(prefers-reduced-motion: reduce)"
 
 export function Header({ signIn }: { signIn: SignInOptions }) {
   const { github, dev, loginURL, demoURL } = signIn
@@ -157,21 +156,11 @@ function ThemeToggle() {
   const { resolvedTheme, toggleTheme } = useTheme()
   const dark = resolvedTheme === "dark"
 
-  // A cross-fade where the browser can do it; elsewhere the theme changes at once.
-  const switchTheme = () => {
-    const reduced = window.matchMedia(REDUCED_MOTION).matches
-    if (!document.startViewTransition || reduced) {
-      toggleTheme()
-      return
-    }
-    document.startViewTransition(() => flushSync(toggleTheme))
-  }
-
   return (
     <Button
       size="icon-sm"
       variant="ghost"
-      onClick={switchTheme}
+      onClick={() => withCrossFade(toggleTheme)}
       aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
       title={dark ? "Light mode (D)" : "Dark mode (D)"}
       className="text-fg-secondary hover:text-fg"

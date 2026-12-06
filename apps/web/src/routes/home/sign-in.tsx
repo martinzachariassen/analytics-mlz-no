@@ -37,6 +37,8 @@ export type SignInOptions = {
   /** The public demo, when the server names one (DEMO_URL). */
   demoURL?: string
   tracking?: Tracking
+  /** Undefined until the server has answered. */
+  signedIn?: boolean
 }
 
 export function useSignInOptions(): SignInOptions {
@@ -61,6 +63,7 @@ export function useSignInOptions(): SignInOptions {
     loginURL,
     demoURL: config.data?.demo_url,
     tracking: config.data?.tracking,
+    signedIn: config.data?.signed_in,
   }
 }
 

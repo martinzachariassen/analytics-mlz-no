@@ -1,5 +1,6 @@
 import * as React from "react"
 
+import { withCrossFade } from "@/lib/cross-fade"
 import { isTyping } from "@/lib/keys"
 
 type Theme = "dark" | "light" | "system"
@@ -185,7 +186,7 @@ export function ThemeProvider({
         return
       }
 
-      toggleTheme()
+      withCrossFade(toggleTheme)
     }
 
     window.addEventListener("keydown", handleKeyDown)

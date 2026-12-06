@@ -1,9 +1,12 @@
 import { Container, DatabaseBackup, Hourglass } from "lucide-react"
 import { Fragment } from "react"
 
-import { type Card, Cards, Code, Section } from "./shared"
+import { type Card, Cards, Code, hangingIndent, Section } from "./shared"
 
 type CommentedCode = { comment: string; code: string }
+
+// A command that wraps continues this far in, the way a shell continuation line is indented.
+const CONTINUATION_INDENT = 4
 
 const COMPOSE = "docker compose -f deploy/docker/docker-compose.yml"
 
@@ -71,16 +74,26 @@ export function SelfHost() {
 }
 
 function CommentedCodeBlock({ entries }: { entries: CommentedCode[] }) {
-  const lastIndex = entries.length - 1
   return (
     <div data-reveal>
       <Code>
-        {entries.map((entry, index) => (
+        {entries.map((entry) => (
           <Fragment key={entry.comment}>
-            <span className="text-fg-muted">{entry.comment}</span>
-            {"\n"}
-            {entry.code}
-            {index < lastIndex && "\n"}
+            <span
+              className="block text-fg-muted"
+              style={hangingIndent(CONTINUATION_INDENT)}
+            >
+              {entry.comment}
+            </span>
+            {entry.code.split("\n").map((line) => (
+              <span
+                key={line}
+                className="block"
+                style={hangingIndent(CONTINUATION_INDENT)}
+              >
+                {line}
+              </span>
+            ))}
           </Fragment>
         ))}
       </Code>

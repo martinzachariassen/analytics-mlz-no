@@ -39,18 +39,21 @@ const VIEWS: View[] = [
   },
 ]
 
-type Size = "wide" | "phone"
+type Size = "wide" | "tablet" | "phone"
 
 const THEMES = ["light", "dark"] as const
 
-// The pictures are 1280×800 and, for phones, 400×500, at twice the pixels; the sizes keep the
-// page from shifting.
+// The pictures are 1280×800, 720×540 for tablets and 400×500 for phones, at twice the pixels
+// (LANDING_SIZES in scripts/screenshots.ts); the sizes keep the page from shifting.
 const WIDE_WIDTH = 2560
 const WIDE_HEIGHT = 1600
+const TABLET_WIDTH = 1440
+const TABLET_HEIGHT = 1080
 const PHONE_WIDTH = 800
 const PHONE_HEIGHT = 1000
-// Tailwind's max-sm: below its sm breakpoint the phone pictures are shown.
+// Tailwind's sm and lg breakpoints: below them the wide picture would be too small to read.
 const PHONE_QUERY = "(width < 40rem)"
+const TABLET_QUERY = "(width < 64rem)"
 // Browsers without requestIdleCallback (Safari) wait this long instead.
 const IDLE_FALLBACK_MS = 300
 
@@ -106,6 +109,12 @@ export function ProductShowcase({ demoURL }: { demoURL?: string }) {
             width={PHONE_WIDTH}
             height={PHONE_HEIGHT}
           />
+          <source
+            media={TABLET_QUERY}
+            srcSet={pictureURL(current.id, resolvedTheme, "tablet")}
+            width={TABLET_WIDTH}
+            height={TABLET_HEIGHT}
+          />
           <img
             src={pictureURL(current.id, resolvedTheme, "wide")}
             alt={alt}
@@ -125,13 +134,20 @@ export function ProductShowcase({ demoURL }: { demoURL?: string }) {
 }
 
 function pictureURL(viewId: string, theme: string, size: Size): string {
-  const suffix = size === "phone" ? "-phone" : ""
+  const suffix = size === "wide" ? "" : `-${size}`
   return `/landing/${viewId}-${theme}${suffix}.webp`
+}
+
+/** The size the <source> media queries pick on this screen. */
+function sizeForScreen(): Size {
+  if (window.matchMedia(PHONE_QUERY).matches) return "phone"
+  if (window.matchMedia(TABLET_QUERY).matches) return "tablet"
+  return "wide"
 }
 
 /** Loads every view in both themes, at the size this screen shows, into the browser's cache. */
 function preloadAllPictures() {
-  const size: Size = window.matchMedia(PHONE_QUERY).matches ? "phone" : "wide"
+  const size = sizeForScreen()
   for (const view of VIEWS) {
     for (const theme of THEMES) {
       const image = new Image()

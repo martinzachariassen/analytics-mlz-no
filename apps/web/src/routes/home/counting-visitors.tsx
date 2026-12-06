@@ -1,12 +1,18 @@
 import type { CSSProperties } from "react"
 
-import { Code, Section } from "./shared"
+import { Code, hangingIndent, Section } from "./shared"
 
-const SALTS = [
-  { day: "Tuesday", text: "Deleted just after midnight UTC", deleted: true },
-  { day: "Wednesday", text: "Deleted just after midnight UTC", deleted: true },
-  { day: "Thursday", text: "In use today, random", deleted: false },
-]
+type Salt = { day: string; text: string; deleted: boolean }
+
+const DAY_MS = 24 * 60 * 60 * 1000
+const DELETED_SALTS_SHOWN = 2
+const UTC_WEEKDAY = new Intl.DateTimeFormat("en-GB", {
+  weekday: "long",
+  timeZone: "UTC",
+})
+
+// The note under the formula lines up with the hash it describes.
+const FORMULA_PREFIX = "visitor_id = "
 
 // The salts are struck out after the hash has entered, oldest first.
 const FIRST_STRIKE_STEP = 2
@@ -26,10 +32,19 @@ export function CountingVisitors() {
       <div className="flex flex-col gap-6">
         <div data-reveal>
           <Code>
-            visitor_id = <span className="text-accent-deep">SHA-256</span>
-            (daily_salt, site_id, ip, user_agent){"\n"}
-            <span className="text-fg-muted">
-              {"           "}truncated to 63 bits
+            <span
+              className="block"
+              style={hangingIndent(FORMULA_PREFIX.length)}
+            >
+              {FORMULA_PREFIX}
+              <span className="text-accent-deep">SHA-256</span>
+              (daily_salt, site_id, ip, user_agent)
+            </span>
+            <span
+              className="block text-fg-muted"
+              style={{ paddingLeft: `${FORMULA_PREFIX.length}ch` }}
+            >
+              truncated to 63 bits
             </span>
           </Code>
         </div>
@@ -40,13 +55,14 @@ export function CountingVisitors() {
 }
 
 function DailySalts() {
+  const salts = saltsUpTo(new Date())
   return (
     <ol
       data-reveal="group"
       className="grid gap-2 sm:grid-cols-3"
       aria-label="Daily salts"
     >
-      {SALTS.map(({ day, text, deleted }, index) => (
+      {salts.map(({ day, text, deleted }, index) => (
         <li
           key={day}
           className={`flex flex-col gap-1 rounded-brand border p-4 text-copy ${deleted ? "bg-surface" : "border-transparent bg-tint"}`}
@@ -62,6 +78,24 @@ function DailySalts() {
       ))}
     </ol>
   )
+}
+
+/** Today's salt and the ones deleted before it, oldest first, named after their UTC day. */
+export function saltsUpTo(now: Date): Salt[] {
+  const salts: Salt[] = []
+  for (let daysAgo = DELETED_SALTS_SHOWN; daysAgo > 0; daysAgo--) {
+    salts.push({
+      day: UTC_WEEKDAY.format(now.getTime() - daysAgo * DAY_MS),
+      text: "Deleted just after midnight UTC",
+      deleted: true,
+    })
+  }
+  salts.push({
+    day: UTC_WEEKDAY.format(now),
+    text: "In use today, random",
+    deleted: false,
+  })
+  return salts
 }
 
 function strikeOrder(index: number): CSSProperties {

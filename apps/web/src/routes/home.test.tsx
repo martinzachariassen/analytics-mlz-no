@@ -22,14 +22,13 @@ const config = {
   public_url: "https://stats.example.com",
   demo_url: "https://demo.example.com",
   tracking: { script: "https://t.example.com/api/script.js", site: "abc" },
+  signed_in: false,
 }
-const notSignedIn = () =>
-  new Response(JSON.stringify({ error: "not signed in" }), { status: 401 })
 const trackerScript = () =>
   document.querySelector('script[src="https://t.example.com/api/script.js"]')
 
 function renderHome(routes: Record<string, unknown>) {
-  mockFetch(routes)
+  const calls = mockFetch(routes)
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -47,11 +46,12 @@ function renderHome(routes: Record<string, unknown>) {
       </ThemeProvider>
     </QueryClientProvider>
   )
+  return calls
 }
 
 describe("HomePage", () => {
   it("links to the demo and counts a visitor who is not signed in", async () => {
-    renderHome({ "/api/auth/me": notSignedIn, "/api/auth/config": config })
+    renderHome({ "/api/auth/config": config })
     const demo = await screen.findAllByRole("link", { name: /live demo/i })
     expect(demo.map((link) => link.getAttribute("href"))).toEqual([
       "https://demo.example.com",
@@ -72,7 +72,7 @@ describe("HomePage", () => {
   })
 
   it("moves sign-in to the footer when there is a demo", async () => {
-    renderHome({ "/api/auth/me": notSignedIn, "/api/auth/config": config })
+    renderHome({ "/api/auth/config": config })
     const signIn = await screen.findAllByRole("link", { name: "Sign in" })
     expect(signIn.map((link) => link.dataset.mlzEventPosition)).toEqual([
       "footer",
@@ -85,7 +85,6 @@ describe("HomePage", () => {
 
   it("gives the hero one main action when the dev login and a demo are both on", async () => {
     renderHome({
-      "/api/auth/me": notSignedIn,
       "/api/auth/config": { ...config, providers: ["dev"] },
     })
     expect(
@@ -99,7 +98,7 @@ describe("HomePage", () => {
   })
 
   it("counts clicks on the self-host links", async () => {
-    renderHome({ "/api/auth/me": notSignedIn, "/api/auth/config": config })
+    renderHome({ "/api/auth/config": config })
     const selfHost = await screen.findAllByRole("link", { name: /Self-host/ })
     expect(selfHost.map((link) => link.dataset.mlzEventPosition)).toEqual([
       "header",
@@ -111,7 +110,7 @@ describe("HomePage", () => {
   })
 
   it("counts a FAQ question when it is opened, by its id", async () => {
-    renderHome({ "/api/auth/me": notSignedIn, "/api/auth/config": config })
+    renderHome({ "/api/auth/config": config })
     await waitFor(() => expect(trackerScript()).toBeTruthy())
     const api = { track: vi.fn(), pageview: vi.fn() }
     window.mlz = api
@@ -129,7 +128,7 @@ describe("HomePage", () => {
   })
 
   it("links the dashboard questions to the demo pages that answer them", async () => {
-    renderHome({ "/api/auth/me": notSignedIn, "/api/auth/config": config })
+    renderHome({ "/api/auth/config": config })
     const links = await screen.findAllByRole("link", {
       name: /See it in the demo/,
     })
@@ -142,7 +141,7 @@ describe("HomePage", () => {
   })
 
   it("switches the dashboard picture and its demo link together", async () => {
-    renderHome({ "/api/auth/me": notSignedIn, "/api/auth/config": config })
+    renderHome({ "/api/auth/config": config })
     const user = userEvent.setup()
     await user.click(await screen.findByRole("button", { name: "Events" }))
 
@@ -155,9 +154,12 @@ describe("HomePage", () => {
     expect(picture.getAttribute("src")).toMatch(
       /^\/landing\/events-(dark|light)\.webp$/
     )
-    expect(
-      picture.parentElement?.querySelector("source")?.getAttribute("srcset")
-    ).toMatch(/^\/landing\/events-(dark|light)-phone\.webp$/)
+    const sources = [
+      ...(picture.parentElement?.querySelectorAll("source") ?? []),
+    ].map((source) => source.getAttribute("srcset"))
+    expect(sources).toHaveLength(2)
+    expect(sources[0]).toMatch(/^\/landing\/events-(dark|light)-phone\.webp$/)
+    expect(sources[1]).toMatch(/^\/landing\/events-(dark|light)-tablet\.webp$/)
     expect(
       screen
         .getByRole("link", { name: "Open in the live demo" })
@@ -165,10 +167,15 @@ describe("HomePage", () => {
     ).toBe("https://demo.example.com/sites/coffeeroasts/events")
   })
 
+  it("never calls /api/auth/me, whose 401 a browser logs as an error", async () => {
+    const calls = renderHome({ "/api/auth/config": config })
+    await waitFor(() => expect(trackerScript()).toBeTruthy())
+    expect(calls).not.toContain("/api/auth/me")
+  })
+
   it("does not count a signed-in user", async () => {
     renderHome({
-      "/api/auth/me": { login: "martin", provider: "github" },
-      "/api/auth/config": config,
+      "/api/auth/config": { ...config, signed_in: true },
     })
     expect(await screen.findByText("Signed in")).toBeTruthy()
     await new Promise((resolve) => setTimeout(resolve, 50))
@@ -177,8 +184,11 @@ describe("HomePage", () => {
 
   it("loads nothing and shows no demo link when the server names neither", async () => {
     renderHome({
-      "/api/auth/me": notSignedIn,
-      "/api/auth/config": { providers: ["github"], public_url: "" },
+      "/api/auth/config": {
+        providers: ["github"],
+        public_url: "",
+        signed_in: false,
+      },
     })
     expect(
       await screen.findByRole("link", { name: /Sign in with GitHub/ })

@@ -1,9 +1,7 @@
-import { useQuery } from "@tanstack/react-query"
 import { useEffect, useRef } from "react"
 import { Navigate } from "react-router"
 
 import { useReveal } from "@/hooks/use-reveal"
-import { ApiError, api } from "@/lib/api"
 import { loadTracker, trackPageview } from "@/lib/tracking"
 
 import { ClosingCall } from "./home/closing-call"
@@ -23,11 +21,10 @@ import { useSignInOptions } from "./home/sign-in"
  * without waiting for the session check; signed-in visitors go on to their sites.
  */
 export function HomePage() {
-  const me = useQuery({ queryKey: ["me"], queryFn: api.me, retry: false })
   const signIn = useSignInOptions()
   // Only a visitor the server has said is not signed in is counted: a signed-in user is on
   // their way to the dashboard, and a failed check proves nothing.
-  const signedOut = me.error instanceof ApiError && me.error.status === 401
+  const signedOut = signIn.signedIn === false
   const tracking = signIn.tracking
   const page = useRef<HTMLDivElement>(null)
   useReveal(page)
@@ -38,7 +35,7 @@ export function HomePage() {
     trackPageview("/")
   }, [signedOut, tracking])
 
-  if (me.isSuccess) return <Navigate to="/sites" replace />
+  if (signIn.signedIn) return <Navigate to="/sites" replace />
 
   return (
     <div
@@ -50,8 +47,19 @@ export function HomePage() {
         aria-hidden
         className="landing-grid absolute inset-x-0 top-0 -z-10 h-[960px]"
       />
+      <a
+        href="#main"
+        className="sr-only rounded-brand bg-background px-3 py-2 text-sm font-medium focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50"
+      >
+        Skip to content
+      </a>
       <Header signIn={signIn} />
-      <main className="flex-1">
+      {/* tabIndex lets the skip link move focus here, not just scroll. */}
+      <main
+        id="main"
+        tabIndex={-1}
+        className="flex-1 scroll-mt-16 outline-none"
+      >
         <Hero signIn={signIn} />
         <HowItWorks />
         <CountingVisitors />

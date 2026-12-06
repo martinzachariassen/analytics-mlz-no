@@ -106,7 +106,7 @@ tools and pass it with `-b "__session=<value>"`. Treat the value like a password
 
 | Method | Path | Response |
 |---|---|---|
-| `GET` | `/api/auth/config` | `200 {"providers": ["github"], "public_url": "https://analytics.example.com"}`. `providers` is `["github"]`, `["dev"]` with `DEV_LOGIN=1`, or `[]` when sign-in is off. The dashboard starts sign-in at `<public_url>/api/auth/<provider>/login`, so it also works when the dashboard was opened on another host name. |
+| `GET` | `/api/auth/config` | `200 {"providers": ["github"], "public_url": "https://analytics.example.com", "signed_in": false}`. `providers` is `["github"]`, `["dev"]` with `DEV_LOGIN=1`, or `[]` when sign-in is off. The dashboard starts sign-in at `<public_url>/api/auth/<provider>/login`, so it also works when the dashboard was opened on another host name. `signed_in` says whether the request's session would be accepted (always `true` on the demo); the landing page reads it instead of calling `/api/auth/me`, whose `401` browsers log as an error. `demo_url` and `tracking` are present when `DEMO_URL` and `TRACKER_SCRIPT_URL` are set. |
 | `GET` | `/api/auth/github/login` | `302` to GitHub (OAuth with PKCE). Starting a sign-in ends any session the browser already has. A link from another site (`Sec-Fetch-Site: cross-site`) that arrives with a session goes to the dashboard instead, so it cannot sign you out. |
 | `GET` | `/api/auth/github/callback` | `302` to `PUBLIC_URL/` with a new session cookie, or to `PUBLIC_URL/?auth_error=<code>`. Register this URL in the GitHub OAuth app. |
 | `GET` | `/api/auth/dev/login`, `/api/auth/dev/callback` | Only with `DEV_LOGIN=1`: signs in as `dev` without a provider. `403` unless the connection comes from the same machine. |

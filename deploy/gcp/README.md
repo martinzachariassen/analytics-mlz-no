@@ -184,7 +184,8 @@ Then set the repository variables that [`deploy.yml`](../../.github/workflows/de
 renamed service or another region also needs the `/api/**` rewrite in `apps/web/firebase.json`
 changed, as in step 8, or the dashboard's API calls go to the old service. Optionally set
 `TRACKER_ORIGIN` (such as `https://t.example.com`) to make the dashboard's "Tracking code" page
-hand out a short host from `extra_domains`.
+hand out a short host from `extra_domains`, and `SITE_URL` (the dashboard's address, as in
+`PUBLIC_URL`) so a shared link to the landing page shows its picture.
 
 ```sh
 terraform output -json github_deploy_variables |

@@ -107,6 +107,7 @@ type configResponse struct {
 	PublicURL string    `json:"public_url"`
 	DemoURL   string    `json:"demo_url,omitempty"`
 	Tracking  *Tracking `json:"tracking,omitempty"`
+	SignedIn  bool      `json:"signed_in"`
 }
 
 // Register adds the auth routes to mux.
@@ -204,11 +205,12 @@ func renewal(now time.Time, sess store.Session) time.Time {
 // config tells the dashboard which sign-in options exist and where sign-in starts. The
 // dashboard may be served on other hosts too (a tracker alias, the web.app address), but the
 // state cookie must be set on the host the provider redirects back to: PUBLIC_URL.
-func (s *Service) config(w http.ResponseWriter, _ *http.Request) {
+func (s *Service) config(w http.ResponseWriter, r *http.Request) {
 	response := configResponse{
 		Providers: []string{},
 		PublicURL: s.PublicURL,
 		DemoURL:   s.DemoURL,
+		SignedIn:  s.signedIn(r),
 	}
 	if s.Provider != nil {
 		response.Providers = append(response.Providers, s.Provider.Name())
@@ -218,6 +220,28 @@ func (s *Service) config(w http.ResponseWriter, _ *http.Request) {
 		response.Tracking = &tracking
 	}
 	httpx.WriteJSON(w, http.StatusOK, response)
+}
+
+// signedIn reports whether Require would let r through, without renewing or revoking anything.
+// The landing page asks here rather than at /api/auth/me, whose 401 every browser logs as an
+// error for a visitor who is not signed in.
+func (s *Service) signedIn(r *http.Request) bool {
+	if s.Demo {
+		return true
+	}
+	token, ok := sessionToken(r)
+	if !ok {
+		return false
+	}
+	user, _, err := s.Store.UserBySession(r.Context(), hashToken(token), s.now())
+	if err != nil {
+		if !errors.Is(err, store.ErrNotFound) {
+			s.Log.Error("session lookup", "err", err)
+		}
+		return false
+	}
+	allowed, _ := s.permit(user.Login, user.ProviderID)
+	return allowed
 }
 
 // login starts the OAuth flow. Any existing session is ended first, so a stale cookie is

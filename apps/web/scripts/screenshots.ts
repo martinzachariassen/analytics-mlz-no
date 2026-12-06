@@ -6,8 +6,9 @@
 //   cd apps/web && bun run screenshots
 //
 // Run it after a visible change to the dashboard. It builds the binary with the dashboard
-// embedded (`make build`), seeds throwaway databases, writes PNGs to .github/assets/ and WebPs
-// to apps/web/public/landing/.
+// embedded (`make build`), seeds throwaway databases, writes PNGs to .github/assets/, WebPs to
+// apps/web/public/landing/ and the link preview to apps/web/public/og-image.png, then builds
+// again so the binary embeds the new pictures.
 
 import { type ChildProcess, spawn, spawnSync } from "node:child_process"
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -26,25 +27,43 @@ const SITE_NAME = "Fjord Labs Blog"
 const SCREEN = { width: 1440, height: 900 }
 const PIXEL_RATIO = 2
 const SOCIAL = { width: 1280, height: 640 }
+// The size Open Graph and X recommend for a link preview.
+const LINK_PREVIEW = { width: 1200, height: 630 }
+const LINK_PREVIEW_OUT = join(ROOT, "apps", "web", "public", "og-image.png")
 
 // The landing page shows the public demo as visitors will find it: DEMO=1 and `seed -public`.
 const DEMO_PORT = 18091
 const DEMO_ORIGIN = `http://localhost:${DEMO_PORT}`
 const LANDING_OUT = join(ROOT, "apps", "web", "public", "landing")
-const LANDING_WIDE = { width: 1280, height: 800 }
-// Phones get their own picture: the wide one, scaled to a phone, is too small to read.
-const LANDING_PHONE = { width: 400, height: 500 }
-// The phone picture starts a little above the card, so the card's edge shows.
-const PHONE_CLIP_MARGIN = 12
+// Phones and tablets get their own pictures: the wide one, scaled down to them, is too small to
+// read. Must match the sizes in src/routes/home/product-showcase.tsx.
+const LANDING_SIZES = {
+  wide: { width: 1280, height: 800, suffix: "" },
+  tablet: { width: 720, height: 540, suffix: "-tablet" },
+  phone: { width: 400, height: 500, suffix: "-phone" },
+}
+// A picture that starts at a card leaves this much room above it, so the card's edge shows.
+const CARD_MARGIN = 12
 const LANDING_SITE = "/sites/coffeeroasts"
 // Must match VIEWS in src/routes/home/product-showcase.tsx. Realtime is left out: what it shows
 // depends on the hour the script runs.
-// phoneFrom is the heading the phone picture starts at: on a phone every view opens with the
-// same numbers, so the picture skips to what the view itself shows.
+// Every view opens with the same row of site totals, so a picture of the top of each would look
+// the same. narrowFrom is the heading the phone and tablet pictures start at; wideFrom, when set,
+// is the heading the wide picture scrolls to, so it shows what that view adds.
 const LANDING_VIEWS = [
-  { name: "overview", path: "", phoneFrom: "Visitors" },
-  { name: "sources", path: "/sources", phoneFrom: "Top referrers over time" },
-  { name: "events", path: "/events", phoneFrom: "Top events over time" },
+  { name: "overview", path: "", narrowFrom: "Visitors" },
+  {
+    name: "sources",
+    path: "/sources",
+    narrowFrom: "Top referrers over time",
+    wideFrom: "Top referrers over time",
+  },
+  {
+    name: "events",
+    path: "/events",
+    narrowFrom: "Top events over time",
+    wideFrom: "Top events over time",
+  },
 ]
 // A whole calendar month against the one before: the shop's weekly newsletter and its sale on
 // payday (the 20th) both show, and no line drops at the end the way today's would.
@@ -56,6 +75,7 @@ const SERVER_START_TIMEOUT_MS = 30_000
 const SETTLE_MS = 1_000
 
 type Theme = "dark" | "light"
+type LandingSize = keyof typeof LANDING_SIZES
 
 async function main() {
   run("make", ["build"])
@@ -87,6 +107,7 @@ async function main() {
     await waitForServer(server, DEMO_ORIGIN)
     await shootLanding(browser, "dark")
     await shootLanding(browser, "light")
+    await shootLinkPreview(browser)
   } finally {
     await browser?.close()
     if (server) {
@@ -94,6 +115,8 @@ async function main() {
     }
     rmSync(dataDir, { recursive: true, force: true })
   }
+  // The first build embedded the pictures from before this run.
+  run("make", ["build"])
 }
 
 function serverEnv(databasePath: string): NodeJS.ProcessEnv {
@@ -212,18 +235,20 @@ async function save(page: Page, name: string) {
 
 /** The demo shop's views for the landing page, as WebP, which Playwright cannot write itself. */
 async function shootLanding(browser: Browser, theme: Theme) {
-  await shootLandingViews(browser, theme, "wide")
-  await shootLandingViews(browser, theme, "phone")
+  for (const size of Object.keys(LANDING_SIZES) as LandingSize[]) {
+    await shootLandingViews(browser, theme, size)
+  }
 }
 
 async function shootLandingViews(
   browser: Browser,
   theme: Theme,
-  size: "wide" | "phone"
+  size: LandingSize
 ) {
+  const { width, height, suffix } = LANDING_SIZES[size]
   const context = await browser.newContext({
     baseURL: DEMO_ORIGIN,
-    viewport: size === "wide" ? LANDING_WIDE : LANDING_PHONE,
+    viewport: { width, height },
     deviceScaleFactor: PIXEL_RATIO,
     reducedMotion: "reduce",
   })
@@ -236,28 +261,47 @@ async function shootLandingViews(
     await page.waitForLoadState("networkidle")
     await page.waitForTimeout(SETTLE_MS)
     let png: Buffer
-    let name: string
     if (size === "wide") {
+      if (view.wideFrom) {
+        await scrollBelowHeader(page, view.wideFrom)
+      }
       png = await page.screenshot()
-      name = `${view.name}-${theme}.webp`
     } else {
-      png = await phoneScreenshot(page, view.phoneFrom)
-      name = `${view.name}-${theme}-phone.webp`
+      png = await cardScreenshot(page, view.narrowFrom, { width, height })
     }
+    const name = `${view.name}-${theme}${suffix}.webp`
     writeFileSync(join(LANDING_OUT, name), await toWebp(browser, png))
   }
   await context.close()
 }
 
-/** A phone-sized picture of the page from the card with the heading `from` down. */
-async function phoneScreenshot(page: Page, from: string): Promise<Buffer> {
+/** A picture of the page, `size` big, from the card with the heading `from` down. */
+async function cardScreenshot(
+  page: Page,
+  from: string,
+  size: { width: number; height: number }
+): Promise<Buffer> {
   const heading = page.getByText(from, { exact: true }).first()
   const cardTop = await heading.evaluate(borderedAncestorTop)
-  const top = Math.max(0, cardTop - PHONE_CLIP_MARGIN)
+  const top = Math.max(0, cardTop - CARD_MARGIN)
   return page.screenshot({
     fullPage: true,
-    clip: { x: 0, y: top, ...LANDING_PHONE },
+    clip: { x: 0, y: top, ...size },
   })
+}
+
+/** Scrolls the card with the heading `from` up to just under the dashboard's sticky header. */
+async function scrollBelowHeader(page: Page, from: string) {
+  const heading = page.getByText(from, { exact: true }).first()
+  const cardTop = await heading.evaluate(borderedAncestorTop)
+  const headerHeight = await page
+    .locator("header")
+    .first()
+    .evaluate((header) => header.getBoundingClientRect().height)
+  await page.evaluate(
+    (top) => window.scrollTo(0, top),
+    cardTop - headerHeight - CARD_MARGIN
+  )
 }
 
 /** Runs in the page: the top of the nearest element around `element` with a top border. */
@@ -296,21 +340,52 @@ async function shootSocialPreview(browser: Browser) {
   const overview = readFileSync(join(OUT, "overview-dark.png")).toString(
     "base64"
   )
-  const page = await browser.newPage({ viewport: SOCIAL })
-  await page.setContent(socialPreviewHtml(overview))
-  await page.screenshot({ path: join(OUT, "social-preview.png") })
+  await shootCard(browser, join(OUT, "social-preview.png"), SOCIAL, {
+    title: "analytics-mlz-no",
+    line: "Cookie-free web analytics. One Go binary, one SQLite file, a 1.1 KB script.",
+    picture: `data:image/png;base64,${overview}`,
+  })
+}
+
+/** The landing page's link preview: its headline over the public demo's shop. */
+async function shootLinkPreview(browser: Browser) {
+  const overview = readFileSync(
+    join(LANDING_OUT, "overview-dark.webp")
+  ).toString("base64")
+  await shootCard(browser, LINK_PREVIEW_OUT, LINK_PREVIEW, {
+    title: "Honest numbers, nothing more.",
+    line: "Cookie-free, self-hosted web analytics. One Go binary and a SQLite file.",
+    picture: `data:image/webp;base64,${overview}`,
+  })
+}
+
+type CardText = { title: string; line: string; picture: string }
+
+async function shootCard(
+  browser: Browser,
+  path: string,
+  size: { width: number; height: number },
+  text: CardText
+) {
+  const page = await browser.newPage({ viewport: size })
+  await page.setContent(cardHtml(size, text))
+  await page.screenshot({ path })
   await page.close()
 }
 
-function socialPreviewHtml(overviewBase64: string): string {
+/** A dark card: a title, one line under it, and a picture of the dashboard below. */
+function cardHtml(
+  size: { width: number; height: number },
+  { title, line, picture }: CardText
+): string {
   return `<!DOCTYPE html>
 <html>
 <head>
 <style>
   body {
     margin: 0;
-    width: ${SOCIAL.width}px;
-    height: ${SOCIAL.height}px;
+    width: ${size.width}px;
+    height: ${size.height}px;
     overflow: hidden;
     background: #0c0d10;
     color: #f4f5f7;
@@ -319,8 +394,8 @@ function socialPreviewHtml(overviewBase64: string): string {
   .text {
     position: absolute;
     left: 72px;
+    right: 72px;
     top: 72px;
-    width: 1136px;
   }
   h1 {
     margin: 0;
@@ -336,7 +411,7 @@ function socialPreviewHtml(overviewBase64: string): string {
     position: absolute;
     left: 72px;
     top: 260px;
-    width: 1136px;
+    width: calc(100% - 144px);
     border-radius: 12px;
     border: 1px solid #2a2d35;
   }
@@ -344,10 +419,10 @@ function socialPreviewHtml(overviewBase64: string): string {
 </head>
 <body>
   <div class="text">
-    <h1>analytics-mlz-no</h1>
-    <p>Cookie-free web analytics. One Go binary, one SQLite file, a 1.1 KB script.</p>
+    <h1>${title}</h1>
+    <p>${line}</p>
   </div>
-  <img alt="" src="data:image/png;base64,${overviewBase64}">
+  <img alt="" src="${picture}">
 </body>
 </html>`
 }

@@ -314,9 +314,11 @@ throwaway database with a year of demo traffic, and writes the PNGs to
 [`.github/assets`](../.github/assets). Upload `social-preview.png` by hand under the repository's
 **Settings, Social preview**; GitHub has no API for it. It also seeds the public demo
 (`seed -public`) and writes the landing page's pictures of it, as WebP in light and dark and in a
-wide and a phone size, to [`apps/web/public/landing`](../apps/web/public/landing); the views it
-takes must match `VIEWS` in
-[`product-showcase.tsx`](../apps/web/src/routes/home/product-showcase.tsx).
+wide, a tablet and a phone size, to [`apps/web/public/landing`](../apps/web/public/landing); the
+views it takes must match `VIEWS` in
+[`product-showcase.tsx`](../apps/web/src/routes/home/product-showcase.tsx). From them it makes the
+link preview, [`apps/web/public/og-image.png`](../apps/web/public/og-image.png). Last it builds
+the binary again, so it embeds the new pictures.
 
 ### Colours
 

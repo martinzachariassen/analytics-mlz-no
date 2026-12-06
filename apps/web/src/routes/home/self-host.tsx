@@ -30,7 +30,7 @@ const SCRIPT_TAG: CommentedCode[] = [
     comment: "<!-- in <head> -->",
     code: [
       '<script defer src="https://t.example.com/api/script.js"',
-      '        data-site="SITE_ID"></script>',
+      '    data-site="SITE_ID"></script>',
     ].join("\n"),
   },
 ]

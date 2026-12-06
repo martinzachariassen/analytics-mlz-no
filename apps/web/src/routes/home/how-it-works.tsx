@@ -25,7 +25,7 @@ const NEVER_STORED = [
   "Query strings, in-page anchors and referrer paths",
 ]
 
-const VISITOR_NOTE = "rotates daily"
+const VISITOR_NOTE = "daily hash"
 
 // Pads every key to the longest one in its list, so the values line up in a column.
 const REQUEST_KEY_WIDTH = 11
@@ -81,7 +81,8 @@ function ReceivedRequest() {
               className="strike box-decoration-clone"
               style={strikeOrder(index)}
             >
-              {key.padEnd(REQUEST_KEY_WIDTH)} {value}
+              {key.padEnd(REQUEST_KEY_WIDTH)}{" "}
+              <span className={breakAnywhereIfNoSpaces(value)}>{value}</span>
             </span>
           </span>
         ))}
@@ -146,6 +147,17 @@ function NeverStored() {
       </p>
     </div>
   )
+}
+
+/**
+ * A URL has no space to wrap at, so the browser would move all of it below its key and leave
+ * the key struck out alone on its line.
+ */
+function breakAnywhereIfNoSpaces(value: string): string | undefined {
+  if (value.includes(" ")) {
+    return undefined
+  }
+  return "break-all"
 }
 
 /** Strikes the received lines out one after the other. */

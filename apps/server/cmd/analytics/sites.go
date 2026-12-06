@@ -29,6 +29,10 @@ func sites(cfg config.Config, args []string) error {
 	case "add":
 		return addSite(ctx, st, args[1:])
 	case "list":
+		err := rejectArguments("sites list", args[1:])
+		if err != nil {
+			return err
+		}
 		return listSites(ctx, st)
 	default:
 		return fmt.Errorf("unknown sites command %q", args[0])
@@ -39,7 +43,10 @@ func addSite(ctx context.Context, st *store.Store, args []string) error {
 	flags := flag.NewFlagSet("sites add", flag.ExitOnError)
 	domain := flags.String("domain", "", "site domain, e.g. mlz.no (required)")
 	name := flags.String("name", "", "display name (defaults to domain)")
-	_ = flags.Parse(args)
+	err := parseFlags(flags, args)
+	if err != nil {
+		return err
+	}
 
 	site, err := st.CreateSite(ctx, *name, *domain)
 	if err != nil {

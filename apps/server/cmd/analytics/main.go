@@ -14,6 +14,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
 	"os"
@@ -41,6 +42,10 @@ func main() {
 func run(args []string, log *slog.Logger, level *slog.LevelVar) error {
 	// Handled before config.Load so it works without any environment.
 	if len(args) > 0 && isVersionCommand(args[0]) {
+		err := rejectArguments("version", args[1:])
+		if err != nil {
+			return err
+		}
 		fmt.Println("analytics", buildVersion())
 		return nil
 	}
@@ -76,6 +81,23 @@ func run(args []string, log *slog.Logger, level *slog.LevelVar) error {
 	default:
 		return fmt.Errorf("unknown command %q (want: serve, sites, events, sessions, db, seed, version)", command)
 	}
+}
+
+// parseFlags rejects leftover arguments. Ignoring them is dangerous: `sessions revoke octocat`,
+// with -user forgotten, would sign everyone out.
+func parseFlags(flags *flag.FlagSet, args []string) error {
+	err := flags.Parse(args)
+	if err != nil {
+		return err
+	}
+	return rejectArguments(flags.Name(), flags.Args())
+}
+
+func rejectArguments(command string, args []string) error {
+	if len(args) > 0 {
+		return fmt.Errorf("%s: unexpected argument %q", command, args[0])
+	}
+	return nil
 }
 
 func isVersionCommand(arg string) bool {

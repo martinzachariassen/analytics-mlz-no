@@ -129,6 +129,21 @@ func TestCLI(t *testing.T) {
 		}
 	}
 	_ = st.Close()
+	for _, args := range [][]string{
+		{"version", "extra"},
+		{"sites", "add", "-domain", "extra.example", "extra"},
+		{"sites", "list", "extra"},
+		{"events", "purge", "-site", id, "-from", "2026-11-01", "-to", "2026-11-02", "/spam"},
+		{"sessions", "revoke", "alice"},
+		{"db", "check", "extra.db"},
+		{"db", "strip-salts", "extra.db"},
+		{"seed", "extra"},
+	} {
+		if _, err := run(args...); err == nil || !strings.Contains(err.Error(), "unexpected argument") {
+			t.Errorf("%v: %v, want an unexpected argument error", args, err)
+		}
+	}
+	// Also proves that the refused `sessions revoke alice` left both sessions alone.
 	if out, err := run("sessions", "revoke", "-user", "alice"); err != nil || !strings.Contains(out, "Revoked 1 sessions") {
 		t.Fatalf("sessions revoke -user: %q, %v", out, err)
 	}

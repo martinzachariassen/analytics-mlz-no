@@ -19,7 +19,10 @@ func sessions(cfg config.Config, args []string) error {
 
 	flags := flag.NewFlagSet("sessions revoke", flag.ExitOnError)
 	user := flags.String("user", "", "only this user's sessions (default: everyone's)")
-	_ = flags.Parse(args[1:])
+	err := parseFlags(flags, args[1:])
+	if err != nil {
+		return err
+	}
 
 	ctx := context.Background()
 	st, closeStore, err := openStore(ctx, cfg)

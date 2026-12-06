@@ -338,9 +338,11 @@ test("the period, comparison and interval controls change the view", async ({
   await page.getByRole("button", { name: /^Last 30 days/ }).click()
   await expect(page).toHaveURL(/[?&]period=30d/)
 
-  // Picked in the calendar: the 1st to the 3rd of the month shown.
+  // Picked in the calendar: the 1st to the 3rd of last month. Early in a month, this month's 3rd
+  // is still in the future and cannot be picked.
   await page.getByRole("button", { name: "Last 30 days", exact: true }).click()
   const calendar = page.getByRole("dialog")
+  await calendar.getByRole("button", { name: /previous month/i }).click()
   const days = calendar.getByRole("gridcell").getByRole("button")
   await days.filter({ hasText: /^1$/ }).first().click()
   await days.filter({ hasText: /^3$/ }).first().click()

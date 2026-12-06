@@ -34,6 +34,7 @@ func TestDeletedRowsAreOverwritten(t *testing.T) {
 func TestNormalizeDomain(t *testing.T) {
 	for in, want := range map[string]string{
 		"https://www.Example.com/":        "example.com",
+		"www.www.example.com":             "example.com",
 		"mlz.no":                          "mlz.no",
 		"blog.mlz.no:8080/path":           "blog.mlz.no",
 		"  WWW.MLZ.NO  ":                  "mlz.no",

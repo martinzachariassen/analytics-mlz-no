@@ -300,7 +300,9 @@ There is no `help` command. `-h` after a command that takes flags (`sites add`, 
 `sessions revoke`, `db check`, `seed`) prints its flags with their descriptions and defaults. A
 command with a missing subcommand prints its usage line, such as
 `error: usage: analytics sites add|list`; an unknown one prints an error naming it, such as
-`error: unknown sites command "x"`.
+`error: unknown sites command "x"`. An argument that belongs to no flag stops the command before it
+does anything, so `analytics sessions revoke octocat`, with `-user` forgotten, signs nobody out:
+`error: sessions revoke: unexpected argument "octocat"`.
 
 | Exit code | When |
 |---|---|

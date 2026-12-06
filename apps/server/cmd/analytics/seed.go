@@ -234,7 +234,10 @@ func parseSeedFlags(cfg config.Config, args []string) (seedFlags, error) {
 	live := flagSet.Bool("live", false, "after seeding, keep adding visits as they happen until interrupted")
 	demoAddr := flagSet.String("demo", "", "with -live, also serve the demo page on this address, such as 127.0.0.1:8081")
 	public := flagSet.Bool("public", false, "seed the public demo's two made-up sites instead of the development sites")
-	_ = flagSet.Parse(args)
+	err := parseFlags(flagSet, args)
+	if err != nil {
+		return seedFlags{}, err
+	}
 
 	if *reset && !cfg.DevLogin {
 		return seedFlags{}, errors.New("seed -reset deletes sites and is only allowed with DEV_LOGIN=1")

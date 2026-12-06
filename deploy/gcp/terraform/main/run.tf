@@ -86,6 +86,10 @@ resource "google_cloud_run_v2_service" "this" {
         value = var.landing_tracker_site_id
       }
       env {
+        name  = "TRACKER_ORIGIN"
+        value = var.tracker_origin
+      }
+      env {
         name  = "GITHUB_CLIENT_ID"
         value = var.github_client_id
       }

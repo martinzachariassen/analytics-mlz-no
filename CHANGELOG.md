@@ -21,8 +21,8 @@ Version `0.1.0` was prepared on 4 November 2026 but never tagged, so this releas
 - No IP address, user agent, query string, referrer path or fragment is stored. Countries come
   from a local DB-IP file; browser, OS and device are stored without versions.
 - Bots, crawlers and automated browsers are answered `202` and not stored. Rate limits per
-  client and per upstream address (`429`), server-wide limits, a bounded write queue and an
-  optional database size cap (`MAX_DATABASE_MB`, `503`) keep the server up under a flood.
+  client and per upstream address (`429`), server-wide limits, a bounded write queue and a
+  database size cap (`MAX_DATABASE_MB`, 5 GiB unless you change it, `503`) keep the server up under a flood.
 
 ### Dashboard
 

@@ -336,17 +336,30 @@ func toActivity(first, last sql.NullInt64) Activity {
 	return activity
 }
 
-// UpdateSite changes a site's name and domain. An empty domain keeps the current one; an
-// empty name defaults to the domain.
-func (s *Store) UpdateSite(ctx context.Context, id, name, domain string) (Site, error) {
-	if strings.TrimSpace(domain) == "" {
-		current, err := s.getSite(ctx, id)
-		if err != nil {
-			return Site{}, err
-		}
-		domain = current.Domain
+// SiteUpdate holds the fields UpdateSite changes. A nil field keeps its current value, and so
+// does an empty domain. An empty name becomes the domain.
+type SiteUpdate struct {
+	Name   *string
+	Domain *string
+}
+
+// UpdateSite changes a site's name, domain or both.
+func (s *Store) UpdateSite(ctx context.Context, id string, update SiteUpdate) (Site, error) {
+	current, err := s.getSite(ctx, id)
+	if err != nil {
+		return Site{}, err
 	}
-	name, domain, err := normalizeInput(name, domain)
+
+	name := current.Name
+	if update.Name != nil {
+		name = *update.Name
+	}
+	domain := current.Domain
+	if update.Domain != nil && strings.TrimSpace(*update.Domain) != "" {
+		domain = *update.Domain
+	}
+
+	name, domain, err = normalizeInput(name, domain)
 	if err != nil {
 		return Site{}, err
 	}

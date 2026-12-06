@@ -291,6 +291,11 @@ docker compose -f deploy/docker/docker-compose.yml up -d --build
 docker compose -f deploy/docker/docker-compose.yml exec analytics analytics version
 ```
 
+> [!IMPORTANT]
+> The Compose project is named `analytics`. An install from before 7 December 2026 was named
+> `docker` after its folder, and would start with an empty database. Add
+> `COMPOSE_PROJECT_NAME=docker` to `deploy/docker/.env` to keep using its volume.
+
 With a published image, set `ANALYTICS_IMAGE` to the new tag instead and run
 `docker compose -f deploy/docker/docker-compose.yml pull` and `up -d --no-build`. Pin a version
 rather than `latest`, so a restart never upgrades you by surprise.

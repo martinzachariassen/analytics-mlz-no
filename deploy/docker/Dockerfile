@@ -16,8 +16,6 @@
 # toolchain under amd64 emulation on Apple Silicon crashes, and native builds are much faster.
 # The dashboard build is the same for every target platform, so it runs once, natively.
 FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS web
-# Host for the tracking snippet on the dashboard's "Tracking code" page; empty = the dashboard's own origin.
-ARG TRACKER_ORIGIN=""
 # The address the dashboard is served at, for the link preview's picture; empty = a relative URL.
 ARG SITE_URL=""
 WORKDIR /src
@@ -27,7 +25,7 @@ COPY apps/tracker/package.json apps/tracker/
 RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lockfile --filter web
 COPY apps/web apps/web
 WORKDIR /src/apps/web
-RUN VITE_TRACKER_ORIGIN="$TRACKER_ORIGIN" SITE_URL="$SITE_URL" bun run build
+RUN SITE_URL="$SITE_URL" bun run build
 
 FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
 ARG TARGETOS TARGETARCH

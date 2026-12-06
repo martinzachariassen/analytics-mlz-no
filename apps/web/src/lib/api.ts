@@ -56,6 +56,8 @@ export type AuthConfig = {
   demo_url?: string
   /** The script the landing page and the demo count their visitors with; absent loads none. */
   tracking?: Tracking
+  /** Where the tracking snippet loads the script from; absent means the dashboard's own origin. */
+  tracker_origin?: string
   /** Whether this browser's session would be accepted; always true on the demo. */
   signed_in: boolean
 }

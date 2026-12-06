@@ -116,7 +116,7 @@ func TestSitesCRUD(t *testing.T) {
 		t.Fatalf("rename only = %d %s", w.Code, w.Body)
 	}
 	w = call(h, "PATCH", "/api/sites/"+site.ID, `{"domain":"blog.mlz.no"}`, c, js)
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"domain":"blog.mlz.no"`) {
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"domain":"blog.mlz.no"`) || !strings.Contains(w.Body.String(), "Renamed") {
 		t.Fatalf("change domain = %d %s", w.Code, w.Body)
 	}
 	if w := call(h, "PATCH", "/api/sites/nope", `{"name":"x"}`, c, js); w.Code != http.StatusNotFound {
@@ -647,10 +647,14 @@ func TestSiteEdgeCases(t *testing.T) {
 		t.Fatalf("get = %d %s; rejected updates must leave the site unchanged", w.Code, w.Body)
 	}
 
-	// An empty body keeps the domain and resets the name to it (docs/reference/api.md).
 	w = call(h, "PATCH", one, `{}`, c, js)
+	if err := json.Unmarshal(w.Body.Bytes(), &got); w.Code != http.StatusOK || err != nil || got.Domain != "mlz.no" || got.Name != "Blog" {
+		t.Fatalf("empty patch = %d %s; want nothing changed", w.Code, w.Body)
+	}
+
+	w = call(h, "PATCH", one, `{"name":""}`, c, js)
 	if err := json.Unmarshal(w.Body.Bytes(), &got); w.Code != http.StatusOK || err != nil || got.Domain != "mlz.no" || got.Name != "mlz.no" {
-		t.Fatalf("empty patch = %d %s", w.Code, w.Body)
+		t.Fatalf("empty name = %d %s; want the domain as the name", w.Code, w.Body)
 	}
 
 	w = call(h, "PATCH", one, `{"name":"  A\u0007B `+strings.Repeat("x", 200)+`"}`, c, js)

@@ -8,13 +8,29 @@
 # arguments.
 set -eu
 
+# Reads an on/off setting. A value that is neither stops the script, so a typo cannot quietly turn
+# a safety check off.
+is_on() {
+  case "$2" in
+    1 | true) return 0 ;;
+    0 | false) return 1 ;;
+  esac
+  echo "$1 must be 1, true, 0 or false, got \"$2\"" >&2
+  exit 1
+}
+
+require_replica=0
+if is_on REQUIRE_REPLICA "${REQUIRE_REPLICA:-0}"; then
+  require_replica=1
+fi
+
 if [ "$#" -eq 0 ] || [ "$1" = "serve" ]; then
-  if [ "${REQUIRE_REPLICA:-0}" = "1" ] && [ -z "${LITESTREAM_REPLICA_URL:-}" ]; then
+  if [ "$require_replica" = "1" ] && [ -z "${LITESTREAM_REPLICA_URL:-}" ]; then
     echo "REQUIRE_REPLICA=1 needs LITESTREAM_REPLICA_URL: refusing to start without a replica" >&2
     exit 1
   fi
   if [ -n "${LITESTREAM_REPLICA_URL:-}" ]; then
-    if [ "${REQUIRE_REPLICA:-0}" = "1" ] && [ ! -f "$DATABASE_PATH" ]; then
+    if [ "$require_replica" = "1" ] && [ ! -f "$DATABASE_PATH" ]; then
       # Fails when the replica has no backup; litestream prints why.
       litestream restore -o "$DATABASE_PATH" "$LITESTREAM_REPLICA_URL"
     fi

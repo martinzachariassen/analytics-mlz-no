@@ -25,13 +25,29 @@ set -eu
 prefix=${1:-hourly}
 : "${LITESTREAM_REPLICA_URL:?LITESTREAM_REPLICA_URL is required}"
 
+# Reads an on/off setting. A value that is neither stops the script, so a typo cannot quietly turn
+# a safety check off.
+is_on() {
+  case "$2" in
+    1 | true) return 0 ;;
+    0 | false) return 1 ;;
+  esac
+  echo "$1 must be 1, true, 0 or false, got \"$2\"" >&2
+  exit 1
+}
+
+expect_data=0
+if is_on BACKUP_EXPECT_DATA "${BACKUP_EXPECT_DATA:-0}"; then
+  expect_data=1
+fi
+
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 # Exits 0 without writing a file when the replica has no backups yet.
 litestream restore -if-replica-exists -o "$tmp/analytics.db" "$LITESTREAM_REPLICA_URL"
 if [ ! -s "$tmp/analytics.db" ]; then
-  if [ "${BACKUP_EXPECT_DATA:-0}" = "1" ]; then
+  if [ "$expect_data" = "1" ]; then
     echo "backup: the replica is empty but BACKUP_EXPECT_DATA=1; the database may have been lost" >&2
     exit 1
   fi

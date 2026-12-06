@@ -58,14 +58,12 @@ dev-reset:
 demo:
 	@./scripts/demo.sh
 
-# Production build of the dashboard into apps/web/dist. TRACKER_ORIGIN is the host the
-# "Tracking code" page puts in the snippet (default: the dashboard's own origin). SITE_URL is
-# the address the page is served at, which link previews need for their picture.
-TRACKER_ORIGIN ?=
+# Production build of the dashboard into apps/web/dist. SITE_URL is the address the page
+# is served at, which link previews need for their picture.
 SITE_URL ?=
 web:
 	cd apps/web && bun install --frozen-lockfile --silent
-	cd apps/web && VITE_TRACKER_ORIGIN=$(TRACKER_ORIGIN) SITE_URL=$(SITE_URL) bun run build
+	cd apps/web && SITE_URL=$(SITE_URL) bun run build
 
 # Copy the dashboard build into the server package, so the next `go build` embeds it.
 WEB_EMBED = apps/server/internal/web/static

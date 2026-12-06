@@ -324,7 +324,7 @@ flowchart TD
 | Per peer address | 50 a second, burst 200 | The address the nearest trusted proxy saw cannot be forged. It runs first, so a flood of forged client addresses is cut off before each gets its own entry. Generous, since behind a CDN many visitors share one edge address. |
 | Per client IP | 10 a second, burst 30 | A real visitor sends a handful of events per page. |
 | Server-wide | `INGEST_RATE_LIMIT`, default 200 a second, burst twice that | Protects the single SQLite writer. |
-| Database size | `MAX_DATABASE_MB`, off by default | Pauses ingestion with `503` when the file is over the limit, so a flood cannot fill the disk. The size is read at most every 30 seconds, on the request that finds it stale. The dashboard keeps working. |
+| Database size | `MAX_DATABASE_MB`, default 5120 (5 GiB) | Pauses ingestion with `503` when the file is over the limit, so a flood cannot fill the disk. The size is read at most every 30 seconds, on the request that finds it stale. The dashboard keeps working. |
 | Bot filter | user agent | Empty user agents, those the parser marks as bots, and a list of markers such as `bot`, `crawl`, `headless`, `curl/` and `python-requests` ([`bots.go`](../apps/server/internal/ingest/bots.go)). |
 | Per visitor | 1 a second, burst 60 | A script replaying one visitor cannot inflate counts, and gets `202` so it sees no difference. |
 | Write slots | 32, wait up to 2 seconds | More concurrent inserts would only queue on SQLite's lock. |

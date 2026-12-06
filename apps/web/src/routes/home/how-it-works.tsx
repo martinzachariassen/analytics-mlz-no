@@ -103,7 +103,12 @@ function StoredRow() {
             {key.padEnd(STORED_KEY_WIDTH)}{" "}
             <span className="text-accent-deep">{value}</span>
             {key === "visitor" && (
-              <span className="text-fg-secondary"> {VISITOR_NOTE}</span>
+              <>
+                {" "}
+                <span className="whitespace-nowrap text-fg-secondary">
+                  {VISITOR_NOTE}
+                </span>
+              </>
             )}
           </span>
         ))}

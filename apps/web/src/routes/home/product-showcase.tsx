@@ -1,5 +1,5 @@
 import { ArrowUpRight } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 
 import { useTheme } from "@/components/theme-provider"
 
@@ -39,9 +39,20 @@ const VIEWS: View[] = [
   },
 ]
 
-// The pictures are 1280×800 at twice the pixels; the size keeps the page from shifting.
-const IMAGE_WIDTH = 2560
-const IMAGE_HEIGHT = 1600
+type Size = "wide" | "phone"
+
+const THEMES = ["light", "dark"] as const
+
+// The pictures are 1280×800 and, for phones, 400×500, at twice the pixels; the sizes keep the
+// page from shifting.
+const WIDE_WIDTH = 2560
+const WIDE_HEIGHT = 1600
+const PHONE_WIDTH = 800
+const PHONE_HEIGHT = 1000
+// Tailwind's max-sm: below its sm breakpoint the phone pictures are shown.
+const PHONE_QUERY = "(width < 40rem)"
+// Browsers without requestIdleCallback (Safari) wait this long instead.
+const IDLE_FALLBACK_MS = 300
 
 /**
  * The real dashboard, as screenshots of the public demo's shop, in the page's theme. With a
@@ -50,8 +61,16 @@ const IMAGE_HEIGHT = 1600
 export function ProductShowcase({ demoURL }: { demoURL?: string }) {
   const [current, setCurrent] = useState(OVERVIEW)
   const { resolvedTheme } = useTheme()
-  const src = `/landing/${current.id}-${resolvedTheme}.webp`
+  const preloaded = useRef(false)
   const alt = `The ${current.label} page of the dashboard for Nordlys Coffee, a made-up shop`
+
+  // Once the first picture is in, the others load in the background, so switching the view or
+  // the theme never shows an empty frame.
+  const preloadOthers = () => {
+    if (preloaded.current) return
+    preloaded.current = true
+    whenIdle(preloadAllPictures)
+  }
 
   return (
     <figure className="flex flex-col gap-4">
@@ -80,25 +99,53 @@ export function ProductShowcase({ demoURL }: { demoURL?: string }) {
             </a>
           )}
         </div>
-        {/* On a phone the whole screen would be too small to read: it shows the numbers and the
-            chart, without the sidebar, at twice the size. */}
-        <div className="overflow-hidden max-sm:aspect-[5/4]">
-          <img
-            key={src}
-            src={src}
-            alt={alt}
-            width={IMAGE_WIDTH}
-            height={IMAGE_HEIGHT}
-            decoding="async"
-            className="block aspect-[16/10] h-auto w-full animate-in duration-(--motion-base) fade-in max-sm:w-[200%] max-sm:max-w-none max-sm:-translate-x-[20%]"
+        <picture key={`${current.id}-${resolvedTheme}`}>
+          <source
+            media={PHONE_QUERY}
+            srcSet={pictureURL(current.id, resolvedTheme, "phone")}
+            width={PHONE_WIDTH}
+            height={PHONE_HEIGHT}
           />
-        </div>
+          <img
+            src={pictureURL(current.id, resolvedTheme, "wide")}
+            alt={alt}
+            width={WIDE_WIDTH}
+            height={WIDE_HEIGHT}
+            decoding="async"
+            onLoad={preloadOthers}
+            className="block h-auto w-full animate-in duration-(--motion-base) fade-in"
+          />
+        </picture>
       </div>
       <figcaption className="max-w-[70ch] text-copy text-fg-secondary">
         {current.caption}
       </figcaption>
     </figure>
   )
+}
+
+function pictureURL(viewId: string, theme: string, size: Size): string {
+  const suffix = size === "phone" ? "-phone" : ""
+  return `/landing/${viewId}-${theme}${suffix}.webp`
+}
+
+/** Loads every view in both themes, at the size this screen shows, into the browser's cache. */
+function preloadAllPictures() {
+  const size: Size = window.matchMedia(PHONE_QUERY).matches ? "phone" : "wide"
+  for (const view of VIEWS) {
+    for (const theme of THEMES) {
+      const image = new Image()
+      image.src = pictureURL(view.id, theme, size)
+    }
+  }
+}
+
+function whenIdle(task: () => void) {
+  if (typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(task)
+    return
+  }
+  window.setTimeout(task, IDLE_FALLBACK_MS)
 }
 
 function ViewButton({

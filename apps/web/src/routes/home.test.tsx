@@ -151,9 +151,13 @@ describe("HomePage", () => {
         .getByRole("button", { name: "Events" })
         .getAttribute("aria-pressed")
     ).toBe("true")
+    const picture = screen.getByRole("img", { name: /Events page/ })
+    expect(picture.getAttribute("src")).toMatch(
+      /^\/landing\/events-(dark|light)\.webp$/
+    )
     expect(
-      screen.getByRole("img", { name: /Events page/ }).getAttribute("src")
-    ).toMatch(/^\/landing\/events-(dark|light)\.webp$/)
+      picture.parentElement?.querySelector("source")?.getAttribute("srcset")
+    ).toMatch(/^\/landing\/events-(dark|light)-phone\.webp$/)
     expect(
       screen
         .getByRole("link", { name: "Open in the live demo" })

@@ -31,14 +31,20 @@ const SOCIAL = { width: 1280, height: 640 }
 const DEMO_PORT = 18091
 const DEMO_ORIGIN = `http://localhost:${DEMO_PORT}`
 const LANDING_OUT = join(ROOT, "apps", "web", "public", "landing")
-const LANDING_SCREEN = { width: 1280, height: 800 }
+const LANDING_WIDE = { width: 1280, height: 800 }
+// Phones get their own picture: the wide one, scaled to a phone, is too small to read.
+const LANDING_PHONE = { width: 400, height: 500 }
+// The phone picture starts a little above the card, so the card's edge shows.
+const PHONE_CLIP_MARGIN = 12
 const LANDING_SITE = "/sites/coffeeroasts"
 // Must match VIEWS in src/routes/home/product-showcase.tsx. Realtime is left out: what it shows
 // depends on the hour the script runs.
+// phoneFrom is the heading the phone picture starts at: on a phone every view opens with the
+// same numbers, so the picture skips to what the view itself shows.
 const LANDING_VIEWS = [
-  { name: "overview", path: "" },
-  { name: "sources", path: "/sources" },
-  { name: "events", path: "/events" },
+  { name: "overview", path: "", phoneFrom: "Visitors" },
+  { name: "sources", path: "/sources", phoneFrom: "Top referrers over time" },
+  { name: "events", path: "/events", phoneFrom: "Top events over time" },
 ]
 // A whole calendar month against the one before: the shop's weekly newsletter and its sale on
 // payday (the 20th) both show, and no line drops at the end the way today's would.
@@ -206,9 +212,18 @@ async function save(page: Page, name: string) {
 
 /** The demo shop's views for the landing page, as WebP, which Playwright cannot write itself. */
 async function shootLanding(browser: Browser, theme: Theme) {
+  await shootLandingViews(browser, theme, "wide")
+  await shootLandingViews(browser, theme, "phone")
+}
+
+async function shootLandingViews(
+  browser: Browser,
+  theme: Theme,
+  size: "wide" | "phone"
+) {
   const context = await browser.newContext({
     baseURL: DEMO_ORIGIN,
-    viewport: LANDING_SCREEN,
+    viewport: size === "wide" ? LANDING_WIDE : LANDING_PHONE,
     deviceScaleFactor: PIXEL_RATIO,
     reducedMotion: "reduce",
   })
@@ -220,11 +235,39 @@ async function shootLanding(browser: Browser, theme: Theme) {
     await page.goto(`${LANDING_SITE}${view.path}?${LANDING_PERIOD}`)
     await page.waitForLoadState("networkidle")
     await page.waitForTimeout(SETTLE_MS)
-    const png = await page.screenshot()
-    const webp = await toWebp(browser, png)
-    writeFileSync(join(LANDING_OUT, `${view.name}-${theme}.webp`), webp)
+    let png: Buffer
+    let name: string
+    if (size === "wide") {
+      png = await page.screenshot()
+      name = `${view.name}-${theme}.webp`
+    } else {
+      png = await phoneScreenshot(page, view.phoneFrom)
+      name = `${view.name}-${theme}-phone.webp`
+    }
+    writeFileSync(join(LANDING_OUT, name), await toWebp(browser, png))
   }
   await context.close()
+}
+
+/** A phone-sized picture of the page from the card with the heading `from` down. */
+async function phoneScreenshot(page: Page, from: string): Promise<Buffer> {
+  const heading = page.getByText(from, { exact: true }).first()
+  const cardTop = await heading.evaluate(borderedAncestorTop)
+  const top = Math.max(0, cardTop - PHONE_CLIP_MARGIN)
+  return page.screenshot({
+    fullPage: true,
+    clip: { x: 0, y: top, ...LANDING_PHONE },
+  })
+}
+
+/** Runs in the page: the top of the nearest element around `element` with a top border. */
+function borderedAncestorTop(element: Element): number {
+  let card: Element | null = element
+  while (card && getComputedStyle(card).borderTopWidth === "0px") {
+    card = card.parentElement
+  }
+  const box = (card ?? element).getBoundingClientRect()
+  return box.top + window.scrollY
 }
 
 /** Re-encodes a PNG as WebP with the browser's own encoder. */

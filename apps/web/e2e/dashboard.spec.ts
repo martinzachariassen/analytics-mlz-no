@@ -18,6 +18,7 @@ async function expectAccessible(page: Page) {
 }
 
 const SCROLL_PAUSE_MS = 100
+const PHONE = { width: 390, height: 844 }
 
 /** Runs in the page: scrolls down most of a screen at a time until the bottom. */
 async function scrollToBottom(pauseMs: number) {
@@ -74,6 +75,23 @@ test.describe("signed out", () => {
       for (const element of await revealable.all()) {
         await expect(element).toHaveAttribute("data-revealed")
       }
+    })
+
+    test.describe("on a phone", () => {
+      test.use({ viewport: PHONE })
+
+      test("the menu takes the reader to the section", async ({ page }) => {
+        await page.goto("/")
+        await page.getByRole("button", { name: "Open menu" }).click()
+        await page
+          .getByRole("navigation", { name: "Sections" })
+          .getByRole("link", { name: "FAQ" })
+          .click()
+        await expect(page).toHaveURL(/#faq$/)
+        await expect(
+          page.getByRole("heading", { name: "Questions people ask first" })
+        ).toBeInViewport()
+      })
     })
   })
 

@@ -1,5 +1,4 @@
 import { useEffect, useRef } from "react"
-import { Navigate } from "react-router"
 
 import { useLandingThemeColor } from "@/components/theme-provider"
 import { useReveal } from "@/hooks/use-reveal"
@@ -16,6 +15,7 @@ import { HowItWorks } from "./home/how-it-works"
 import { Limits } from "./home/limits"
 import { SelfHost } from "./home/self-host"
 import { useSignInOptions } from "./home/sign-in"
+import { ToDashboard } from "./session-redirects"
 
 /**
  * Public home page: what this is, how it counts, and how to sign in. It renders immediately,
@@ -37,7 +37,7 @@ export function HomePage() {
     trackPageview("/")
   }, [signedOut, tracking])
 
-  if (signIn.signedIn) return <Navigate to="/sites" replace />
+  if (signIn.signedIn) return <ToDashboard />
 
   return (
     <div

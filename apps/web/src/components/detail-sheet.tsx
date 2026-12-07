@@ -3,7 +3,7 @@ import { Link } from "react-router"
 import { VIEWS } from "@/components/app-sidebar"
 import { BarList } from "@/components/bar-list"
 import { Delta } from "@/components/delta"
-import { ErrorNote } from "@/components/error-note"
+import { ErrorNote, Unavailable } from "@/components/error-note"
 import { GoalButton } from "@/components/goal-button"
 import { TrafficChart } from "@/components/traffic-chart"
 import { Button } from "@/components/ui/button"
@@ -177,12 +177,14 @@ function DetailBody({
                   <span className="figure text-lg">
                     {m.format(m.value(stats.data.summary))}
                   </span>
-                  <Delta
-                    className="self-start"
-                    current={m.value(stats.data.summary)}
-                    previous={m.value(stats.data.previous)}
-                    lowerIsBetter={m.lowerIsBetter}
-                  />
+                  {stats.data.compare && (
+                    <Delta
+                      className="self-start"
+                      current={m.value(stats.data.summary)}
+                      previous={m.value(stats.data.previous)}
+                      lowerIsBetter={m.lowerIsBetter}
+                    />
+                  )}
                 </>
               ) : (
                 <Skeleton className="h-10" />
@@ -204,12 +206,16 @@ function DetailBody({
         <span className="text-xs font-medium text-fg-secondary">
           Visitors over time
         </span>
-        <TrafficChart
-          stats={stats.data}
-          metric={METRIC.visitors}
-          now={stats.dataUpdatedAt}
-          compact
-        />
+        {stats.isError && !stats.data ? (
+          <Unavailable className="h-44" />
+        ) : (
+          <TrafficChart
+            stats={stats.data}
+            metric={METRIC.visitors}
+            now={stats.dataUpdatedAt}
+            compact
+          />
+        )}
       </div>
 
       <div className="flex flex-col gap-6 p-5">

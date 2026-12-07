@@ -188,6 +188,37 @@ func TestComparison(t *testing.T) {
 	}
 }
 
+func TestComparedRangeStopsWhereARunningPeriodHasCome(t *testing.T) {
+	for name, tc := range map[string]struct {
+		from, to, mode, now string
+		want                [2]string
+	}{
+		"today":          {"2026-11-10", "2026-11-10", "previous", "2026-11-10T09:30:00+01:00", [2]string{"2026-11-09 00:00", "2026-11-09 09:30"}},
+		"7 days":         {"2026-11-04", "2026-11-10", "previous", "2026-11-10T09:30:00+01:00", [2]string{"2026-10-28 00:00", "2026-11-03 09:30"}},
+		"year":           {"2026-11-10", "2026-11-10", "year", "2026-11-10T09:30:00+01:00", [2]string{"2025-11-10 00:00", "2025-11-10 09:30"}},
+		"mid-month":      {"2026-11-01", "2026-11-30", "previous", "2026-11-10T09:30:00+01:00", [2]string{"2026-10-01 00:00", "2026-10-10 09:30"}},
+		"shorter month":  {"2026-03-01", "2026-03-31", "previous", "2026-03-31T09:30:00+02:00", [2]string{"2026-02-01 00:00", "2026-03-01 00:00"}},
+		"clock change":   {"2026-10-25", "2026-10-25", "previous", "2026-10-25T09:30:00+01:00", [2]string{"2026-10-24 00:00", "2026-10-24 09:30"}},
+		"finished":       {"2026-11-09", "2026-11-09", "previous", "2026-11-10T09:30:00+01:00", [2]string{"2026-11-08 00:00", "2026-11-09 00:00"}},
+		"not yet begun":  {"2026-11-12", "2026-11-12", "previous", "2026-11-10T09:30:00+01:00", [2]string{"2026-11-11 00:00", "2026-11-12 00:00"}},
+		"today, in zone": {"2026-11-10", "2026-11-10", "previous", "2026-11-09T23:30:00Z", [2]string{"2026-11-09 00:00", "2026-11-09 00:30"}},
+	} {
+		at, err := time.Parse(time.RFC3339, tc.now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := parsePeriod(url.Values{"from": {tc.from}, "to": {tc.to}, "tz": {"Europe/Oslo"}}, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := p.comparedRange(tc.mode)
+		const minutes = "2006-01-02 15:04"
+		if got := [2]string{r.From.Format(minutes), r.To.Format(minutes)}; got != tc.want {
+			t.Errorf("%s: compared range = %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
 func TestParseFilters(t *testing.T) {
 	fs, err := parseFilters(url.Values{"f": {"path:is:/a:b", "country:is_not:NO"}})
 	if err != nil || len(fs) != 2 || fs[0].Value != "/a:b" || fs[1].Op != "is_not" {

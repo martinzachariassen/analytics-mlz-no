@@ -42,6 +42,7 @@ export function ReportCard({
     tabs.map((t) => t.dim)
   )
   const q = useBreakdown(sc.siteId, sc.scope, dim, { limit: rows })
+  const failed = q.isError && !q.data
   const view = DIM_VIEW[dim]
 
   return (
@@ -65,23 +66,25 @@ export function ReportCard({
     >
       {children?.(dim)}
       {q.isError && <ErrorNote queries={[q]} className="py-2" />}
-      <BarList
-        dim={dim}
-        rows={q.data}
-        loading={q.isPending && !q.isError}
-        total={total}
-        rowsShown={rows}
-        onOpen={
-          isFilterDim(dim)
-            ? (r) => sc.openDetail({ dim, value: r.value })
-            : undefined
-        }
-        onFilter={
-          isFilterDim(dim)
-            ? (r) => sc.addFilter({ dim, op: "is", value: r.value })
-            : undefined
-        }
-      />
+      {!failed && (
+        <BarList
+          dim={dim}
+          rows={q.data}
+          loading={q.isPending}
+          total={total}
+          rowsShown={rows}
+          onOpen={
+            isFilterDim(dim)
+              ? (r) => sc.openDetail({ dim, value: r.value })
+              : undefined
+          }
+          onFilter={
+            isFilterDim(dim)
+              ? (r) => sc.addFilter({ dim, op: "is", value: r.value })
+              : undefined
+          }
+        />
+      )}
       {view && (
         <ViewAll to={`/sites/${sc.siteId}/${view}${withTab(sc.search, dim)}`} />
       )}

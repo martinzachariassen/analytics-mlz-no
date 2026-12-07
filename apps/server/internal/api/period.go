@@ -27,6 +27,7 @@ type period struct {
 	TZ       string
 	Interval string // hour | day | week | month
 	loc      *time.Location
+	now      time.Time
 	// Calendar dates are kept as UTC midnights: in UTC every day has a midnight and 24 hours.
 	firstDay time.Time
 	endDay   time.Time // exclusive: the day after To
@@ -47,6 +48,7 @@ func parsePeriod(q url.Values, now time.Time) (period, error) {
 		From:     q.Get("from"),
 		To:       q.Get("to"),
 		Interval: q.Get("interval"),
+		now:      now,
 	}
 
 	if p.TZ == "" {
@@ -227,6 +229,33 @@ func (p period) comparison(mode string) period {
 	compared.From = compared.firstDay.Format(time.DateOnly)
 	compared.To = compared.endDay.AddDate(0, 0, -1).Format(time.DateOnly)
 	return compared
+}
+
+// comparedRange is the time range whose totals p is compared with. While p is still running it
+// stops as far into the comparison period as now is into p, so today so far is compared with
+// yesterday up to the same time of day.
+func (p period) comparedRange(mode string) store.Range {
+	compared := p.comparison(mode)
+	whole := compared.timeRange()
+	current := p.timeRange()
+	if p.now.Before(current.From) || !p.now.Before(current.To) {
+		return whole
+	}
+
+	local := p.now.In(p.loc)
+	today := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, time.UTC)
+	matchingDay := compared.firstDay.AddDate(0, 0, wholeDays(p.firstDay, today))
+	if mode == "year" {
+		matchingDay = today.AddDate(-1, 0, 0)
+	}
+	matchingTime := time.Date(matchingDay.Year(), matchingDay.Month(), matchingDay.Day(),
+		local.Hour(), local.Minute(), local.Second(), 0, p.loc)
+
+	// A shorter month ends before its matching day.
+	if matchingTime.After(whole.To) {
+		return whole
+	}
+	return store.Range{From: whole.From, To: matchingTime}
 }
 
 // parseCompare reads the compare parameter: "", "previous" or "year".

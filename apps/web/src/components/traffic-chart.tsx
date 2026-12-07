@@ -373,8 +373,9 @@ function ChartTip({
   interval: Interval
   metric: Metric
 }) {
+  // An unfinished bucket against a whole one always looks like a drop.
   const delta =
-    point.value !== null && point.previous !== undefined
+    !point.partial && point.value !== null && point.previous !== undefined
       ? change(point.value, point.previous)
       : null
   const good = delta !== null && (metric.lowerIsBetter ? delta < 0 : delta > 0)

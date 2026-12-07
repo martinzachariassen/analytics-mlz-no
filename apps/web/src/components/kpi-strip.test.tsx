@@ -65,6 +65,26 @@ describe("KpiStrip", () => {
     expect((await screen.findByRole("tooltip")).textContent).toMatch(/session/i)
   })
 
+  it("shows no change without a comparison", () => {
+    render(
+      <TooltipProvider>
+        <KpiStrip stats={stats({ compare: undefined })} now={now} />
+      </TooltipProvider>
+    )
+    expect(screen.getByText("100")).toBeTruthy()
+    expect(screen.queryByText("+25%")).toBeNull()
+  })
+
+  it("stops waiting when the request failed", () => {
+    const { container } = render(
+      <TooltipProvider>
+        <KpiStrip failed now={now} />
+      </TooltipProvider>
+    )
+    expect(screen.getAllByText("–")).toHaveLength(6)
+    expect(container.querySelector('[data-slot="skeleton"]')).toBeNull()
+  })
+
   it("has no metric buttons without onMetric, and placeholders while loading", () => {
     const { container } = render(
       <TooltipProvider>

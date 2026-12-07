@@ -19,12 +19,15 @@ import { cn } from "@/lib/utils"
  */
 export function KpiStrip({
   stats,
+  failed,
   metric,
   onMetric,
   now,
   className,
 }: {
   stats?: Stats
+  /** The request for stats failed, so there is nothing to wait for. */
+  failed?: boolean
   metric?: MetricKey
   onMetric?: (m: MetricKey) => void
   now: number
@@ -88,11 +91,13 @@ export function KpiStrip({
                   <span className="figure text-[26px] text-fg">
                     {m.format(m.value(stats.summary))}
                   </span>
-                  <Delta
-                    current={m.value(stats.summary)}
-                    previous={m.value(stats.previous)}
-                    lowerIsBetter={m.lowerIsBetter}
-                  />
+                  {stats.compare && (
+                    <Delta
+                      current={m.value(stats.summary)}
+                      previous={m.value(stats.previous)}
+                      lowerIsBetter={m.lowerIsBetter}
+                    />
+                  )}
                 </span>
                 <Sparkline
                   values={series}
@@ -100,6 +105,8 @@ export function KpiStrip({
                   className={cn(!active && "opacity-60")}
                 />
               </>
+            ) : failed ? (
+              <span className="figure text-[26px] text-fg-muted">–</span>
             ) : (
               <>
                 <Skeleton className="h-7 w-20" />

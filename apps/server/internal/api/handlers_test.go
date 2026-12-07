@@ -252,6 +252,30 @@ func TestSiteActivityFields(t *testing.T) {
 	}
 }
 
+// At 10:00, yesterday's 18:00 visit is in the comparison's chart but not in its totals.
+func TestTodayIsComparedWithYesterdayUpToNow(t *testing.T) {
+	at := func(d, hour int) time.Time { return time.Date(2026, 11, d, hour, 0, 0, 0, time.UTC) }
+	h, base := newTestAPI(t, at(10, 10), []store.Event{
+		{Time: at(9, 8), VisitorID: 1, Path: "/"},
+		{Time: at(9, 18), VisitorID: 2, Path: "/"},
+		{Time: at(10, 8), VisitorID: 3, Path: "/"},
+	})
+	today := "from=2026-11-10&compare=previous"
+
+	resp := get[statsResponse](t, h, base+"/stats?"+today)
+	if resp.Summary.Visitors != 1 || resp.Previous.Visitors != 1 {
+		t.Errorf("visitors = %d, before %d; want 1 and 1", resp.Summary.Visitors, resp.Previous.Visitors)
+	}
+	if got := resp.PreviousTimeseries[18].Pageviews; got != 1 {
+		t.Errorf("yesterday's 18:00 bucket = %d page views, want 1", got)
+	}
+
+	rows := get[[]store.BreakdownRow](t, h, base+"/breakdown?dim=path&"+today)
+	if len(rows) != 1 || rows[0].PreviousVisitors == nil || *rows[0].PreviousVisitors != 1 {
+		t.Errorf("breakdown = %+v; want 1 previous visitor", rows)
+	}
+}
+
 // March compared with February: the 28 February buckets line up with March's first 28 days,
 // and the last three are zero.
 func TestPreviousTimeseriesIsPaddedToTheSameLength(t *testing.T) {

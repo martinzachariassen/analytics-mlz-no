@@ -61,6 +61,15 @@ describe("ReportCard", () => {
     ).toBeTruthy()
   })
 
+  it("says so when the request failed, instead of waiting", async () => {
+    mockFetch({})
+    const { container } = renderInSite(card)
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Could not load this"
+    )
+    expect(container.querySelector('[data-slot="skeleton"]')).toBeNull()
+  })
+
   it("opens the detail sheet and adds a filter from a row", async () => {
     mockFetch(routes)
     const { search } = renderInSite(card)

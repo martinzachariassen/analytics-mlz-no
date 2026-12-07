@@ -49,6 +49,33 @@ describe("DetailSheet", () => {
     ).toBe(true)
   })
 
+  it("shows the change only with a comparison", async () => {
+    const { unmount } = renderInSite(
+      () => <DetailSheet />,
+      "/sites/abc?compare=off&detail=path:/blog"
+    )
+    await screen.findByText("42")
+    expect(screen.queryByText("+100%")).toBeNull()
+    unmount()
+
+    mockFetch({
+      "/api/sites/abc/stats": { ...stats, compare: stats.period },
+      "/api/sites/abc/breakdown": [],
+    })
+    renderInSite(() => <DetailSheet />, "/sites/abc?detail=path:/blog")
+    expect(await screen.findByText("+100%")).toBeTruthy()
+  })
+
+  it("stops waiting when the request failed", async () => {
+    mockFetch({ "/api/sites/abc/breakdown": [] })
+    renderInSite(() => <DetailSheet />, "/sites/abc?detail=path:/blog")
+    const dialog = await screen.findByRole("dialog")
+    expect(await screen.findByText("Not available")).toBeTruthy()
+    await waitFor(() =>
+      expect(dialog.querySelector('[data-slot="skeleton"]')).toBeNull()
+    )
+  })
+
   it("turns the value into a dashboard filter and closes", async () => {
     const user = userEvent.setup()
     const { search } = renderInSite(

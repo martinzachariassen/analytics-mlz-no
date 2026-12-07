@@ -155,6 +155,9 @@ change.
 | none or `previous` | The period of the same length just before `from`. A range of whole calendar months compares with the same number of months before it, so November compares with October. |
 | `year` | The same dates one year earlier |
 
+While the period is still running, the comparison totals stop at the same point: at 10:00, today
+is compared with yesterday up to 10:00. The comparison time series is always whole.
+
 Without `compare`, responses still hold the previous-period totals (`previous` in `stats`,
 `previous_*` in `goals/stats`), but no comparison time series, no per-row `previous_visitors`
 in breakdowns, and no `compare` field.

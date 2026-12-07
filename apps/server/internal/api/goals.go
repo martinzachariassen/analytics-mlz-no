@@ -144,13 +144,12 @@ func (a *API) goalStats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	compared := q.comparison(q.compare)
 	out := goalStatsResponse{
 		Period: q.json(),
 		Goals:  make([]goalStatJSON, len(goals)),
 	}
 	if q.compare != "" {
-		comparedPeriod := compared.json()
+		comparedPeriod := q.comparison(q.compare).json()
 		out.Compare = &comparedPeriod
 	}
 	// Without goals there is nothing to divide, so skip both scans of the range.
@@ -164,7 +163,7 @@ func (a *API) goalStats(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, "goal stats", err)
 		return
 	}
-	previous, err := a.Store.GoalStats(ctx, site.ID, compared.timeRange(), q.filters, goals)
+	previous, err := a.Store.GoalStats(ctx, site.ID, q.comparedRange(q.compare), q.filters, goals)
 	if err != nil {
 		a.internal(w, "previous goal stats", err)
 		return

@@ -92,14 +92,13 @@ func (a *API) stats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	compared := q.comparison(q.compare)
 
 	summary, err := a.Store.Summary(ctx, site.ID, q.timeRange(), q.filters)
 	if err != nil {
 		a.internal(w, "summary", err)
 		return
 	}
-	previous, err := a.Store.Summary(ctx, site.ID, compared.timeRange(), q.filters)
+	previous, err := a.Store.Summary(ctx, site.ID, q.comparedRange(q.compare), q.filters)
 	if err != nil {
 		a.internal(w, "previous summary", err)
 		return
@@ -116,7 +115,7 @@ func (a *API) stats(w http.ResponseWriter, r *http.Request) {
 		Timeseries: series,
 	}
 	if q.compare != "" {
-		comparedPeriod := compared.json()
+		comparedPeriod := q.comparison(q.compare).json()
 		response.PreviousTimeseries = previousSeries
 		response.Compare = &comparedPeriod
 	}
@@ -233,8 +232,7 @@ func (a *API) addPreviousVisitors(ctx context.Context, siteID string, q query, r
 		options.Values = append(options.Values, row.Value)
 	}
 
-	compared := q.comparison(q.compare)
-	previousRows, err := a.Store.Breakdown(ctx, siteID, compared.timeRange(), req.dim, options)
+	previousRows, err := a.Store.Breakdown(ctx, siteID, q.comparedRange(q.compare), req.dim, options)
 	if err != nil {
 		return err
 	}

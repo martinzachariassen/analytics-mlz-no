@@ -1,7 +1,7 @@
 import { lazy, type ReactNode, Suspense, useId } from "react"
 
 import { IntervalSelect } from "@/components/date-range-picker"
-import { ErrorNote } from "@/components/error-note"
+import { ErrorNote, Unavailable } from "@/components/error-note"
 import { ExportLink } from "@/components/export-link"
 import { GoalsCard } from "@/components/goals-card"
 import { ActiveHours } from "@/components/heatmap"
@@ -38,6 +38,7 @@ export function OverviewPage() {
       <ErrorNote queries={[stats]} className="py-2" />
       <KpiStrip
         stats={stats.data}
+        failed={stats.isError}
         metric={metric}
         onMetric={setMetric}
         now={stats.dataUpdatedAt}
@@ -65,11 +66,15 @@ export function OverviewPage() {
         }
         bodyClassName="px-2 pt-3 pb-2 sm:px-3"
       >
-        <TrafficChart
-          stats={stats.data}
-          metric={METRIC[metric]}
-          now={stats.dataUpdatedAt}
-        />
+        {stats.isError && !stats.data ? (
+          <Unavailable className="h-72" />
+        ) : (
+          <TrafficChart
+            stats={stats.data}
+            metric={METRIC[metric]}
+            now={stats.dataUpdatedAt}
+          />
+        )}
       </Panel>
 
       <Section title="Content and acquisition">

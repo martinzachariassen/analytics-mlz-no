@@ -1,5 +1,4 @@
 import { ArrowRight } from "lucide-react"
-import { Navigate } from "react-router"
 
 import { Wordmark } from "@/components/brand-mark"
 import { GitHubIcon } from "@/components/github-icon"
@@ -8,13 +7,14 @@ import { useTitle } from "@/lib/use-title"
 
 import { REPO } from "./home/links"
 import { DevLoginNote, SignInStatus, useSignInOptions } from "./home/sign-in"
+import { ToDashboard } from "./session-redirects"
 
 /** The page at / without a landing page (LANDING_PAGE): sign-in and nothing else. */
 export function SignInPage() {
   const signIn = useSignInOptions()
   useTitle("Sign in")
 
-  if (signIn.signedIn) return <Navigate to="/sites" replace />
+  if (signIn.signedIn) return <ToDashboard />
 
   const { github, dev, loginURL } = signIn
   return (

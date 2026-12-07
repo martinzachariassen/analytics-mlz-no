@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { Suspense, useCallback, useEffect, useState } from "react"
-import { Navigate, Outlet, useLocation } from "react-router"
+import { Outlet, useLocation } from "react-router"
 
 import { AppSidebar } from "@/components/app-sidebar"
 import { CommandMenu } from "@/components/command-menu"
@@ -13,6 +13,7 @@ import { ApiError, api } from "@/lib/api"
 import { useMe } from "@/lib/queries"
 import { loadTracker, trackPageview } from "@/lib/tracking"
 import { DOCS, REPO } from "@/routes/home/links"
+import { ToSignIn } from "@/routes/session-redirects"
 
 /**
  * Authenticated shell: a collapsible sidebar (sites and views) next to the
@@ -66,7 +67,6 @@ function DemoBanner() {
 }
 
 export function AppLayout() {
-  const location = useLocation()
   const me = useMe()
   const [search, setSearch] = useState(false)
   const [shortcuts, setShortcuts] = useState(false)
@@ -84,8 +84,7 @@ export function AppLayout() {
     )
   }
   if (me.error instanceof ApiError && me.error.status === 401) {
-    // Keep ?auth_error=… from a failed OAuth callback so the home page can show it.
-    return <Navigate to={`/${location.search}`} replace />
+    return <ToSignIn />
   }
   // A failed background re-check (window focus) keeps the signed-in user: only a first load
   // that failed replaces the app with an error.

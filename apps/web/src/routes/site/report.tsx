@@ -159,6 +159,7 @@ export function ReportPage({ report }: { report: keyof typeof REPORTS }) {
     <div className="flex flex-col gap-3 lg:gap-4">
       <KpiStrip
         stats={stats.data}
+        failed={stats.isError}
         metric={metric}
         onMetric={setMetric}
         now={stats.dataUpdatedAt}
@@ -284,6 +285,7 @@ export function EventsPage() {
     <div className="flex flex-col gap-3 lg:gap-4">
       <KpiStrip
         stats={stats.data}
+        failed={stats.isError}
         metric={metric}
         onMetric={setMetric}
         now={stats.dataUpdatedAt}

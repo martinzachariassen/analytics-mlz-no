@@ -86,7 +86,7 @@ again, so the hosted demo always runs a year back and a year ahead of the last r
 ### The demo data
 
 `analytics seed` ([`seed.go`](../apps/server/cmd/analytics/seed.go)) creates six demo sites
-and fills four of them from [`internal/devdata`](../apps/server/internal/devdata/devdata.go) with a
+and fills three of them from [`internal/devdata`](../apps/server/internal/devdata/devdata.go) with a
 fixed random seed, so two fresh seeds look the same. Then `seed -live` keeps adding visits, so
 Realtime always has something to show.
 
@@ -158,7 +158,7 @@ The e2e tests find sites by name, so a new demo site's name must not contain an 
 | `deploy/docker` | Image, Compose file, Litestream config, backup and restore tests |
 | `deploy/gcp/terraform` | The Google Cloud setup behind mlz.no |
 | `docs` | These pages |
-| `scripts` | `dev.sh`, `verify.sh`, `github-settings.sh`, `check-replica.sh` |
+| `scripts` | `dev.sh`, `demo.sh`, `verify.sh`, `release-notes.sh`, `github-settings.sh`, `check-replica.sh` |
 | `.github` | CI workflows, issue and pull request templates |
 
 What each package does in the running system is in [how it works](how-it-works.md#the-go-packages).
@@ -368,32 +368,32 @@ it on to see how the server sheds load with quick `503`s instead of timeouts.
 Releases are cut only when the maintainer asks. [`CHANGELOG.md`](../CHANGELOG.md) follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/): every user-visible change adds a line
 under "Unreleased" in the same pull request. Versions follow
-[Semantic Versioning](https://semver.org/); before 1.0, a minor version may break things.
+[Semantic Versioning](https://semver.org/); [versioning](versioning.md) says what counts as breaking.
 
-1. Move "Unreleased" under a new `## [X.Y.Z] - YYYY-MM-DD` heading and add its compare link at
-   the bottom of the file.
+1. Move "Unreleased" under a new `## [X.Y.Z] - YYYY-MM-DD` heading and add its link at the bottom of
+   the file. `scripts/release-notes.sh vX.Y.Z` prints the section as the release will show it.
 2. Merge that through a pull request.
 3. Tag the merge commit on `main` and push the tag:
 
 ```sh
 git checkout main && git pull
-git tag -a v0.2.0 -m "v0.2.0"
-git push origin v0.2.0
+git tag -a v1.1.0 -m "v1.1.0"
+git push origin v1.1.0
 ```
 
 Only repository admins can create `v*` tags. The tag starts
 [`release.yml`](../.github/workflows/release.yml), which:
 
-1. runs the whole CI workflow as a gate;
+1. runs the whole CI workflow as a gate, and checks that the changelog has a section for the version;
 2. builds the image for amd64 and arm64 with a GeoIP file, pushes it to
-   `ghcr.io/martinzachariassen/analytics-mlz-no` as `X.Y.Z`, `X.Y` and `latest`, with an SBOM
+   `ghcr.io/martinzachariassen/analytics-mlz-no` as `X.Y.Z`, `X.Y`, `X` and `latest`, with an SBOM
    and a signed build provenance;
 3. builds static binaries with the dashboard embedded for Linux and macOS (amd64, arm64), with
    `checksums.txt` and a signed provenance bundle;
-4. creates the GitHub release with generated notes.
+4. creates the GitHub release with that changelog section as its text.
 
-A tag with a suffix, such as `v0.2.0-rc.1`, becomes a pre-release and does not move `latest` or
-`X.Y`. Production does not wait for a tag: it already runs `main`.
+A tag with a suffix, such as `v1.1.0-rc.1`, becomes a pre-release and does not move `latest`, `X`
+or `X.Y`. It takes its text from the `1.1.0` section, which needs no date yet. Production does not wait for a tag: it already runs `main`.
 
 ## Repository settings
 

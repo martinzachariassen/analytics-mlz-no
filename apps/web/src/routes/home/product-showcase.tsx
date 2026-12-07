@@ -27,7 +27,7 @@ const VIEWS: View[] = [
     id: "sources",
     label: "Sources",
     caption:
-      "Referrers, UTM campaigns and channels. Click any of them to filter the whole dashboard.",
+      "Referrers and UTM sources, mediums and campaigns. Click any of them to filter the whole dashboard.",
     demoPath: `${DEMO_SHOP}/sources`,
   },
   {

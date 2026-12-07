@@ -7,8 +7,8 @@ import { Code, hangingIndent, Section } from "./shared"
 const REQUEST = [
   ["ip", "203.0.113.42"],
   ["user-agent", "Mozilla/5.0 (Macintosh; …) Firefox/146.0"],
-  ["url", "/pricing?ref=newsletter"],
-  ["referrer", "https://news.ycombinator.com/item?id=…"],
+  ["url", "https://example.com/pricing"],
+  ["referrer", "https://news.ycombinator.com"],
 ] as const
 
 const STORED_ROW = [

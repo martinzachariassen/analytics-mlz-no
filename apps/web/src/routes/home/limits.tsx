@@ -14,10 +14,6 @@ const LIMITS = [
     "Several server instances",
     "One instance and one SQLite file: simple to run, not built to scale out.",
   ],
-  [
-    "A configuration that never changes",
-    "Before 1.0, configuration and schema can still change between minor versions.",
-  ],
 ] as const
 
 export function Limits() {

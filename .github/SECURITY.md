@@ -17,7 +17,8 @@ credited in the release notes unless you prefer not to be.
 
 ## Supported versions
 
-Until 1.0, only the latest release gets fixes. After 1.0, the latest minor version.
+The latest release gets fixes. Older versions do not, so upgrade to get one; within 1.x an upgrade
+keeps what [versioning](../docs/versioning.md) lists as stable.
 
 ## In scope
 

@@ -11,12 +11,15 @@ On this page:
 - [What you need](#what-you-need)
 - [How the pieces fit](#how-the-pieces-fit)
 - [Run it with Docker Compose](#run-it-with-docker-compose)
+- [Put it behind HTTPS](#put-it-behind-https)
 - [Create a GitHub OAuth app](#create-a-github-oauth-app)
 - [Sign in and add your first site](#sign-in-and-add-your-first-site)
-- [Put it behind HTTPS](#put-it-behind-https)
 - [Country lookup](#country-lookup)
 - [Backups and restore](#backups-and-restore)
 - [Upgrading](#upgrading)
+- [Move to another server](#move-to-another-server)
+- [Uninstall](#uninstall)
+- [Run the binary without Docker](#run-the-binary-without-docker)
 - [Troubleshooting](#troubleshooting)
 
 ## What you need
@@ -48,15 +51,16 @@ flowchart LR
   L -->|"uploads every second"| R["Replica in object storage"]
 ```
 
-The server answers an event only after Litestream has uploaded it, so an accepted event survives
-a crash. [How it works](how-it-works.md#durability) explains why.
+With a bucket, the server waits up to two seconds for Litestream to upload an event before it answers,
+so an accepted event survives losing the server. Without one, Litestream does not run and the volume
+holds the only copy. [How it works](how-it-works.md#durability) explains why.
 
 ## Run it with Docker Compose
 
-Clone the repository on the server and copy the example settings:
+Clone the release on the server and copy the example settings:
 
 ```sh
-git clone https://github.com/martinzachariassen/analytics-mlz-no.git
+git clone --branch v1.0.0 https://github.com/martinzachariassen/analytics-mlz-no.git
 cd analytics-mlz-no
 cp deploy/docker/.env.example deploy/docker/.env
 ```
@@ -66,21 +70,22 @@ lists every other variable and its default.
 
 | Variable | Set it to |
 |---|---|
+| `ANALYTICS_IMAGE` | The published image: remove the `#` in front of it. |
 | `PUBLIC_URL` | The address you open the dashboard on, such as `https://analytics.example.com`. An origin only: no path, no trailing slash. |
-| `PROXY_HOPS` | `1` behind one reverse proxy. See [Put it behind HTTPS](#put-it-behind-https). |
-| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | From the OAuth app in the next section. |
+| `PROXY_HOPS` | `1` behind one reverse proxy, which the next section sets up. See [Put it behind HTTPS](#put-it-behind-https). |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | From [the OAuth app](#create-a-github-oauth-app). Leave them empty until then. |
 | `ALLOWED_GITHUB_USERS` | Who may sign in, as `username:id`, comma-separated. |
 | `LITESTREAM_REPLICA_URL` | Where the replica goes. See [Backups and restore](#backups-and-restore). |
 
-Build the image and start it:
+Download the image and start it:
 
 ```sh
-docker compose -f deploy/docker/docker-compose.yml up -d --build
+docker compose -f deploy/docker/docker-compose.yml pull
+docker compose -f deploy/docker/docker-compose.yml up -d --no-build
 docker compose -f deploy/docker/docker-compose.yml logs -f analytics
 ```
 
-The build downloads the free DB-IP country database, so the server needs internet access while
-it builds. A healthy start logs `listening`. Check it from the server:
+A healthy start logs `listening`. Check it from the server:
 
 ```sh
 curl http://127.0.0.1:8080/healthz
@@ -93,15 +98,58 @@ reaches the server except through your proxy. The container runs as an unprivile
 read-only file system and no Linux capabilities; `/data` is the only place it can write. Logs
 rotate at 3 × 10 MB.
 
-**A published image.** Each release tag publishes a multi-platform image (amd64 and arm64) to
-`ghcr.io/martinzachariassen/analytics-mlz-no`, tagged with the version (`0.1.0`), the minor
-version (`0.1`) and `latest`. No release has been tagged yet, so build from source as above for
-now. Once one exists, run it without building:
+**The image.** Each release publishes one for amd64 and arm64 to
+`ghcr.io/martinzachariassen/analytics-mlz-no`, tagged with the version (`1.0.0`), the minor version
+(`1.0`), the major version (`1`) and `latest`. Pin the full version, so a restart never upgrades you
+by surprise. To check that GitHub built it from this repository:
 
 ```sh
-ANALYTICS_IMAGE=ghcr.io/martinzachariassen/analytics-mlz-no:0.1.0 \
-  docker compose -f deploy/docker/docker-compose.yml up -d --no-build
+gh attestation verify oci://ghcr.io/martinzachariassen/analytics-mlz-no:1.0.0 --owner martinzachariassen
 ```
+
+**Build it yourself.** Leave `ANALYTICS_IMAGE` out of `.env` and build from your clone. `VERSION` is
+what `analytics version` prints. The build downloads the DB-IP country database, so it needs internet
+access:
+
+```sh
+VERSION=$(git describe --tags) docker compose -f deploy/docker/docker-compose.yml up -d --build
+```
+
+## Put it behind HTTPS
+
+The server speaks plain HTTP on `127.0.0.1:8080`. A reverse proxy on the same machine adds HTTPS.
+[Caddy](https://caddyserver.com) gets and renews the certificate by itself; this is the whole
+`Caddyfile`:
+
+```text
+analytics.example.com {
+	reverse_proxy 127.0.0.1:8080
+}
+```
+
+nginx and Traefik work too; they need to forward `X-Forwarded-For`.
+
+Then set `PROXY_HOPS` in `.env` to the number of proxies in front of the server, `1` for Caddy alone,
+and apply it:
+
+```sh
+docker compose -f deploy/docker/docker-compose.yml up -d
+```
+
+The server needs the visitor's real IP address for three things: the per-visitor hash, the country,
+and the rate limits that stop one client from flooding it. Behind a proxy, the TCP connection
+comes from the proxy, and the visitor's address is in `X-Forwarded-For`. `PROXY_HOPS` tells the
+server which entry of that header to trust, counted from the right
+([`httpx.ClientIP`](../apps/server/internal/httpx/httpx.go)).
+
+- **Too low** (`0` behind a proxy): every visitor looks like the proxy. You see one visitor and
+  one country, and all traffic shares one client's rate limit, so real events get `429`.
+- **Too high**: the server reads an entry the visitor wrote, so anyone can pick a fake address,
+  dodge the per-client limit and inflate your visitor count.
+
+If you put a CDN in front of the proxy, count it as well, and configure the proxy to keep the
+CDN's `X-Forwarded-For` (in Caddy, `trusted_proxies`). By default Caddy replaces the header with
+the address it saw, which is what you want with no CDN.
 
 ## Create a GitHub OAuth app
 
@@ -127,7 +175,7 @@ because the session cookie would otherwise travel unencrypted.
 
 ## Sign in and add your first site
 
-Set up [HTTPS](#put-it-behind-https) first. Then open `PUBLIC_URL`, choose **Sign in with GitHub**, and approve. In the dashboard, choose
+Open `PUBLIC_URL`, choose **Sign in with GitHub**, and approve. In the dashboard, choose
 **Add site**, enter the domain (`example.com`; subdomains are counted too) and an optional name.
 The dashboard opens the new site and shows its tracking snippet under **Settings → Tracking
 code**.
@@ -143,36 +191,6 @@ docker compose -f deploy/docker/docker-compose.yml exec analytics analytics site
 `sites add` prints the site id. Put the script tag on your pages as [tracking](tracking.md#add-the-script)
 describes, then visit one. The site shows "Waiting for the first event…" until the first page
 view arrives. Every command and flag is in the [CLI reference](reference/cli.md).
-
-## Put it behind HTTPS
-
-The server speaks plain HTTP on `127.0.0.1:8080`. A reverse proxy on the same machine adds HTTPS.
-[Caddy](https://caddyserver.com) gets and renews the certificate by itself; this is the whole
-`Caddyfile`:
-
-```text
-analytics.example.com {
-	reverse_proxy 127.0.0.1:8080
-}
-```
-
-nginx and Traefik work too; they need to forward `X-Forwarded-For`.
-
-Then set `PROXY_HOPS` to the number of proxies in front of the server: `1` for Caddy alone. The
-server needs the visitor's real IP address for three things: the per-visitor hash, the country,
-and the rate limits that stop one client from flooding it. Behind a proxy, the TCP connection
-comes from the proxy, and the visitor's address is in `X-Forwarded-For`. `PROXY_HOPS` tells the
-server which entry of that header to trust, counted from the right
-([`httpx.ClientIP`](../apps/server/internal/httpx/httpx.go)).
-
-- **Too low** (`0` behind a proxy): every visitor looks like the proxy. You see one visitor and
-  one country, and all traffic shares one client's rate limit, so real events get `429`.
-- **Too high**: the server reads an entry the visitor wrote, so anyone can pick a fake address,
-  dodge the per-client limit and inflate your visitor count.
-
-If you put a CDN in front of the proxy, count it as well, and configure the proxy to keep the
-CDN's `X-Forwarded-For` (in Caddy, `trusted_proxies`). By default Caddy replaces the header with
-the address it saw, which is what you want with no CDN.
 
 ## Country lookup
 
@@ -222,8 +240,45 @@ credentials are loud, not silent.
 
 > [!WARNING]
 > Without a replica, your data is one file on one disk. To back it up by hand, stop the container
-> first (`docker compose -f deploy/docker/docker-compose.yml stop`), then copy the `/data` volume.
-> Copying the file of a running server can give a damaged copy.
+> first, because copying the file of a running server can give a damaged copy:
+>
+> ```sh
+> docker compose -f deploy/docker/docker-compose.yml stop
+> docker run --rm -v analytics_analytics-data:/data:ro -v "$PWD":/backup alpine \
+>   tar -czf /backup/analytics-data.tar.gz -C /data .
+> docker compose -f deploy/docker/docker-compose.yml start
+> ```
+
+### Keep older copies
+
+The replica is the database as it is now, with about a day of history. Standalone copies protect you
+from a mistake you notice later, and from losing the bucket.
+[`backup.sh`](../deploy/docker/backup.sh), which is in the image, restores one from the replica, checks
+it, removes the visitor salt and writes it to a folder, without touching the running server. The
+container runs as user 10001, so give it the folder once:
+
+```sh
+sudo install -d -o 10001 -g 10001 /srv/analytics-backups
+```
+
+Then run this every day from cron or a systemd timer, in the repository's folder:
+
+```sh
+docker compose -f deploy/docker/docker-compose.yml run --rm --no-deps -T \
+  -v /srv/analytics-backups:/backups -e BACKUP_DEST_DIR=/backups --entrypoint backup.sh analytics daily
+```
+
+Each run adds a file such as `daily/2026-12-07T030000Z.db.gz`. Copy the folder to another machine, and
+delete old files yourself. To restore one, stop the server, delete its database as
+[below](#restore), and unpack the file in its place:
+
+```sh
+docker compose -f deploy/docker/docker-compose.yml run --rm --no-deps -T \
+  -v /srv/analytics-backups:/backups:ro --entrypoint sh analytics -c \
+  'gunzip -c /backups/daily/2026-12-07T030000Z.db.gz > /data/analytics.db'
+```
+
+With a replica, point `LITESTREAM_REPLICA_URL` at a new path before you start the server again.
 
 ### Restore
 
@@ -279,32 +334,86 @@ visitor salt ([privacy](privacy.md#where-an-old-salt-can-still-be)), and the tes
 
 ## Upgrading
 
-1. Read [CHANGELOG.md](../CHANGELOG.md) for every version you skip. Before 1.0, a minor version
-   may contain breaking changes.
+1. Read [CHANGELOG.md](../CHANGELOG.md) for every version you skip. [Versioning](versioning.md) says
+   what can change within 1.x.
 2. Take a backup. With a replica, confirm it is recent (the check command above). Without one,
    stop the container and copy the volume.
-3. Get the new version and restart:
+3. Change the version in `ANALYTICS_IMAGE` in `deploy/docker/.env`, check out the same tag (here
+   `v1.1.0`), and restart:
 
 ```sh
-git pull
-docker compose -f deploy/docker/docker-compose.yml up -d --build
+git fetch --tags && git checkout v1.1.0
+docker compose -f deploy/docker/docker-compose.yml pull
+docker compose -f deploy/docker/docker-compose.yml up -d --no-build
 docker compose -f deploy/docker/docker-compose.yml exec analytics analytics version
 ```
+
+If you build the image yourself, run the build command above instead of `pull` and `up`.
 
 > [!IMPORTANT]
 > The Compose project is named `analytics`. An install from before 7 December 2026 was named
 > `docker` after its folder, and would start with an empty database. Add
 > `COMPOSE_PROJECT_NAME=docker` to `deploy/docker/.env` to keep using its volume.
 
-With a published image, set `ANALYTICS_IMAGE` to the new tag instead and run
-`docker compose -f deploy/docker/docker-compose.yml pull` and `up -d --no-build`. Pin a version
-rather than `latest`, so a restart never upgrades you by surprise.
-
 On start, the server applies any new database migrations, in order, before it listens. Migrations
 are only ever added, never edited, so any earlier database can be brought up to date. They also
 only move forward: a version refuses to start on a database that a newer one has migrated. To
 roll back, restore the backup from before the upgrade and start the older version; events since
 that backup are lost.
+
+## Move to another server
+
+> [!WARNING]
+> Never run the old and the new server at once with the same replica: one of them loses its data.
+
+1. Install Docker and the proxy on the new server, clone the same version there, and copy
+   `deploy/docker/.env` over.
+2. Stop the old server for good: `docker compose -f deploy/docker/docker-compose.yml down`. This
+   keeps its volume.
+3. Move the data. With a replica, set `REQUIRE_REPLICA=1` in the new `.env`; the first start restores
+   the database. Without one, make `analytics-data.tar.gz` on the old server as under
+   [backups](#what-is-replicated), copy it over, and unpack it into a new volume:
+
+   ```sh
+   docker compose -f deploy/docker/docker-compose.yml up --no-start
+   docker run --rm -v analytics_analytics-data:/data -v "$PWD":/backup alpine \
+     tar -xzf /backup/analytics-data.tar.gz -C /data
+   ```
+
+4. Start the new server: `docker compose -f deploy/docker/docker-compose.yml up -d`.
+5. Point the domain name at it. Page views are lost between step 2 and the moment the name has moved.
+
+## Uninstall
+
+1. Remove the script tag from your sites.
+2. Remove the container, the image and **all your data**:
+   `docker compose -f deploy/docker/docker-compose.yml down --volumes --rmi all`.
+3. Delete the replica's bucket and your backups, which still hold the data.
+4. Delete the OAuth app at <https://github.com/settings/developers>, the proxy's entry and the DNS
+   record.
+
+## Run the binary without Docker
+
+Each [release](https://github.com/martinzachariassen/analytics-mlz-no/releases) has binaries for Linux
+and macOS with the dashboard inside. Download one, check it and unpack it:
+
+```sh
+gh release download v1.0.0 --repo martinzachariassen/analytics-mlz-no \
+  --pattern '*_linux_amd64.tar.gz' --pattern checksums.txt
+sha256sum --check --ignore-missing checksums.txt
+gh attestation verify analytics_v1.0.0_linux_amd64.tar.gz --owner martinzachariassen
+tar -xzf analytics_v1.0.0_linux_amd64.tar.gz
+```
+
+Run it with the same settings as environment variables:
+
+```sh
+DATABASE_PATH=/var/lib/analytics/analytics.db ADDR=127.0.0.1:8080 PROXY_HOPS=1 \
+  PUBLIC_URL=https://analytics.example.com analytics_v1.0.0_linux_amd64/analytics serve
+```
+
+Two things the image does are left to you: the country file
+([set `GEOIP_DB_PATH`](#country-lookup)) and Litestream, so back up the database file yourself.
 
 ## Troubleshooting
 

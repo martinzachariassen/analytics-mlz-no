@@ -1,11 +1,11 @@
 name: Publish release
 
-# Publishes on a version tag: git tag v0.1.0 && git push origin v0.1.0
-# A tag with a suffix (v0.1.0-rc.1) is published as a pre-release and does not move `latest`.
+# Publishes on a version tag: git tag v1.0.0 && git push origin v1.0.0
+# A tag with a suffix (v1.0.0-rc.1) is published as a pre-release and does not move `latest`.
 #
 # The image and the binaries carry a build provenance attestation (SLSA) signed by GitHub, and
 # the image an SBOM. Verify with `gh attestation verify oci://ghcr.io/... --owner martinzachariassen`
-# or `gh attestation verify analytics_v0.1.0_linux_amd64.tar.gz --owner martinzachariassen`.
+# or `gh attestation verify analytics_v1.0.0_linux_amd64.tar.gz --owner martinzachariassen`.
 on:
   push:
     tags: ["v*"]
@@ -18,9 +18,22 @@ jobs:
     name: CI
     uses: ./.github/workflows/ci.yml
 
+  # Before anything is published, so a tag without a changelog section publishes nothing.
+  notes:
+    name: Release notes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Check that the changelog describes this version
+        run: scripts/release-notes.sh "$GITHUB_REF_NAME"
+
   image:
     name: Container image (GHCR)
-    needs: ci
+    needs: [ci, notes]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -51,6 +64,7 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}},enable=${{ !contains(github.ref_name, '-') }}
+            type=semver,pattern={{major}},enable=${{ !contains(github.ref_name, '-') }}
             type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
       # The GeoIP file is the month before the tagged commit: always published (a release on the
       # 1st cannot outrun DB-IP), and the same whenever this tag is rebuilt.
@@ -132,7 +146,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          scripts/release-notes.sh "$GITHUB_REF_NAME" > notes.md
           flags=""
           case "$GITHUB_REF_NAME" in *-*) flags="--prerelease" ;; esac
           gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/checksums.txt dist/*.intoto.jsonl \
-            --title "$GITHUB_REF_NAME" --generate-notes $flags
+            --title "$GITHUB_REF_NAME" --notes-file notes.md $flags

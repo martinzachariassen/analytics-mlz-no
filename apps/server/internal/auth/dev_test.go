@@ -75,10 +75,39 @@ func TestDevSignInIsLoopbackOnly(t *testing.T) {
 	} {
 		req := httptest.NewRequest(http.MethodGet, "/api/auth/dev/login", nil)
 		req.RemoteAddr = remote
+		req.Host = "localhost:8080"
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, req)
 		if w.Code != want {
 			t.Errorf("login from %s = %d, want %d", remote, w.Code, want)
+		}
+	}
+}
+
+func TestDevSignInRefusesProxiedRequests(t *testing.T) {
+	for name, tc := range map[string]struct {
+		host, header, value string
+		want                bool
+	}{
+		"direct":              {"localhost:8080", "", "", true},
+		"IPv4":                {"127.0.0.1:8080", "", "", true},
+		"IPv6":                {"[::1]:8080", "", "", true},
+		"Vite's proxy":        {"localhost:5173", "X-Forwarded-For", "::ffff:127.0.0.1", true},
+		"public host":         {"stats.example.com", "", "", false},
+		"look-alike host":     {"localhost.example.com", "", "", false},
+		"forwarded":           {"localhost:8080", "X-Forwarded-For", "203.0.113.5", false},
+		"forwarded twice":     {"localhost:8080", "X-Forwarded-For", "203.0.113.5, 127.0.0.1", false},
+		"forwarded, unnamed":  {"localhost:8080", "X-Forwarded-For", "unknown", false},
+		"standard forwarding": {"localhost:8080", "Forwarded", "for=203.0.113.5", false},
+	} {
+		r := httptest.NewRequest(http.MethodGet, "/api/auth/dev/login", nil)
+		r.RemoteAddr = "127.0.0.1:5000"
+		r.Host = tc.host
+		if tc.header != "" {
+			r.Header.Set(tc.header, tc.value)
+		}
+		if got := fromThisMachine(r); got != tc.want {
+			t.Errorf("%s: from this machine = %v, want %v", name, got, tc.want)
 		}
 	}
 }

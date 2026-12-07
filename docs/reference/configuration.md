@@ -171,7 +171,7 @@ on a schedule; see [deploy/gcp](../../deploy/gcp/README.md#backups).
 
 | Variable | Default | What it does and why |
 |---|---|---|
-| `DEV_LOGIN` | off | `1` signs everyone who opens the dashboard in as the user `dev`, with no provider, so you can work on the dashboard without a GitHub app. Because it lets anyone in, the server refuses it unless `PUBLIC_URL` is a plain `http` address on `localhost`, `127.0.0.1` or `::1` and GitHub sign-in is off, and the dev sign-in answers only connections from the same machine. `analytics seed -reset` also requires it, so that command cannot wipe a production database. `make dev` sets it. |
+| `DEV_LOGIN` | off | `1` signs everyone who opens the dashboard in as the user `dev`, with no provider, so you can work on the dashboard without a GitHub app. Because it lets anyone in, the server refuses it unless `PUBLIC_URL` is a plain `http` address on `localhost`, `127.0.0.1` or `::1` and GitHub sign-in is off, and the dev sign-in answers only requests from the same machine, not ones a proxy or tunnel there says it forwards. `analytics seed -reset` also requires it, so that command cannot wipe a production database. `make dev` sets it. |
 
 ## Settings the server refuses
 

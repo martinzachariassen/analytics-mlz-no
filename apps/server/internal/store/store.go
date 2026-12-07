@@ -16,11 +16,13 @@ import (
 
 // Store is the application's data access layer. db is the only writer, with one connection
 // because SQLite has one writer; rdb is a read-only pool, so slow dashboard queries never hold
-// the connection an incoming event needs.
+// the connection an incoming event needs. lookups is a second read-only pool for what must stay
+// quick while every rdb connection runs a slow report: sites, sessions and health checks.
 type Store struct {
-	db    *sql.DB
-	rdb   *sql.DB
-	sites siteCache
+	db      *sql.DB
+	rdb     *sql.DB
+	lookups *sql.DB
+	sites   siteCache
 }
 
 // readConns is how many read queries run at once. Each dashboard view sends a handful in
@@ -29,6 +31,7 @@ const readConns = 4
 
 const (
 	writeConns  = 1
+	lookupConns = 2
 	memoryPath  = ":memory:"
 	dataDirPerm = 0o750
 	busyTimeout = "busy_timeout(5000)" // milliseconds
@@ -48,7 +51,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		return nil, err
 	}
 
-	s := &Store{db: db, rdb: db}
+	s := &Store{db: db, rdb: db, lookups: db}
 	err = s.migrate(ctx)
 	if err != nil {
 		_ = db.Close()
@@ -66,6 +69,13 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		return nil, err
 	}
 	s.rdb = rdb
+
+	lookups, err := openPool(ctx, readerDSN(path), lookupConns)
+	if err != nil {
+		_ = s.Close()
+		return nil, err
+	}
+	s.lookups = lookups
 	return s, nil
 }
 
@@ -84,10 +94,16 @@ func OpenImmutable(ctx context.Context, path string) (*Store, error) {
 		return nil, err
 	}
 
-	s := &Store{db: db, rdb: db}
-	err = s.checkMigrated(ctx)
+	lookups, err := openPool(ctx, immutableDSN(path), lookupConns)
 	if err != nil {
 		_ = db.Close()
+		return nil, err
+	}
+
+	s := &Store{db: db, rdb: db, lookups: lookups}
+	err = s.checkMigrated(ctx)
+	if err != nil {
+		_ = s.Close()
 		return nil, err
 	}
 	return s, nil
@@ -168,7 +184,7 @@ func openPool(ctx context.Context, dsn string, conns int) (*sql.DB, error) {
 // (so it drops right after deleting events, without a VACUUM) and the WAL.
 func (s *Store) Size(ctx context.Context) (int64, error) {
 	var bytes int64
-	err := s.rdb.QueryRowContext(ctx,
+	err := s.lookups.QueryRowContext(ctx,
 		`SELECT (page_count - freelist_count) * page_size
 		 FROM pragma_page_count(), pragma_freelist_count(), pragma_page_size()`).Scan(&bytes)
 	return bytes, err
@@ -273,14 +289,17 @@ func StripSalts(ctx context.Context, path string) error {
 
 // Close closes the database.
 func (s *Store) Close() error {
+	if s.lookups != s.db {
+		_ = s.lookups.Close()
+	}
 	if s.rdb != s.db {
 		_ = s.rdb.Close()
 	}
 	return s.db.Close()
 }
 
-// Ping checks database connectivity. It uses the read pool, so a busy writer does not fail
-// health checks.
+// Ping checks database connectivity. It uses its own pool, so neither a busy writer nor
+// slow reports fail health checks.
 func (s *Store) Ping(ctx context.Context) error {
-	return s.rdb.PingContext(ctx)
+	return s.lookups.PingContext(ctx)
 }

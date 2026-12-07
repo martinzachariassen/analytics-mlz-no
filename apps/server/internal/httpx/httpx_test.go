@@ -70,6 +70,20 @@ func TestPeerIP(t *testing.T) {
 	}
 }
 
+func TestRateKey(t *testing.T) {
+	for ip, want := range map[string]string{
+		"203.0.113.5":            "203.0.113.5",
+		"2001:db8:1:2::1":        "2001:db8:1:2::/64",
+		"2001:db8:1:2:ffff::abc": "2001:db8:1:2::/64",
+		"2001:db8:1:3::1":        "2001:db8:1:3::/64",
+		"@":                      "@",
+	} {
+		if got := RateKey(ip); got != want {
+			t.Errorf("RateKey(%q) = %q, want %q", ip, got, want)
+		}
+	}
+}
+
 func TestRateLimiter(t *testing.T) {
 	rl := NewRateLimiter(1, 2)
 	if first, second := rl.Allow("a"), rl.Allow("a"); !first || !second {

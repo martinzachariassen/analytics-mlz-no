@@ -177,7 +177,8 @@ func (a *API) updateSite(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) deleteSite(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	err := a.Store.DeleteSite(r.Context(), id)
+	// A closed tab must not leave a site with half its events.
+	err := a.Store.DeleteSite(context.WithoutCancel(r.Context()), id)
 	if a.siteError(w, err) {
 		return
 	}

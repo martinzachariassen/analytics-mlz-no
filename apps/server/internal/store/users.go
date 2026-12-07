@@ -137,7 +137,7 @@ func (s *Store) UserBySession(ctx context.Context, tokenHash []byte, now time.Ti
 	var user User
 	var created int64
 	var expires int64
-	err := s.rdb.QueryRowContext(ctx,
+	err := s.lookups.QueryRowContext(ctx,
 		`SELECT u.id, u.provider, u.provider_id, u.login, s.created_at, s.expires_at FROM sessions s
 		 JOIN users u ON u.id = s.user_id
 		 WHERE s.token_hash = ? AND s.expires_at > ?`, tokenHash, now.UnixMilli()).

@@ -31,6 +31,10 @@ const (
 	// this the request is answered and Litestream's own interval replicates it.
 	syncWait = 2 * time.Second
 
+	// How long an event may take once its request has arrived, whether or not the client is
+	// still there.
+	storeTimeout = 10 * time.Second
+
 	retryAfterSeconds = "5"
 	maxLogField       = 100
 )
@@ -116,7 +120,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	event, ok := h.eventFromPayload(w, r, payload, ip, userAgent, parsedUserAgent)
+	// The whole event has arrived. A visitor who leaves now, such as by following the link that
+	// sent it, must not cancel storing it.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), storeTimeout)
+	defer cancel()
+
+	event, ok := h.eventFromPayload(ctx, w, r, payload, ip, userAgent, parsedUserAgent)
 	if !ok {
 		return
 	}
@@ -127,11 +136,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !h.storeEvent(w, r, event) {
+	if !h.storeEvent(ctx, w, r, event) {
 		return
 	}
 
-	h.waitForReplica(r.Context())
+	h.waitForReplica(ctx)
 	w.WriteHeader(http.StatusAccepted)
 }
 
@@ -142,14 +151,14 @@ func (h *Handler) withinLimits(w http.ResponseWriter, r *http.Request, ip string
 	// addresses is cut off before each one gets its own limiter entry.
 	if h.PeerLimiter != nil {
 		peer := httpx.PeerIP(r, h.ProxyHops)
-		if peer != ip && !h.PeerLimiter.Allow(peer) {
+		if peer != ip && !h.PeerLimiter.Allow(httpx.RateKey(peer)) {
 			h.reject(r, slog.LevelDebug, "rate limit (upstream address)", http.StatusTooManyRequests, "")
 			http.Error(w, "too many requests", http.StatusTooManyRequests)
 			return false
 		}
 	}
 
-	if h.Limiter != nil && !h.Limiter.Allow(ip) {
+	if h.Limiter != nil && !h.Limiter.Allow(httpx.RateKey(ip)) {
 		h.reject(r, slog.LevelDebug, "rate limit (client)", http.StatusTooManyRequests, "")
 		http.Error(w, "too many requests", http.StatusTooManyRequests)
 		return false
@@ -195,8 +204,8 @@ func (h *Handler) readPayload(w http.ResponseWriter, r *http.Request) (Payload, 
 	return payload, true
 }
 
-func (h *Handler) eventFromPayload(w http.ResponseWriter, r *http.Request, payload Payload, ip, userAgent string, parsed useragent.UserAgent) (store.Event, bool) {
-	event, err := h.buildEvent(r.Context(), r, payload, ip, userAgent, parsed)
+func (h *Handler) eventFromPayload(ctx context.Context, w http.ResponseWriter, r *http.Request, payload Payload, ip, userAgent string, parsed useragent.UserAgent) (store.Event, bool) {
+	event, err := h.buildEvent(ctx, r, payload, ip, userAgent, parsed)
 
 	var clientErr clientError
 	if errors.As(err, &clientErr) {
@@ -221,8 +230,8 @@ func (h *Handler) visitorOverLimit(event store.Event) bool {
 }
 
 // storeEvent waits for a write slot and inserts the event. When it cannot, it has written the
-// response (or the client has gone) and returns false.
-func (h *Handler) storeEvent(w http.ResponseWriter, r *http.Request, event store.Event) bool {
+// response and returns false.
+func (h *Handler) storeEvent(ctx context.Context, w http.ResponseWriter, r *http.Request, event store.Event) bool {
 	if h.WriteSlots != nil {
 		timer := time.NewTimer(writeWait)
 		select {
@@ -232,13 +241,10 @@ func (h *Handler) storeEvent(w http.ResponseWriter, r *http.Request, event store
 			h.reject(r, slog.LevelDebug, "write queue full", http.StatusServiceUnavailable, event.SiteID)
 			unavailable(w)
 			return false
-		case <-r.Context().Done():
-			timer.Stop()
-			return false
 		}
 	}
 
-	err := h.insert(r.Context(), event)
+	err := h.insert(ctx, event)
 	if err != nil {
 		h.Log.Error("insert event", "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)

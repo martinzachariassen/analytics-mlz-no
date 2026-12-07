@@ -366,11 +366,11 @@ func limit(client, peer *httpx.RateLimiter, proxyHops int, next http.Handler) ht
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ip := httpx.ClientIP(r, proxyHops)
 		peerIP := httpx.PeerIP(r, proxyHops)
-		if peerIP != ip && !peer.Allow(peerIP) {
+		if peerIP != ip && !peer.Allow(httpx.RateKey(peerIP)) {
 			httpx.Error(w, http.StatusTooManyRequests, "too many requests")
 			return
 		}
-		if !client.Allow(ip) {
+		if !client.Allow(httpx.RateKey(ip)) {
 			httpx.Error(w, http.StatusTooManyRequests, "too many requests")
 			return
 		}

@@ -1,4 +1,4 @@
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 
 import {
   Dialog,
@@ -8,7 +8,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
-import { isTyping, SHORTCUTS } from "@/lib/keys"
+import {
+  ignoresSingleKey,
+  SHORTCUTS,
+  setSingleKeys,
+  singleKeysOn,
+} from "@/lib/keys"
 
 const GROUPS = [...new Set(SHORTCUTS.map((s) => s.group))]
 
@@ -16,8 +21,7 @@ const GROUPS = [...new Set(SHORTCUTS.map((s) => s.group))]
 export function useShortcutsKey(open: () => void) {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key !== "?" || e.metaKey || e.ctrlKey || e.altKey || isTyping(e))
-        return
+      if (e.key !== "?" || ignoresSingleKey(e)) return
       e.preventDefault()
       open()
     }
@@ -67,7 +71,26 @@ export function ShortcutsDialog({
             </section>
           ))}
         </div>
+        <SingleKeysToggle />
       </DialogContent>
     </Dialog>
+  )
+}
+
+function SingleKeysToggle() {
+  const [on, setOn] = useState(singleKeysOn)
+  return (
+    <label className="flex items-center gap-2 border-t pt-4 text-[13px]">
+      <input
+        type="checkbox"
+        checked={on}
+        onChange={(e) => {
+          setSingleKeys(e.target.checked)
+          setOn(e.target.checked)
+        }}
+        className="size-4 accent-violet"
+      />
+      Use single-key shortcuts
+    </label>
   )
 }

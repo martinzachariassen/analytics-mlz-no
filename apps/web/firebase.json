@@ -7,7 +7,7 @@
         "source": "/api/**",
         "run": { "serviceId": "analytics", "region": "europe-north1" }
       },
-      { "source": "**", "destination": "/index.html" }
+      { "source": "!/@(assets|fonts)/**", "destination": "/index.html" }
     ],
     "headers": [
       {

@@ -192,7 +192,9 @@ function GeneralForm({
             />
           </div>
           {update.isError && (
-            <p className="text-sm text-destructive">{update.error.message}</p>
+            <p role="alert" className="text-sm text-destructive">
+              {update.error.message}
+            </p>
           )}
         </CardContent>
         <CardFooter>

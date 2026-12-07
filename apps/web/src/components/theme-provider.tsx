@@ -1,6 +1,6 @@
 import * as React from "react"
 import { withCrossFade } from "@/lib/cross-fade"
-import { isTyping } from "@/lib/keys"
+import { ignoresSingleKey } from "@/lib/keys"
 import { hasLandingPage } from "@/lib/landing-page"
 
 type Theme = "dark" | "light" | "system"
@@ -188,11 +188,7 @@ export function ThemeProvider({
         return
       }
 
-      if (event.metaKey || event.ctrlKey || event.altKey) {
-        return
-      }
-
-      if (isTyping(event)) {
+      if (ignoresSingleKey(event)) {
         return
       }
 

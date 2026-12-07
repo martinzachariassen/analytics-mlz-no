@@ -4,7 +4,7 @@ All notable changes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/). [Versioning](docs/versioning.md) says what that covers.
 
-## [1.0.0] - Unreleased
+## [1.0.0] - 2026-12-07
 
 The first public release: cookie-free web analytics you can host yourself, as one Go binary and one
 SQLite file.

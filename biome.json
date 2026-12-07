@@ -8,10 +8,13 @@
   "files": {
     "includes": [
       "apps/web/src/**",
+      "apps/web/e2e/**",
       "apps/web/*.ts",
+      "apps/web/*.mjs",
       "apps/web/scripts/**",
       "apps/web/*.json",
       "apps/tracker/src/**",
+      "apps/tracker/*.ts",
       "apps/tracker/*.mjs",
       "apps/tracker/*.json",
       "biome.json",

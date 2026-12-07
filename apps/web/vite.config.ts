@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
@@ -69,6 +70,21 @@ function landingPage(setting = ""): Plugin {
   }
 }
 
+type HeaderRule = {
+  source?: string
+  headers: { key: string; value: string }[]
+}
+
+/** What Firebase Hosting sends with every page, the Content-Security-Policy included. */
+function productionHeaders(): Record<string, string> {
+  const path = resolve(import.meta.dirname, "firebase.json")
+  const rules: HeaderRule[] = JSON.parse(readFileSync(path, "utf8")).hosting
+    .headers
+  const everyPage = rules.find((rule) => rule.source === "**")
+  if (!everyPage) throw new Error("firebase.json has no headers for **")
+  return Object.fromEntries(everyPage.headers.map((h) => [h.key, h.value]))
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
@@ -89,6 +105,8 @@ export default defineConfig({
       },
     },
   },
+  // The end-to-end tests run against the preview, so they meet the policy production has.
+  preview: { headers: productionHeaders() },
   resolve: {
     alias: {
       "@": resolve(import.meta.dirname, "./src"),

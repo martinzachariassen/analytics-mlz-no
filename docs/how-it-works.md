@@ -335,7 +335,7 @@ text. An IPv6 address counts as its whole /64 network, which one customer can mo
 in-memory cache that also remembers unknown ids for a minute, so junk ids do not reach the
 database. Rejections are logged with the reason, the status, the Origin's hostname and the site
 id, never the IP address or user agent; floods log at `DEBUG`. Spam that got through can be
-removed afterwards with `analytics events purge` (see the [CLI reference](reference/cli.md#events-purge)).
+removed afterwards in the site's settings or with `analytics events purge` (see the [CLI reference](reference/cli.md#events-purge)).
 
 ## Dashboard sign-in
 

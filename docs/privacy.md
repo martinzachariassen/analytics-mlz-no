@@ -140,7 +140,7 @@ and just after midnight UTC. It also deletes expired dashboard sessions.
 | To delete | Do this |
 |---|---|
 | A whole site, its events and goals | **Site settings, Delete site** in the dashboard |
-| Events in a time range, optionally one path | `analytics events purge -site ID -from 2026-11-01 -to 2026-11-02 [-path /x]`, or `POST /api/sites/{id}/purge` ([API](reference/api.md#deleting-events)) |
+| Events in a time range, optionally one path | `analytics events purge -site ID -from 2026-11-01 -to 2026-11-02 [-path /x]`, Settings → Delete events in the dashboard, or `POST /api/sites/{id}/purge` ([API](reference/api.md#deleting-events)) |
 | Events older than N days | `RETENTION_DAYS` |
 
 Deletion is not instant everywhere: replicas and backups keep older copies until their own

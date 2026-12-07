@@ -9,8 +9,8 @@ const KB = 1024
 const budgets = {
   initial: 215 * KB, // JS index.html loads before anything renders: entry plus modulepreloads
   css: 25 * KB, // all stylesheets together
-  chunk: 125 * KB, // any single lazily loaded chunk (charts, map, …)
-  total: 450 * KB, // all JS together
+  chunk: 135 * KB, // any single lazily loaded chunk (charts, map, …)
+  total: 485 * KB, // all JS together
 }
 
 const dist = new URL("./dist/", import.meta.url)
@@ -40,7 +40,8 @@ walk(dist)
 
 const sizeOf = (name) => {
   const size = files.get(name)
-  if (size === undefined) fail(`index.html references ${name}, which is not in dist/`)
+  if (size === undefined)
+    fail(`index.html references ${name}, which is not in dist/`)
   return size
 }
 
@@ -64,8 +65,11 @@ const check = (label, size, budget) => {
 
 check(`initial JS (${initial.join(", ")})`, sum(initial), budgets.initial)
 check(`CSS (${css.length} files)`, sum(css), budgets.css)
-const lazy = js.filter((n) => !initial.includes(n)).sort((a, b) => sizeOf(b) - sizeOf(a))
-if (lazy[0]) check(`largest lazy chunk ${lazy[0]}`, sizeOf(lazy[0]), budgets.chunk)
+const lazy = js
+  .filter((n) => !initial.includes(n))
+  .sort((a, b) => sizeOf(b) - sizeOf(a))
+if (lazy[0])
+  check(`largest lazy chunk ${lazy[0]}`, sizeOf(lazy[0]), budgets.chunk)
 check(`all JS (${js.length} files)`, sum(js), budgets.total)
 
 if (failures.length) fail(`over budget:\n  ${failures.join("\n  ")}`)

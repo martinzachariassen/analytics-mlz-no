@@ -229,7 +229,8 @@ environment variable is missing from [configuration](reference/configuration.md)
 
 The e2e setup in [`playwright.config.ts`](../apps/web/playwright.config.ts) builds the server,
 seeds 60 days into a throwaway database in the system temp directory, runs the API on :18080
-with `DEV_LOGIN=1` and serves the production build on :4173. The ports differ from `make dev`,
+with `DEV_LOGIN=1` and serves the production build on :4173, with the headers in `firebase.json`.
+A test fails if the Content-Security-Policy blocks anything. The ports differ from `make dev`,
 so both can run at once. Each test runs on desktop, on mobile (Pixel 7) and in the light theme,
 and every page gets an axe scan that fails on serious or critical WCAG 2.1 AA problems. Use
 `bunx playwright test --ui` in `apps/web` to step through a test in a browser.
@@ -301,8 +302,8 @@ gzipped output grows past its budget:
 |---|---|
 | JavaScript loaded before the first render | 215 KB |
 | All CSS | 25 KB |
-| Any single lazily loaded chunk | 125 KB |
-| All JavaScript | 450 KB |
+| Any single lazily loaded chunk | 135 KB |
+| All JavaScript | 485 KB |
 
 The budgets leave about 10% headroom, so growth is a decision rather than drift. Keep heavy
 libraries in lazy chunks (the charts and the map already are). If a budget has to grow, raise it

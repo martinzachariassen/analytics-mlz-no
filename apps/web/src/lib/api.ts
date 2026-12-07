@@ -210,6 +210,15 @@ export const api = {
     }),
   deleteSite: (id: string) => request<void>(site(id), { method: "DELETE" }),
 
+  purgeEvents: (
+    id: string,
+    body: { from: string; to: string; path?: string }
+  ) =>
+    request<{ deleted: number }>(`${site(id)}/purge`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
   stats: (id: string, s: Scope, opts: { interval?: Interval } = {}) =>
     request<Stats>(`${site(id)}/stats?${query(s, opts)}`),
   breakdown: (

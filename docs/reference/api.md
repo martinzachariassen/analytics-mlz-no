@@ -456,7 +456,7 @@ user.
 
 `POST /api/sites/{id}/purge` deletes a site's events in a time window, for example after a burst
 of spam. It does the same as [`analytics events purge`](cli.md#events-purge), for hosts where you
-have no shell next to the database.
+have no shell next to the database. The dashboard has it under Settings, Delete events.
 
 ```json
 { "from": "2026-11-03T14:00:00Z", "to": "2026-11-03T15:00:00Z", "path": "/wp-login.php" }

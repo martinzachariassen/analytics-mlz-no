@@ -5,6 +5,7 @@ import { type FormEvent, type ReactNode, useState } from "react"
 import { useNavigate, useParams } from "react-router"
 import { toast } from "sonner"
 
+import { DeleteEvents } from "@/components/delete-events"
 import { ErrorNote } from "@/components/error-note"
 import { GoalsSettings } from "@/components/goals-settings"
 import { type NavSection, SectionNav } from "@/components/section-nav"
@@ -49,6 +50,7 @@ export function SettingsPage() {
   if (!demo) {
     sections.push(
       { id: "general", label: "General" },
+      { id: "events", label: "Delete events" },
       { id: "danger", label: "Delete site" }
     )
   }
@@ -101,7 +103,13 @@ export function SettingsPage() {
         )}
 
         {site.data && !demo && (
-          <Section id="danger" className="mt-6 border-t pt-8">
+          <Section id="events" className="mt-6 border-t pt-8">
+            <DeleteEvents key={site.data.id} siteId={site.data.id} />
+          </Section>
+        )}
+
+        {site.data && !demo && (
+          <Section id="danger">
             <DangerZone id={id} name={site.data.name} />
           </Section>
         )}

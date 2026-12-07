@@ -1,5 +1,7 @@
 import AxeBuilder from "@axe-core/playwright"
-import { expect, type Page, test } from "@playwright/test"
+import { expect, type Page } from "@playwright/test"
+
+import { test } from "./test.ts"
 
 /** Fails on serious and critical WCAG 2.1 AA violations on the current page. */
 async function expectAccessible(page: Page) {
@@ -53,6 +55,13 @@ async function openSite(page: Page, name: string) {
 test.describe("signed out", () => {
   test.use({ storageState: { cookies: [], origins: [] } })
 
+  test("pages carry production's Content-Security-Policy", async ({ page }) => {
+    const response = await page.goto("/")
+    expect(response?.headers()["content-security-policy"]).toContain(
+      "script-src 'self' 'sha256-"
+    )
+  })
+
   test("the sign-in page is accessible and not indexed", async ({ page }) => {
     await page.goto("/")
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible()
@@ -84,7 +93,9 @@ test.describe("signed out", () => {
     await page.goto("/")
     const html = page.locator("html")
     const before = await html.getAttribute("data-theme")
-    await page.getByRole("button", { name: /Switch to (light|dark) mode/ }).click()
+    await page
+      .getByRole("button", { name: /Switch to (light|dark) mode/ })
+      .click()
     await expect(html).not.toHaveAttribute("data-theme", before ?? "")
     await expectAccessible(page)
   })
@@ -134,8 +145,12 @@ test.describe("signed out", () => {
 
 test("the site list shows the demo sites", async ({ page }) => {
   await page.goto("/sites")
-  await expect(page.getByRole("link", { name: /Fjord Labs Blog/ })).toBeVisible()
-  await expect(page.getByRole("link", { name: /Fjord Labs Docs/ })).toBeVisible()
+  await expect(
+    page.getByRole("link", { name: /Fjord Labs Blog/ })
+  ).toBeVisible()
+  await expect(
+    page.getByRole("link", { name: /Fjord Labs Docs/ })
+  ).toBeVisible()
   await expectAccessible(page)
 })
 
@@ -191,9 +206,7 @@ for (const view of ["realtime", "sources", "locations", "devices", "events"]) {
 test("settings shows the tracking code", async ({ page }) => {
   const base = await openSite(page, "Fjord Labs Docs")
   await page.goto(`${base}/settings`)
-  await expect(
-    page.getByRole("navigation", { name: "Settings" })
-  ).toBeVisible()
+  await expect(page.getByRole("navigation", { name: "Settings" })).toBeVisible()
   await expect(page.getByText("Tracking code").first()).toBeVisible()
   await expect(page.locator("pre").first()).toContainText("data-site")
   await expectAccessible(page)
@@ -237,7 +250,9 @@ test("a report table exports the filtered rows as CSV", async ({ page }) => {
   const download = page.waitForEvent("download")
   await page.getByRole("link", { name: "Export pages as CSV" }).click()
   const file = await download
-  expect(file.suggestedFilename()).toMatch(/^localhost-path-\d{4}-\d{2}-\d{2}-\d{4}-\d{2}-\d{2}\.csv$/)
+  expect(file.suggestedFilename()).toMatch(
+    /^localhost-path-\d{4}-\d{2}-\d{2}-\d{4}-\d{2}-\d{2}\.csv$/
+  )
   const stream = await file.createReadStream()
   let csv = ""
   for await (const chunk of stream) csv += chunk
@@ -290,7 +305,9 @@ test("a new site waits for its first event, then moves on by itself", async ({
   await expect(page).toHaveURL(/\/sites\/[^/]+\?new=1$/)
   const status = page.getByRole("status").filter({ hasText: "Waiting" })
   await expect(status).toContainText("Site added. Waiting for the first event")
-  await expect(page.getByRole("heading", { name: `Install ${domain}` })).toBeVisible()
+  await expect(
+    page.getByRole("heading", { name: `Install ${domain}` })
+  ).toBeVisible()
   await expectAccessible(page)
   const siteId = new URL(page.url()).pathname.split("/")[2]!
 
@@ -378,7 +395,9 @@ test("the period, comparison and interval controls change the view", async ({
   await days.filter({ hasText: /^1$/ }).first().click()
   await days.filter({ hasText: /^3$/ }).first().click()
   await calendar.getByRole("button", { name: "Apply" }).click()
-  await expect(page).toHaveURL(/[?&]period=custom&from=\d{4}-\d{2}-01&to=\d{4}-\d{2}-03/)
+  await expect(page).toHaveURL(
+    /[?&]period=custom&from=\d{4}-\d{2}-01&to=\d{4}-\d{2}-03/
+  )
 
   // The comparison picker is there on phones too.
   await page.getByRole("combobox", { name: "Compare with" }).click()
@@ -417,7 +436,9 @@ test("the overview groups its reports and keeps card tabs in the URL", async ({
 test("the main chart exports its time series as CSV", async ({ page }) => {
   await openSite(page, "Fjord Labs Blog")
   const download = page.waitForEvent("download")
-  await page.getByRole("link", { name: "Export the time series as CSV" }).click()
+  await page
+    .getByRole("link", { name: "Export the time series as CSV" })
+    .click()
   const file = await download
   let csv = ""
   for await (const chunk of await file.createReadStream()) csv += chunk
@@ -443,7 +464,9 @@ test("a site can be renamed and deleted", async ({ page }, testInfo) => {
 
   await page.getByRole("button", { name: "Delete site" }).click()
   const confirm = page.getByRole("alertdialog")
-  await expect(confirm).toContainText(`Delete Renamed ${testInfo.project.name}?`)
+  await expect(confirm).toContainText(
+    `Delete Renamed ${testInfo.project.name}?`
+  )
   await expectAccessible(page)
   await confirm.getByRole("button", { name: "Delete" }).click()
   await expect(page).toHaveURL(/\/sites$/)
@@ -475,11 +498,14 @@ test("keyboard: shortcut help, ⌘K and theme", async ({ page }) => {
 
 test("the user menu switches the theme", async ({ page, isMobile }) => {
   await openSite(page, "Fjord Labs Blog")
-  if (isMobile) await page.getByRole("button", { name: "Toggle Sidebar" }).first().click()
+  if (isMobile)
+    await page.getByRole("button", { name: "Toggle Sidebar" }).first().click()
   const theme = await page.locator("html").getAttribute("data-theme")
   await page.getByRole("button", { name: /Local demo/ }).click()
   await page
-    .getByRole("menuitem", { name: theme === "dark" ? /Light mode/ : /Dark mode/ })
+    .getByRole("menuitem", {
+      name: theme === "dark" ? /Light mode/ : /Dark mode/,
+    })
     .click()
   await expect(page.locator("html")).toHaveAttribute(
     "data-theme",
@@ -512,7 +538,9 @@ test("the real tracking script records a page view and an event", async ({
   // The tracker stays quiet in automated browsers and headless user agents, which is right
   // for real sites; here it has to run.
   await page.addInitScript(() =>
-    Object.defineProperty(Navigator.prototype, "webdriver", { get: () => false })
+    Object.defineProperty(Navigator.prototype, "webdriver", {
+      get: () => false,
+    })
   )
   const sites = await (await page.request.get("/api/sites")).json()
   const blog = sites.find((s: { domain: string }) => s.domain === "localhost")

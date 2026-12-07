@@ -1,6 +1,12 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, render, screen, waitFor } from "@testing-library/react"
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { createMemoryRouter, RouterProvider } from "react-router"
 import { toast } from "sonner"
@@ -117,6 +123,53 @@ describe("SettingsPage", () => {
     expect(toast.success).toHaveBeenCalledWith("Deleted Blog")
   })
 
+  it("deletes events in a time window only after confirming", async () => {
+    const sent: unknown[] = []
+    renderSettings({
+      ...base,
+      "/api/sites/abc": site(),
+      "/api/sites/abc/purge": (init: RequestInit | undefined) => {
+        sent.push(JSON.parse(String(init?.body)))
+        return { deleted: 1234 }
+      },
+    })
+    const user = userEvent.setup()
+    const setTime = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } })
+    const open = await screen.findByRole("button", { name: "Delete events" })
+
+    setTime("From", "2026-11-03T15:00")
+    setTime("Until", "2026-11-03T14:00")
+    await user.click(open)
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "The end must be after the start."
+    )
+
+    setTime("Until", "2026-11-03T16:00")
+    await user.type(
+      screen.getByLabelText("Only this page (optional)"),
+      "/wp-login.php"
+    )
+    await user.click(open)
+    const dialog = screen.getByRole("alertdialog")
+    expect(dialog.textContent).toContain(
+      "on /wp-login.php from 3 Nov 2026, 15:00 until 3 Nov 2026, 16:00"
+    )
+    expect(sent).toEqual([])
+
+    await user.click(screen.getByRole("button", { name: "Delete" }))
+    await waitFor(() =>
+      expect(sent).toEqual([
+        {
+          from: new Date("2026-11-03T15:00").toISOString(),
+          to: new Date("2026-11-03T16:00").toISOString(),
+          path: "/wp-login.php",
+        },
+      ])
+    )
+    expect(toast.success).toHaveBeenCalledWith("Deleted 1,234 events")
+  })
+
   it("lists its sections and links to each one", async () => {
     const { router } = renderSettings({
       ...base,
@@ -126,7 +179,13 @@ describe("SettingsPage", () => {
     const links = Array.from(nav.querySelectorAll("a")).map(
       (a) => a.textContent
     )
-    expect(links).toEqual(["Tracking code", "Goals", "General", "Delete site"])
+    expect(links).toEqual([
+      "Tracking code",
+      "Goals",
+      "General",
+      "Delete events",
+      "Delete site",
+    ])
     expect(
       screen
         .getByRole("link", { name: "Tracking code" })
@@ -169,6 +228,7 @@ describe("SettingsPage", () => {
     expect(screen.queryByLabelText("Add a goal")).toBeNull()
     expect(screen.queryByRole("button", { name: /Remove goal/ })).toBeNull()
     expect(screen.queryByRole("button", { name: "Delete site" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Delete events" })).toBeNull()
     expect(screen.queryByLabelText("Name")).toBeNull()
   })
 })

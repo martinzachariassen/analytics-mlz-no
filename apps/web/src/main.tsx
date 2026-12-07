@@ -4,7 +4,7 @@ import {
   QueryClient,
   QueryClientProvider,
 } from "@tanstack/react-query"
-import { lazy, StrictMode } from "react"
+import { lazy, StrictMode, Suspense } from "react"
 import { createRoot } from "react-dom/client"
 import { createBrowserRouter, Navigate, RouterProvider } from "react-router"
 
@@ -16,10 +16,13 @@ import { ApiError, shouldRetry } from "@/lib/api"
 import { hasLandingPage } from "@/lib/landing-page"
 import { AppLayout } from "@/routes/app-layout"
 import { ErrorPage } from "@/routes/error-page"
-import { HomePage } from "@/routes/home"
 import { SignInPage } from "@/routes/sign-in"
 import { SitesPage } from "@/routes/sites"
 
+// Most self-hosted servers have no landing page, and a signed-in user never sees it.
+const HomePage = lazy(() =>
+  import("@/routes/home").then((m) => ({ default: m.HomePage }))
+)
 // Charts (Recharts) are the bulk of the bundle; load them only when needed.
 const SiteLayout = lazy(() =>
   import("@/routes/site/layout").then((m) => ({ default: m.SiteLayout }))
@@ -71,7 +74,13 @@ const router = createBrowserRouter([
   // Public: sign-in, and what this is. Signed-in visitors go on to /sites.
   {
     path: "/",
-    element: hasLandingPage() ? <HomePage /> : <SignInPage />,
+    element: hasLandingPage() ? (
+      <Suspense>
+        <HomePage />
+      </Suspense>
+    ) : (
+      <SignInPage />
+    ),
     errorElement: <ErrorPage />,
   },
   { path: "/login", element: <Navigate to="/" replace /> },

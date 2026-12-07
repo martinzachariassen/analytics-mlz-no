@@ -218,14 +218,24 @@ func TestMatchesFirebaseHosting(t *testing.T) {
 		}
 	}
 
+	// A missing file in an immutable folder is a 404, never the dashboard's HTML.
+	var folders []string
+	for _, dir := range immutable {
+		folders = append(folders, strings.TrimSuffix(dir, "/"))
+	}
+	everythingElse := "!/@(" + strings.Join(folders, "|") + ")/**"
+
 	h := Handler(dist, Options{})
 	for _, rw := range cfg.Hosting.Rewrites {
 		if rw.Destination == "" {
 			continue // the /api/** rewrite to Cloud Run; the server answers /api itself
 		}
 		path := strings.ReplaceAll(rw.Source, "**", "some/route")
-		if path == "some/route" {
+		if rw.Source == everythingElse {
 			path = "/some/route"
+		}
+		if !strings.HasPrefix(path, "/") {
+			t.Fatalf("firebase.json rewrites %q; want %q, so missing files in %v are a 404", rw.Source, everythingElse, immutable)
 		}
 		want := dist[strings.TrimPrefix(rw.Destination, "/")]
 		if want == nil {

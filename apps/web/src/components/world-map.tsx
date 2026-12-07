@@ -102,7 +102,7 @@ export function WorldMap({
               strokeWidth={0.5}
               className={
                 v && onSelect
-                  ? "cursor-pointer transition-opacity hover:opacity-80 focus:opacity-80 focus:outline-none"
+                  ? "cursor-pointer transition-opacity outline-none hover:opacity-80 focus-visible:[stroke:var(--fg)] focus-visible:[stroke-width:3]"
                   : undefined
               }
               tabIndex={v && onSelect ? 0 : undefined}

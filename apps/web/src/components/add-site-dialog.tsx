@@ -93,7 +93,9 @@ export function AddSiteDialog({ fromUrl = false }: { fromUrl?: boolean }) {
             />
           </div>
           {create.isError && (
-            <p className="text-sm text-destructive">{create.error.message}</p>
+            <p role="alert" className="text-sm text-destructive">
+              {create.error.message}
+            </p>
           )}
           <DialogFooter>
             <Button type="submit" disabled={create.isPending}>

@@ -6,7 +6,10 @@ import { afterEach, describe, expect, it } from "vitest"
 
 import { ShortcutsDialog, useShortcutsKey } from "@/components/shortcuts-dialog"
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  localStorage.clear()
+})
 
 function Host() {
   const [open, setOpen] = useState(false)
@@ -29,6 +32,23 @@ describe("ShortcutsDialog", () => {
     expect(dialog.textContent).toContain("Toggle the comparison")
     expect(dialog.textContent).toContain("Last 12 months")
     expect(screen.getByRole("region", { name: "Period" })).toBeTruthy()
+  })
+
+  it("can turn single keys off, and remembers it", async () => {
+    render(<Host />)
+    await userEvent.keyboard("?")
+    const toggle = await screen.findByRole("checkbox", {
+      name: "Use single-key shortcuts",
+    })
+    await userEvent.click(toggle)
+    await userEvent.keyboard("{Escape}")
+    await userEvent.keyboard("?")
+    expect(screen.queryByRole("dialog")).toBeNull()
+    cleanup()
+
+    render(<Host />)
+    await userEvent.keyboard("?")
+    expect(screen.queryByRole("dialog")).toBeNull()
   })
 
   it("does not open while typing", async () => {

@@ -12,6 +12,31 @@ export function isTyping(e: KeyboardEvent): boolean {
   )
 }
 
+const OFF_KEY = "mlz_single_keys_off"
+
+/** Whether single-key shortcuts are on. Speech input and shaky hands can press them by accident. */
+export function singleKeysOn(): boolean {
+  try {
+    return localStorage.getItem(OFF_KEY) === null
+  } catch {
+    return true
+  }
+}
+
+export function setSingleKeys(on: boolean) {
+  try {
+    if (on) localStorage.removeItem(OFF_KEY)
+    else localStorage.setItem(OFF_KEY, "1")
+  } catch {
+    // storage unavailable: they stay on
+  }
+}
+
+/** True when a key press is not a single-key shortcut: they are off, or it is part of something else. */
+export function ignoresSingleKey(e: KeyboardEvent): boolean {
+  return e.metaKey || e.ctrlKey || e.altKey || isTyping(e) || !singleKeysOn()
+}
+
 /** Single-key period shortcuts, in the order the period picker lists them. */
 export const PERIOD_KEYS: Record<Period, string> = {
   today: "T",

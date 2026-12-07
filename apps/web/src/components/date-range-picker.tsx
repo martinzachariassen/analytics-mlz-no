@@ -19,7 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import type { Compare, Interval } from "@/lib/api"
-import { isTyping, PERIOD_KEYS } from "@/lib/keys"
+import { ignoresSingleKey, PERIOD_KEYS } from "@/lib/keys"
 import {
   formatDay,
   formatRange,
@@ -47,7 +47,7 @@ export function useScopeShortcuts(sc: ScopeState) {
   const { setPeriod, setCompare, compare } = sc
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || isTyping(e)) return
+      if (e.repeat || ignoresSingleKey(e)) return
       const k = e.key.toUpperCase()
       if (k === "X") {
         setCompare(compare ? undefined : "previous")

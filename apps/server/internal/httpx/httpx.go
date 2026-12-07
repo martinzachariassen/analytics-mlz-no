@@ -63,6 +63,23 @@ func PeerIP(r *http.Request, proxyHops int) string {
 	return ip
 }
 
+// clientIPv6Bits is the prefix one IPv6 customer gets. Every address in it is theirs to use.
+const clientIPv6Bits = 64
+
+// RateKey is the rate limit key for an address from ClientIP or PeerIP: the address itself, or
+// the /64 network of an IPv6 address, so nobody gets a fresh limit by changing address within it.
+func RateKey(ip string) string {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil || addr.Is4() {
+		return ip
+	}
+	network, err := addr.Prefix(clientIPv6Bits)
+	if err != nil {
+		return ip
+	}
+	return network.String()
+}
+
 func forwardedFor(r *http.Request) []string {
 	var hops []string
 	for _, header := range r.Header.Values("X-Forwarded-For") {

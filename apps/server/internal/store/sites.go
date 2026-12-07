@@ -237,7 +237,7 @@ func (s *Store) GetSite(ctx context.Context, id string) (Site, error) {
 func (s *Store) getSite(ctx context.Context, id string) (Site, error) {
 	var site Site
 	var created int64
-	err := s.rdb.QueryRowContext(ctx,
+	err := s.lookups.QueryRowContext(ctx,
 		`SELECT id, name, domain, created_at FROM sites WHERE id = ?`, id).
 		Scan(&site.ID, &site.Name, &site.Domain, &created)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -378,8 +378,15 @@ func (s *Store) UpdateSite(ctx context.Context, id string, update SiteUpdate) (S
 	return s.getSite(ctx, id)
 }
 
-// DeleteSite removes a site and all its events.
+// DeleteSite removes a site and all its events. The events go first, in batches: left to the
+// cascade, a large site would hold the only writer for seconds and turn new events away.
 func (s *Store) DeleteSite(ctx context.Context, id string) error {
+	_, err := s.deleteInBatches(ctx,
+		`DELETE FROM events WHERE id IN (SELECT id FROM events WHERE site_id = ? LIMIT 5000)`, id)
+	if err != nil {
+		return err
+	}
+
 	res, err := s.db.ExecContext(ctx, `DELETE FROM sites WHERE id = ?`, id)
 	if err != nil {
 		return err

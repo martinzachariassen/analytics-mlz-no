@@ -331,7 +331,7 @@ flowchart TD
 | Write slots | 32, wait up to 2 seconds | More concurrent inserts would only queue on SQLite's lock. |
 
 Rate limiters key on parsed IP addresses (`httpx.ClientIP`, `httpx.PeerIP`), never on header
-text, and bound their own memory without a background goroutine. Site lookups go through a small
+text. An IPv6 address counts as its whole /64 network, which one customer can move around in. They bound their own memory without a background goroutine. Site lookups go through a small
 in-memory cache that also remembers unknown ids for a minute, so junk ids do not reach the
 database. Rejections are logged with the reason, the status, the Origin's hostname and the site
 id, never the IP address or user agent; floods log at `DEBUG`. Spam that got through can be
@@ -385,7 +385,7 @@ How it is protected, in [`internal/auth`](../apps/server/internal/auth/auth.go):
 
 `DEV_LOGIN=1` signs everyone in as `dev` for local development. The server refuses it unless
 `PUBLIC_URL` is on localhost and GitHub sign-in is off, and its sign-in routes answer only
-requests from the loopback interface. Setting up the GitHub OAuth app is in
+requests from the same machine, and none that a proxy has forwarded for someone else. Setting up the GitHub OAuth app is in
 [self-hosting](self-hosting.md#create-a-github-oauth-app).
 
 ## The Go packages
@@ -422,7 +422,8 @@ extra process in the container, a 2-second window where an event can be stored b
 replicated, and the rule of exactly one instance.
 
 **One writer.** The store has one write connection and a separate read-only pool of four, so a
-slow dashboard query never blocks an incoming event. The cost: writes queue, which is why there
+slow dashboard query never blocks an incoming event. A small pool of its own keeps site and session
+lookups and the health check quick while reports run. The cost: writes queue, which is why there
 are write slots and a server-wide limit.
 
 **A daily salted hash instead of cookies.** Nothing is stored on the visitor's device, no personal

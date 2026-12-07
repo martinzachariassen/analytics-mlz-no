@@ -111,7 +111,7 @@ tools and pass it with `-b "__session=<value>"`. Treat the value like a password
 | `GET` | `/api/auth/config` | `200 {"providers": ["github"], "public_url": "https://analytics.example.com", "signed_in": false}`. `providers` is `["github"]`, `["dev"]` with `DEV_LOGIN=1`, or `[]` when sign-in is off. The dashboard starts sign-in at `<public_url>/api/auth/<provider>/login`, so it also works when the dashboard was opened on another host name. `signed_in` says whether the request's session would be accepted (always `true` on the demo); the landing page reads it instead of calling `/api/auth/me`, whose `401` browsers log as an error. `demo_url`, `tracking` and `tracker_origin` are present when `DEMO_URL`, `TRACKER_SCRIPT_URL` and `TRACKER_ORIGIN` are set. |
 | `GET` | `/api/auth/github/login` | `302` to GitHub (OAuth with PKCE). Starting a sign-in ends any session the browser already has. A link from another site (`Sec-Fetch-Site: cross-site`) that arrives with a session goes to the dashboard instead, so it cannot sign you out. |
 | `GET` | `/api/auth/github/callback` | `302` to `PUBLIC_URL/` with a new session cookie, or to `PUBLIC_URL/?auth_error=<code>`. Register this URL in the GitHub OAuth app. |
-| `GET` | `/api/auth/dev/login`, `/api/auth/dev/callback` | Only with `DEV_LOGIN=1`: signs in as `dev` without a provider. `403` unless the connection comes from the same machine. |
+| `GET` | `/api/auth/dev/login`, `/api/auth/dev/callback` | Only with `DEV_LOGIN=1`: signs in as `dev` without a provider. `403` unless the request comes from the same machine, also when a proxy there forwards it. |
 | `GET` | `/api/auth/me` | `200 {"login": "octocat", "provider": "github"}`, or `401`. |
 | `POST` | `/api/auth/logout` | `204`. Deletes the session and clears the cookie. Subject to the cross-origin check. |
 
@@ -566,7 +566,7 @@ sign-in page carries a `noindex` tag there, and for the landing page the canonic
 
 | Limit | Value | Why |
 |---|---|---|
-| Events per client IP address | 10 per second, burst 30 | A real visitor sends a few events per page |
+| Events per client IP address (IPv6: per /64 network) | 10 per second, burst 30 | A real visitor sends a few events per page |
 | Events per upstream address | 50 per second, burst 200 | Behind a proxy, a ceiling that a forged `X-Forwarded-For` cannot get around |
 | Events per visitor and site | 1 per second, burst 60; the excess gets `202` and is dropped | A script replaying one visitor cannot inflate the counts |
 | Events from all clients | `INGEST_RATE_LIMIT` per second, burst twice that | Protects the single SQLite writer; see [configuration](configuration.md#limits) |

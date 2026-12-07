@@ -1,0 +1,49 @@
+# Changelog
+
+All notable changes are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/). [Versioning](docs/versioning.md) says what that covers.
+
+## [1.0.0] - 2026-12-07
+
+The first public release: cookie-free web analytics you can host yourself, as one Go binary and one
+SQLite file.
+
+### Counting
+
+- A tracking script of about 1.1 KB gzipped that sets no cookies and stores nothing in the browser.
+  It counts page views, single-page-app navigation, outbound links and custom events. See
+  [tracking](docs/tracking.md).
+- Unique visitors, counted with a hash whose salt is replaced every day, so nobody is followed from
+  one day to the next.
+- No IP address, user agent, query string or referrer path is stored. [Privacy](docs/privacy.md)
+  lists every field.
+- Bots are filtered out, and rate limits and a database size cap keep the server up under a flood.
+
+### Dashboard
+
+- Visitors, visits, page views, bounce rate and visit duration, compared with the previous period or
+  the year before.
+- Reports by page, source, campaign, country, browser, OS, device and event. Any row can filter the
+  whole dashboard.
+- Realtime, goals with conversion rates, an active-hours heatmap and a visitor map.
+- CSV export, keyboard shortcuts, light and dark themes, and a layout that works on phones.
+- Sign-in with GitHub, for the accounts you list.
+
+### Running it
+
+- A Docker image for amd64 and arm64, a Compose file, and binaries for Linux and macOS. See
+  [self-hosting](docs/self-hosting.md).
+- Continuous backup to object storage with [Litestream](https://litestream.io).
+- Commands to add sites, purge spam, sign users out and check a database. See the
+  [CLI reference](docs/reference/cli.md).
+- A public, read-only demo mode (`DEMO=1`) and an optional landing page (`LANDING_PAGE=1`).
+- A reference deployment on Google Cloud in Terraform. See [deploy/gcp](deploy/gcp/README.md).
+
+### Security
+
+- The container runs as an unprivileged user on a read-only file system.
+- The image carries an SBOM, and the image and the binaries carry signed build provenance.
+- Report vulnerabilities privately, as described in the [security policy](.github/SECURITY.md).
+
+[1.0.0]: https://github.com/martinzachariassen/analytics-mlz-no/releases/tag/v1.0.0

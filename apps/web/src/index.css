@@ -1,0 +1,510 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+/* mlz brand: only the "mlz." wordmark face, the dark variant selector and the
+   token names come from here. The colours are redefined below. */
+@import "./styles/mlz-brand.css";
+/* Typefaces: Geist for everything (UI, body, headlines, numbers), Geist Mono
+   for code. Self-hosted via Fontsource, so no third-party requests. */
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+/* Design tokens, dark first. The UI is greyscale (mlz.no's hue 265); colour
+   means data. The one accent, mlz violet, is the main data colour and the
+   brand, so it also marks focus, selection and the wordmark, never other UI
+   states. Roles and rules: docs/development.md, "Colours". shadcn/ui components
+   read the names in @theme; note that shadcn's "accent" is a neutral hover
+   tint, the violet is `violet` (fills) and `accent-deep` (text, lines). */
+@theme inline {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-sans);
+  --font-mono:
+    "Geist Mono Variable", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --font-heading: var(--font-sans);
+
+  /* Landing page copy: the dashboard's 13 px is for dense data, not for reading. */
+  --text-copy: 0.9375rem;
+  --text-copy--line-height: 1.6;
+  --text-lede: 1.0625rem;
+  --text-lede--line-height: 1.6;
+
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border-strong: var(--border-strong);
+  --color-positive: var(--positive);
+  --color-negative: var(--negative);
+  --color-violet: var(--accent);
+  --color-tint: var(--tint);
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
+  --color-series-3: var(--series-3);
+  --color-series-4: var(--series-4);
+  --color-series-5: var(--series-5);
+
+  --color-sidebar-ring: var(--ring);
+  --color-sidebar-border: var(--border);
+  --color-sidebar-accent-foreground: var(--fg);
+  --color-sidebar-accent: var(--ui-accent);
+  --color-sidebar-primary-foreground: var(--bg);
+  --color-sidebar-primary: var(--fg);
+  --color-sidebar-foreground: var(--fg-secondary);
+  --color-sidebar: var(--bg);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-ring: var(--ring);
+  --color-input: var(--border);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--fg);
+  --color-accent: var(--ui-accent);
+  --color-muted-foreground: var(--fg-muted);
+  --color-muted: var(--ui-muted);
+  --color-secondary-foreground: var(--fg);
+  --color-secondary: var(--ui-muted);
+  --color-primary-foreground: var(--bg);
+  --color-primary: var(--fg);
+  --color-popover-foreground: var(--fg);
+  --color-popover: var(--surface);
+  --color-card-foreground: var(--fg);
+  --color-card: var(--surface);
+  --color-foreground: var(--fg);
+  --color-background: var(--bg);
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --radius-2xl: 12px;
+  --radius-3xl: 12px;
+  --radius-4xl: 12px;
+}
+
+/* Light. */
+:root {
+  --bg: oklch(0.985 0.003 265);
+  --surface: oklch(1 0 0);
+  --surface-2: oklch(0.965 0.004 265);
+  --fg: oklch(0.2 0.008 265);
+  --fg-secondary: oklch(0.42 0.01 265);
+  /* Muted text, deltas and their 12% tints must reach WCAG AA (4.5:1) on the
+     accent-tinted list bars too; the e2e axe checks (apps/web/e2e) enforce it. */
+  --fg-muted: oklch(0.5 0.012 265);
+  --border: oklch(0.915 0.005 265);
+  --border-strong: oklch(0.86 0.007 265);
+  --accent: #6b62bf;
+  --accent-deep: #4d4496;
+  --positive: oklch(0.48 0.13 152);
+  --negative: oklch(0.52 0.15 25);
+  /* Categorical series: violet, gold, teal, coral, sky. Fixed order, validated
+     for colour vision deficiency on white (docs/development.md, "Colours"). Gold
+     is under 3:1 on white, so charts with it carry a legend and a table. */
+  --series-1: var(--accent);
+  --series-2: #dca443;
+  --series-3: #309d8b;
+  --series-4: #d3694f;
+  --series-5: #3d98c7;
+  --shadow-pop:
+    0 1px 2px oklch(0 0 0 / 0.06), 0 8px 24px -6px oklch(0 0 0 / 0.12);
+  color-scheme: light;
+}
+
+/* Dark: the default (see theme-provider). Validated on --surface. */
+[data-theme="dark"] {
+  /* Lifted off black and with text a touch below white, so nothing glows. */
+  --bg: oklch(0.16 0.006 265);
+  --surface: oklch(0.195 0.007 265);
+  --surface-2: oklch(0.232 0.008 265);
+  --fg: oklch(0.95 0.004 265);
+  --fg-secondary: oklch(0.8 0.008 265);
+  /* Muted labels also sit on the accent-tinted bars of lists (WCAG AA 4.5:1). */
+  --fg-muted: oklch(0.68 0.012 265);
+  --border: oklch(0.275 0.009 265);
+  --border-strong: oklch(0.35 0.01 265);
+  --accent: #8c84eb;
+  --accent-deep: #b0adfb;
+  --positive: oklch(0.76 0.13 155);
+  --negative: oklch(0.72 0.13 25);
+  --series-1: var(--accent);
+  --series-2: #b7852a;
+  --series-3: #1ea28f;
+  --series-4: #d37158;
+  --series-5: #439ccc;
+  --shadow-pop:
+    0 0 0 1px oklch(1 0 0 / 0.04), 0 12px 32px -8px oklch(0 0 0 / 0.6);
+  color-scheme: dark;
+}
+
+:root,
+[data-theme="dark"] {
+  --ui-muted: color-mix(in oklch, var(--fg) 5%, transparent);
+  --ui-accent: color-mix(in oklch, var(--fg) 7%, transparent);
+  --ring: var(--accent);
+  --destructive: var(--negative);
+  /* Charts: the main series in the accent, the comparison quiet. */
+  --chart-1: var(--series-1);
+  --chart-2: var(--fg-muted);
+  --chart-fill: var(--accent);
+  --grid: color-mix(in oklch, var(--border) 70%, transparent);
+  --radius: 8px;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  /* Motion, one set for the whole landing page: docs/plans/landing-page.md. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-fast: 150ms;
+  --motion-base: 240ms;
+  --motion-enter: 560ms;
+  --motion-distance: 14px;
+  --motion-stagger: 80ms;
+}
+
+/* The landing page wears the mlz.no brand colours (v2.0.0, brand.json in
+   martinzachariassen/mlz-no): warm paper and ink, one violet as a detail,
+   --tint for panels. Its type stays the dashboard's Geist. The dashboard keeps its own palette above, because its
+   series colours are validated against those surfaces. */
+.landing {
+  interpolate-size: allow-keywords;
+  --bg: #f4f2ee;
+  --surface: #faf8f4;
+  --surface-2: color-mix(in oklch, var(--fg) 5%, var(--surface));
+  --fg: #14130f;
+  --fg-secondary: #44413a;
+  --fg-muted: #6b675d;
+  --border: #d9d5cb;
+  --border-strong: color-mix(in oklch, var(--fg) 30%, var(--bg));
+  --tint: #e4e0f7;
+  --accent: #4d4691;
+  --accent-deep: #4d4691;
+}
+[data-theme="dark"] .landing {
+  --bg: #121214;
+  --surface: #18181b;
+  --fg: #eceae4;
+  --fg-secondary: #b9b6ad;
+  --fg-muted: #8d8a82;
+  --border: #2c2c30;
+  --tint: #25223f;
+  --accent: #a29aff;
+  --accent-deep: #a29aff;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+    font-size: 13px;
+    line-height: 1.5;
+    font-feature-settings: "cv11" 1;
+    transition:
+      background-color 0.2s var(--ease),
+      color 0.2s var(--ease);
+  }
+  ::selection {
+    background: color-mix(in oklch, var(--accent) 30%, transparent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-delay: 0ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* shadcn components, restyled from the outside so the generated files stay
+   untouched. */
+@layer components {
+  [data-slot="button"] {
+    transition:
+      background-color 0.15s var(--ease),
+      border-color 0.15s var(--ease),
+      color 0.15s var(--ease);
+  }
+  [data-slot="button"][data-variant="outline"] {
+    background: var(--surface);
+    border-color: var(--border-strong);
+  }
+  @media (hover: hover) {
+    [data-slot="button"][data-variant="outline"]:hover {
+      background: var(--surface-2);
+    }
+  }
+  [data-slot="card"] {
+    --card-spacing: 1.25rem;
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--border);
+  }
+  [data-slot="dialog-content"],
+  [data-slot="alert-dialog-content"],
+  [data-slot="popover-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="select-content"],
+  [data-slot="hover-card-content"] {
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--shadow-pop);
+  }
+  [data-slot="sheet-content"] {
+    background: var(--bg);
+  }
+  [data-slot="input"],
+  [data-slot="select-trigger"] {
+    background: var(--surface);
+  }
+  [data-slot="table-head"] {
+    height: 2.25rem;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--fg-muted);
+  }
+}
+
+@layer utilities {
+  /* Small labels: quiet sans. */
+  .eyebrow {
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.2;
+    color: var(--fg-muted);
+  }
+  /* Headlines: Geist, semibold and tightly tracked. */
+  .display {
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+  }
+  /* Headline numbers. */
+  .figure {
+    font-weight: 600;
+    letter-spacing: -0.035em;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  /* The "mlz." wordmark keeps the brand face. */
+  .font-brand {
+    font-family: var(--font-brand);
+  }
+  .tnum {
+    font-variant-numeric: tabular-nums;
+  }
+  /* Subtle hover for cards that are links. */
+  .hover-lift {
+    transition:
+      border-color 0.2s var(--ease),
+      background-color 0.2s var(--ease);
+  }
+  @media (hover: hover) {
+    .hover-lift:hover {
+      border-color: var(--border-strong);
+      background-color: var(--surface-2);
+    }
+  }
+  /* One word per headline in the brand violet. */
+  .landing .display em {
+    font-style: normal;
+    color: var(--accent-deep);
+  }
+  /* Buttons answer with colour only: a button that moves on hover moves what is around it
+     under the pointer. */
+  .landing [data-slot="button"][data-size="lg"] {
+    height: 2.75rem;
+    gap: 0.5rem;
+    padding-inline: 1.25rem;
+    border-radius: var(--radius-md);
+    font-size: 0.9375rem;
+  }
+  .landing [data-slot="button"]:not([data-variant="ghost"]) {
+    translate: none;
+    transition-property: background-color, border-color, color;
+    transition-duration: var(--motion-fast);
+    transition-timing-function: var(--ease);
+  }
+  .landing [data-slot="button"][data-variant="outline"] {
+    border-color: var(--border-strong);
+    background: var(--surface);
+  }
+  @media (hover: hover) {
+    .landing [data-slot="button"][data-variant="default"]:hover {
+      background: var(--accent-deep);
+      color: var(--bg);
+    }
+    .landing [data-slot="button"][data-variant="outline"]:hover {
+      border-color: var(--fg);
+      background: var(--surface);
+    }
+  }
+  .landing [data-slot="button"] .button-arrow {
+    transition: translate var(--motion-fast) var(--ease);
+  }
+  @media (hover: hover) {
+    .landing [data-slot="button"]:hover .button-arrow {
+      translate: 2px 0;
+    }
+  }
+  /* Text links: an underline that grows in. */
+  .landing .link {
+    text-decoration-line: underline;
+    text-decoration-color: transparent;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 5px;
+    transition:
+      color var(--motion-fast) var(--ease),
+      text-decoration-color var(--motion-fast) var(--ease);
+  }
+  @media (hover: hover) {
+    .landing .link:hover {
+      color: var(--fg);
+      text-decoration-color: currentColor;
+    }
+  }
+  /* Cards with a link: the whole card answers the pointer. */
+  .landing .card-link {
+    transition:
+      background-color var(--motion-fast) var(--ease),
+      border-color var(--motion-fast) var(--ease);
+  }
+  @media (hover: hover) {
+    .landing .card-link:has(a:hover) {
+      background-color: var(--surface-2);
+    }
+    .landing .card-link:has(a:hover) .card-arrow {
+      translate: 2px 0;
+    }
+  }
+  .landing .card-arrow {
+    transition: translate var(--motion-fast) var(--ease);
+  }
+  .landing-grid {
+    background-image:
+      linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 56px 56px;
+    mask-image: radial-gradient(
+      ellipse 80% 70% at 50% 0%,
+      #000 25%,
+      transparent 75%
+    );
+  }
+  /* Hero entrance, staggered with --i. The headline and the dashboard picture only move: they
+     are the largest things on the first screen, and hiding them would hold back their first
+     paint. */
+  .rise {
+    animation: landing-enter var(--motion-enter) var(--ease-out) both;
+    animation-delay: calc(var(--i, 0) * var(--motion-stagger));
+  }
+  .rise-slide {
+    animation: landing-slide var(--motion-enter) var(--ease-out) both;
+  }
+  /* Scroll reveals (useReveal). Content is hidden only once the hook has started, so it is
+     never lost to a missing script or observer. A group staggers its children. */
+  .landing [data-reveal][data-revealed]:not([data-reveal="group"]),
+  .landing [data-reveal="group"][data-revealed] > * {
+    animation: landing-enter var(--motion-enter) var(--ease-out) both;
+    animation-delay: calc(var(--i, 0) * var(--motion-stagger));
+  }
+  /* Screen only: a printout shows what has not been scrolled to yet. */
+  @media screen {
+    .landing[data-motion="ready"]
+      [data-reveal]:not([data-reveal="group"], [data-revealed]),
+    .landing[data-motion="ready"]
+      [data-reveal="group"]:not([data-revealed])
+      > * {
+      opacity: 0;
+    }
+  }
+  .landing [data-reveal="group"] > :nth-child(2) {
+    --i: 1;
+  }
+  .landing [data-reveal="group"] > :nth-child(3) {
+    --i: 2;
+  }
+  .landing [data-reveal="group"] > :nth-child(4) {
+    --i: 3;
+  }
+  .landing [data-reveal="group"] > :nth-child(n + 5) {
+    --i: 4;
+  }
+  /* A strike-through drawn left to right once its reveal starts: what the server receives
+     and throws away, and the salts it deletes. A background, not a line-through, so it can
+     grow, and so it follows text that wraps (with box-decoration-clone). */
+  .landing .strike {
+    color: var(--fg-muted);
+    background:
+      linear-gradient(currentColor, currentColor) no-repeat 0 55% / 100% 1px;
+  }
+  .landing [data-revealed] .strike {
+    transition: background-size var(--motion-enter) var(--ease-out);
+    transition-delay: calc(300ms + var(--strike, 0) * var(--motion-stagger));
+  }
+  @media screen {
+    .landing[data-motion="ready"] [data-reveal]:not([data-revealed]) .strike {
+      background-size: 0% 1px;
+    }
+  }
+  /* FAQ: opens and closes in browsers that can animate <details>; elsewhere it snaps. */
+  .landing details::details-content {
+    block-size: 0;
+    overflow-y: clip;
+    transition:
+      block-size var(--motion-base) var(--ease),
+      content-visibility var(--motion-base) allow-discrete;
+  }
+  .landing details[open]::details-content {
+    block-size: auto;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.landing) {
+    scroll-behavior: smooth;
+  }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--motion-base);
+}
+
+@keyframes landing-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-distance));
+  }
+}
+
+@keyframes landing-slide {
+  from {
+    transform: translateY(var(--motion-distance));
+  }
+}
+
+/* shadcn fades the label to 70%, which falls under 4.5:1 in the light theme. */
+[data-slot="sidebar-group-label"] {
+  color: var(--fg-muted);
+}
+[data-slot="card-title"] {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+[data-slot="dialog-title"],
+[data-slot="alert-dialog-title"],
+[data-slot="sheet-title"] {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+[data-slot="card-footer"] {
+  background: transparent;
+}

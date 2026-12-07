@@ -1,0 +1,52 @@
+# Go
+/bin/
+*.test
+*.out
+
+# Data
+*.db
+*.db-shm
+*.db-wal
+*.mmdb
+/data/
+
+# Node / Bun
+node_modules/
+dist/
+*.log
+# The dashboard build, copied in for embedding by `make embed-web` and the Dockerfile
+/apps/server/internal/web/static/*
+!/apps/server/internal/web/static/.gitkeep
+
+# Firebase CLI cache
+.firebase/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+# Local copy of deploy/gcp/terraform/bootstrap/backend.tf.example (the bucket does not exist on a first run)
+deploy/gcp/terraform/bootstrap/backend.tf
+*.tfvars
+!*.tfvars.example
+tfplan
+*.tfplan
+
+# Env / OS
+.env
+.env.*
+!.env.example
+.DS_Store
+.claude/settings.local.json
+.storecode/
+
+# Playwright
+apps/web/e2e/.auth/
+apps/web/test-results/
+apps/web/playwright-report/
+
+# Credentials file written by google-github-actions/auth in the Deploy workflow
+gha-creds-*.json
+
+# The go command writes it in workspace mode; the Docker build and CI use apps/server/go.sum
+go.work.sum

@@ -1,0 +1,61 @@
+package main
+
+import (
+	"context"
+	"log/slog"
+	"time"
+
+	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/store"
+)
+
+// maintenanceLoop runs maintain at startup, every hour and just after each UTC midnight, so
+// the previous day's visitor salt is deleted when the day ends even if no event arrives.
+func maintenanceLoop(ctx context.Context, st *store.Store, retentionDays int, log *slog.Logger) {
+	for {
+		maintain(ctx, st, retentionDays, time.Now(), log)
+		timer := time.NewTimer(untilNextRun(time.Now()))
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+	}
+}
+
+// untilNextRun is the time until the next hour or the next UTC midnight, whichever comes
+// first, plus a second so the run lands on the new day.
+func untilNextRun(now time.Time) time.Duration {
+	utc := now.UTC()
+	justAfterMidnight := time.Date(utc.Year(), utc.Month(), utc.Day()+1, 0, 0, 1, 0, time.UTC)
+	return min(time.Hour, justAfterMidnight.Sub(utc))
+}
+
+// maintain rotates the visitor salt to today's (deleting older ones), deletes expired
+// dashboard sign-in sessions and, with retentionDays > 0, events older than that. Failures are logged and
+// retried on the next run.
+func maintain(ctx context.Context, st *store.Store, retentionDays int, now time.Time, log *slog.Logger) {
+	today := now.UTC().Format(time.DateOnly)
+	_, err := st.SaltForDay(ctx, today)
+	if err != nil {
+		log.Error("salt rotation", "err", err)
+	}
+
+	err = st.DeleteExpiredSessions(ctx, now)
+	if err != nil {
+		log.Error("expired session cleanup", "err", err)
+	}
+
+	if retentionDays <= 0 {
+		return
+	}
+	cutoff := now.AddDate(0, 0, -retentionDays)
+	deleted, err := st.DeleteEventsBefore(ctx, cutoff)
+	if err != nil {
+		log.Error("retention cleanup", "err", err)
+		return
+	}
+	if deleted > 0 {
+		log.Info("retention cleanup", "deleted", deleted)
+	}
+}

@@ -1,0 +1,5 @@
+# Only the landing page at / may be indexed: every other page answers with
+# X-Robots-Tag: noindex, and the dashboard is behind sign-in. Crawlers may fetch the scripts and
+# styles the landing page needs. Crawler rules do not affect tracking.
+User-agent: *
+Disallow: /api/

@@ -1,0 +1,216 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call: # reused by release.yml as a gate before publishing
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Every job runs scripts/verify.sh with one group, so CI and `make verify` check the same things
+# with the same tool versions (mise.toml). Actions are pinned to commits; Dependabot bumps them.
+# Job names are the required checks in scripts/github-settings.sh: rename both together.
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install the pinned tools (mise)
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - name: Install JavaScript packages
+        run: bun install --frozen-lockfile
+      - name: Biome and gofmt
+        run: ./scripts/verify.sh lint
+
+  go:
+    name: Go tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install the pinned tools (mise)
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - name: Vet, test with the race detector, golangci-lint
+        run: ./scripts/verify.sh go
+
+  docs:
+    name: Docs links
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # Relative links and #anchors only (--offline), so the job never fails on a flaky website.
+      - name: Check links and anchors in every Markdown file
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          args: --offline --include-fragments --no-progress '**/*.md'
+          fail: true
+
+  tracker:
+    name: Tracker
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install the pinned tools (mise)
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - name: Install JavaScript packages
+        run: bun install --frozen-lockfile
+      - name: Types, tests, committed script.js is fresh, 1100 B gzip budget
+        run: ./scripts/verify.sh tracker
+
+  web:
+    name: Dashboard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install the pinned tools (mise)
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - name: Install JavaScript packages
+        run: bun install --frozen-lockfile
+      - name: Types, unit and component tests, build, size budgets
+        run: ./scripts/verify.sh web
+
+  e2e:
+    name: Dashboard end-to-end
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install the pinned tools (mise)
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - name: Install JavaScript packages
+        run: bun install --frozen-lockfile
+      - name: Install Chromium for Playwright
+        run: cd apps/web && bunx playwright install --with-deps chromium
+      - name: Playwright and axe against a seeded server
+        run: ./scripts/verify.sh e2e
+      - name: Upload Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-traces
+          path: apps/web/test-results/
+          retention-days: 7
+
+  infra:
+    name: Infra lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install the pinned tools (mise)
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - name: Terraform fmt and validate, shellcheck, hadolint, actionlint
+        run: ./scripts/verify.sh infra
+
+  # Builds the image for both platforms (arm64 under QEMU), scans it, and proves that the
+  # Litestream restore and the standalone backup work end to end. Then builds and checks the
+  # public demo's image, which the Deploy workflow seeds and ships on every merge.
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Set up QEMU for arm64
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build (both platforms, not pushed)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/docker/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: false
+      - name: Build (host platform, loaded for the tests)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/docker/Dockerfile
+          load: true
+          tags: analytics-mlz-no:local
+      - name: Scan the image for known vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: analytics-mlz-no:local
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: HIGH,CRITICAL
+          trivyignores: deploy/docker/.trivyignore.yaml
+      - name: Install sqlite3 for the backup tests
+        run: sudo apt-get install -y --no-install-recommends sqlite3
+      - name: Litestream restore works
+        run: deploy/docker/test-restore.sh
+      - name: Standalone backup works
+        run: deploy/docker/test-backup.sh
+      - name: Time to seed the demo from
+        id: seeded
+        run: echo "at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+      - name: Build the demo (seeds its database)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/docker/Dockerfile
+          target: demo
+          build-args: SEEDED_AT=${{ steps.seeded.outputs.at }}
+          load: true
+          tags: analytics-mlz-no:demo
+      - name: The demo serves current, read-only data
+        run: deploy/docker/test-demo.sh
+
+  security:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install the pinned tools (mise)
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - name: Known vulnerabilities in Go dependencies and the standard library
+        working-directory: apps/server
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+      - name: Install JavaScript packages
+        run: bun install --frozen-lockfile
+      # Only what ships to users: production dependencies of the dashboard.
+      - name: Known vulnerabilities in the dashboard's production packages
+        working-directory: apps/web
+        run: bun audit --audit-level=high --prod

@@ -1,0 +1,153 @@
+name: Publish release
+
+# Publishes on a version tag: git tag v1.0.0 && git push origin v1.0.0
+# A tag with a suffix (v1.0.0-rc.1) is published as a pre-release and does not move `latest`.
+#
+# The image and the binaries carry a build provenance attestation (SLSA) signed by GitHub, and
+# the image an SBOM. Verify with `gh attestation verify oci://ghcr.io/... --owner martinzachariassen`
+# or `gh attestation verify analytics_v1.0.0_linux_amd64.tar.gz --owner martinzachariassen`.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
+  # Before anything is published, so a tag without a changelog section publishes nothing.
+  notes:
+    name: Release notes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Check that the changelog describes this version
+        run: scripts/release-notes.sh "$GITHUB_REF_NAME"
+
+  image:
+    name: Container image (GHCR)
+    needs: [ci, notes]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Set up QEMU for arm64
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image tags and labels from the version tag
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ !contains(github.ref_name, '-') }}
+            type=semver,pattern={{major}},enable=${{ !contains(github.ref_name, '-') }}
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
+      # The GeoIP file is the month before the tagged commit: always published (a release on the
+      # 1st cannot outrun DB-IP), and the same whenever this tag is rebuilt.
+      - name: Pick the GeoIP month
+        id: month
+        run: |
+          first="$(git log -1 --format=%cd --date=format:%Y-%m-01)"
+          echo "value=$(date -u -d "$first -1 month" +%Y-%m)" >> "$GITHUB_OUTPUT"
+      - name: Build and push the image (amd64, arm64) with SBOM
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/docker/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          build-args: |
+            VERSION=${{ github.ref_name }}
+            DBIP_MONTH=${{ steps.month.outputs.value }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          push: true
+          sbom: true
+          provenance: mode=max
+      - name: Attest the image's build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-name: ghcr.io/${{ github.repository }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+  release:
+    name: Binaries and GitHub release
+    needs: [ci, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install the pinned tools (mise)
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - name: Build the dashboard and embed it in the binaries
+        run: make embed-web
+      # Static binaries (pure Go, no CGO) with the dashboard. They contain no GeoIP database:
+      # set GEOIP_DB_PATH to a DB-IP Lite country .mmdb file to record countries.
+      - name: Build binaries
+        run: |
+          mkdir dist
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+            os=${target%/*}; arch=${target#*/}
+            name=analytics_${GITHUB_REF_NAME}_${os}_${arch}
+            mkdir "dist/$name"
+            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
+              -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" \
+              -o "dist/$name/analytics" ./apps/server/cmd/analytics
+            cp LICENSE README.md "dist/$name/"
+            tar -C dist -czf "dist/$name.tar.gz" "$name"
+            rm -r "dist/$name"
+          done
+          cd dist && sha256sum ./*.tar.gz > checksums.txt
+      - name: Attest the binaries' build provenance
+        id: provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: dist/*.tar.gz
+      # The same signed bundle as a release asset, for verifying without GitHub's attestation
+      # API (`gh attestation verify --bundle`) and for tools that look for *.intoto.jsonl, such as
+      # OpenSSF Scorecard's Signed-Releases check.
+      - name: Attach the provenance bundle
+        env:
+          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+        run: cp "$BUNDLE" "dist/analytics_${GITHUB_REF_NAME}.intoto.jsonl"
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          scripts/release-notes.sh "$GITHUB_REF_NAME" > notes.md
+          flags=""
+          case "$GITHUB_REF_NAME" in *-*) flags="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/checksums.txt dist/*.intoto.jsonl \
+            --title "$GITHUB_REF_NAME" --notes-file notes.md $flags

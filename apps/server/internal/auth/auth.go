@@ -420,18 +420,46 @@ func (s *Service) permit(login, providerID string) (allowed, pinned bool) {
 }
 
 // loopback wraps a handler so that, with LoopbackOnly, only requests from 127.0.0.1 or ::1
-// reach it. It looks at the TCP peer, never at forwarded headers.
+// reach it. The TCP peer must be this machine, and so must the Host and every address a proxy
+// names: a tunnel or reverse proxy on this machine connects from loopback too.
 func (s *Service) loopback(next http.HandlerFunc) http.HandlerFunc {
 	if !s.LoopbackOnly {
 		return next
 	}
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !isLoopback(r.RemoteAddr) {
+		if !fromThisMachine(r) {
 			httpx.Error(w, http.StatusForbidden, "development sign-in is only available from this machine")
 			return
 		}
 		next(w, r)
 	}
+}
+
+func fromThisMachine(r *http.Request) bool {
+	if !isLoopback(r.RemoteAddr) || !isLoopbackHost(r.Host) {
+		return false
+	}
+	if r.Header.Get("Forwarded") != "" {
+		return false
+	}
+	for _, header := range r.Header.Values("X-Forwarded-For") {
+		for _, hop := range strings.Split(header, ",") {
+			addr, err := netip.ParseAddr(strings.TrimSpace(hop))
+			if err != nil || !addr.Unmap().IsLoopback() {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func isLoopbackHost(host string) bool {
+	name := (&url.URL{Host: host}).Hostname()
+	if name == "localhost" {
+		return true
+	}
+	addr, err := netip.ParseAddr(name)
+	return err == nil && addr.IsLoopback()
 }
 
 func isLoopback(remoteAddr string) bool {

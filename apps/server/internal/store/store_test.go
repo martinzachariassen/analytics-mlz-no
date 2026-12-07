@@ -197,6 +197,28 @@ func TestDeleteSiteRemovesItsData(t *testing.T) {
 	}
 }
 
+func TestDeleteSiteDeletesMoreThanOneBatch(t *testing.T) {
+	ctx := context.Background()
+	st := openTemp(t)
+	site, err := st.CreateSite(ctx, "", "mlz.no")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = st.db.ExecContext(ctx,
+		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 12000)
+		 INSERT INTO events (site_id, ts, type, visitor_id, session_id) SELECT ?, i, 'pageview', i, i FROM n`, site.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.DeleteSite(ctx, site.ID); err != nil {
+		t.Fatal(err)
+	}
+	var left int
+	if err := st.db.QueryRow(`SELECT COUNT(*) FROM events`).Scan(&left); err != nil || left != 0 {
+		t.Fatalf("events left = %d, %v; want 0", left, err)
+	}
+}
+
 func TestSiteActivity(t *testing.T) {
 	ctx := context.Background()
 	st := openTemp(t)

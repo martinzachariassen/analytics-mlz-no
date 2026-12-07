@@ -501,18 +501,38 @@ func TestWriteSlotsFull(t *testing.T) {
 	}
 }
 
-func TestWriteSlotsCancelledRequestStoresNothing(t *testing.T) {
-	h, rec, site := setup(t)
+// leavingVisitor cancels the request once its body has been read, as closing the tab does.
+type leavingVisitor struct {
+	io.Reader
+	leave context.CancelFunc
+}
+
+func (v leavingVisitor) Read(p []byte) (int, error) {
+	n, err := v.Reader.Read(p)
+	if errors.Is(err, io.EOF) {
+		v.leave()
+	}
+	return n, err
+}
+
+func TestEventIsStoredWhenTheVisitorLeaves(t *testing.T) {
+	h, _, site := setup(t)
 	h.WriteSlots = make(chan struct{}, 1)
-	h.WriteSlots <- struct{}{}
-	req := httptest.NewRequest(http.MethodPost, "/api/event", strings.NewReader(`{"site":"`+site.ID+`","url":"https://example.com/"}`))
+	var logged bytes.Buffer
+	h.Log = slog.New(slog.NewTextHandler(&logged, nil))
+	ctx, cancel := context.WithCancel(context.Background())
+	body := leavingVisitor{strings.NewReader(`{"site":"` + site.ID + `","url":"https://example.com/"}`), cancel}
+	req := httptest.NewRequest(http.MethodPost, "/api/event", body).WithContext(ctx)
 	req.Header.Set("User-Agent", chromeUA)
 	req.Header.Set("Origin", "https://example.com")
-	ctx, cancel := context.WithTimeout(req.Context(), 50*time.Millisecond)
-	defer cancel()
-	h.ServeHTTP(httptest.NewRecorder(), req.WithContext(ctx))
-	if len(rec.events) != 0 {
-		t.Fatal("stored an event without a write slot")
+
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if ctx.Err() == nil {
+		t.Fatal("the request was not cancelled")
+	}
+	if w.Code != http.StatusAccepted || logged.Len() != 0 {
+		t.Fatalf("status = %d, log %q; want 202 and no log", w.Code, logged.String())
 	}
 }
 
@@ -556,6 +576,7 @@ func TestStoredEventWaitsForReplica(t *testing.T) {
 
 // The event is committed before the sync, so a failing or slow replica still gets a 202.
 func TestReplicaFailureStillAccepts(t *testing.T) {
+	t.Parallel() // waits out syncWait
 	h, rec, site := setup(t)
 	h.Replica = &fakeReplica{rec: rec, err: errors.New("litestream down")}
 	if w := post(h, `{"site":"`+site.ID+`","url":"https://example.com/"}`, chromeUA, ""); w.Code != http.StatusAccepted {

@@ -89,6 +89,18 @@ describe("DetailSheet", () => {
     expect(search().getAll("f")).toEqual(["path:is:/blog"])
   })
 
+  it("cannot add an eleventh filter", async () => {
+    const dims = ["path", "entry", "exit", "referrer", "utm_source"]
+    const query = dims
+      .flatMap((dim) => [`f=${dim}:is_not:/a`, `f=${dim}:contains:b`])
+      .join("&")
+    renderInSite(() => <DetailSheet />, `/sites/abc?${query}&detail=path:/blog`)
+    const button = await screen.findByRole("button", {
+      name: /At most 10 filters/,
+    })
+    expect(button).toHaveProperty("disabled", true)
+  })
+
   it("opens the view on its own period when it has one", async () => {
     renderInSite(
       () => <DetailSheet period="today" />,

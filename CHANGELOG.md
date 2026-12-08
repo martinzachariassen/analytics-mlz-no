@@ -14,6 +14,10 @@ All notable changes are documented here. The format follows
 - A site that removes `utm_*` tags from the address bar after a visitor arrives (a common
   `history.replaceState`) no longer gets a second page view. Before, every campaign visit counted
   twice and never as a bounce. The tracker now compares pages without their query string.
+- Charts and KPI sparklines no longer go blank while a new period or filter loads; the previous
+  numbers stay drawn until the new ones arrive.
+- The dashboard no longer lets you add an eleventh filter, which the API ignored without a word.
+  The filter button is hidden at the limit of 10, and other ways of filtering say so.
 
 ### Security
 

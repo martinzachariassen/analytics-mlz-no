@@ -82,6 +82,22 @@ describe("useScope", () => {
     expect(search().getAll("f")).toEqual([])
   })
 
+  it("adds no filter past the limit, but still replaces one", () => {
+    const dims = ["path", "entry", "exit", "referrer", "utm_source"]
+    const full = dims.flatMap((dim) => [`${dim}:is:/a`, `${dim}:is_not:/b`])
+    expect(full).toHaveLength(MAX_FILTERS)
+    const query = full.map((raw) => `f=${raw}`).join("&")
+    const { sc, search } = scopeAt(`/sites/abc?${query}`)
+
+    act(() => sc().addFilter({ dim: "path", op: "contains", value: "x" }))
+    expect(search().getAll("f")).toEqual(full)
+
+    act(() => sc().addFilter({ dim: "path", op: "is", value: "/c" }))
+    expect(search().getAll("f")).toHaveLength(MAX_FILTERS)
+    expect(search().getAll("f")).toContain("path:is:/c")
+    expect(search().getAll("f")).not.toContain("path:is:/a")
+  })
+
   it("keeps both of two updates made before a render", () => {
     const { sc, search } = scopeAt("/sites/abc?detail=path:/a")
     act(() => {

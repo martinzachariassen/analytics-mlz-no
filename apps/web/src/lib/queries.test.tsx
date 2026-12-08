@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest"
 
 import type { Dimension, Scope, Site } from "@/lib/api"
 import {
+  fetchedAt,
   IDLE_POLL_MS,
   useBreakdown,
   WAITING_POLL_MS,
@@ -93,6 +94,17 @@ describe("useBreakdown placeholder", () => {
     await waitFor(() =>
       expect(result.current.data?.[0]?.value).toBe("path 2026-10-01")
     )
+  })
+
+  it("dates the old rows to now, so charts keep drawing them", async () => {
+    const { result, rerender, release } = setup()
+    await release()
+    await waitFor(() => expect(result.current.data).toBeDefined())
+    rerender({ scope: october, dim: "path" })
+    expect(result.current.isPlaceholderData).toBe(true)
+    expect(result.current.dataUpdatedAt).toBe(0)
+    const before = Date.now()
+    expect(fetchedAt(result.current)).toBeGreaterThanOrEqual(before)
   })
 
   it("shows nothing from the old tab while a new dimension loads", async () => {

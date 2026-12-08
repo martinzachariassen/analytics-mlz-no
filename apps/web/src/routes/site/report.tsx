@@ -23,7 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { exportUrl, type FilterDim } from "@/lib/api"
 import { DIMS, formatValue } from "@/lib/dims"
 import { METRIC, useMetricParam } from "@/lib/metrics"
-import { useBreakdown, useStats } from "@/lib/queries"
+import { fetchedAt, useBreakdown, useStats } from "@/lib/queries"
 import { useDebounced } from "@/lib/use-debounced"
 import { MAX_FILTERS, useScope } from "@/lib/use-scope"
 
@@ -162,7 +162,7 @@ export function ReportPage({ report }: { report: keyof typeof REPORTS }) {
         failed={stats.isError}
         metric={metric}
         onMetric={setMetric}
-        now={stats.dataUpdatedAt}
+        now={fetchedAt(stats)}
       />
       <ErrorNote queries={[stats, rows, found]} />
       {config.extra === "map" && (
@@ -288,7 +288,7 @@ export function EventsPage() {
         failed={stats.isError}
         metric={metric}
         onMetric={setMetric}
-        now={stats.dataUpdatedAt}
+        now={fetchedAt(stats)}
       />
       <ErrorNote queries={[stats, events]} />
       <Panel

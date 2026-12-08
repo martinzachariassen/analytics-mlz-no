@@ -41,6 +41,16 @@ describe("FilterBar", () => {
     await waitFor(() => expect(search().getAll("f")).toEqual([]))
   })
 
+  it("offers no new filter once the limit is reached", async () => {
+    const dims = ["path", "entry", "exit", "referrer", "utm_source"]
+    const query = dims
+      .flatMap((dim) => [`f=${dim}:is:/a`, `f=${dim}:is_not:/b`])
+      .join("&")
+    renderInSite((sc) => <FilterBar sc={sc} />, `/sites/abc?${query}`)
+    expect(await screen.findAllByLabelText("Remove filter")).toHaveLength(10)
+    expect(screen.queryByRole("button", { name: "Add filter" })).toBeNull()
+  })
+
   it("adds a filter from a suggested value", async () => {
     const user = userEvent.setup()
     const { search } = renderInSite((sc) => <FilterBar sc={sc} />)

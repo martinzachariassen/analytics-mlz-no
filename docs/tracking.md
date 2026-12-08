@@ -78,9 +78,10 @@ With automatic page views on, the script counts a page view when:
 - the browser restores the page from its back-forward cache,
 - a prerendered page is actually shown. Pages prerendered but never opened are not counted.
 
-The same URL twice in a row counts once. A `replaceState` that only changes a search box's query
-parameter is therefore not a new page view, because the script drops that parameter before
-comparing.
+The same page twice in a row counts once. The script compares addresses without their query
+string, so a `replaceState` that only changes query parameters is not a new page view: a search box,
+a filter, or a site that removes `utm_*` tags from the address bar after the visitor arrived. The
+first page view still carries the `utm_*` tags.
 
 **Hash routers** (`example.com/#/docs`): add `data-hash="true"`. The script then also listens for
 `hashchange`. The server keeps the fragment only when it looks like a route, starting with `#/` or

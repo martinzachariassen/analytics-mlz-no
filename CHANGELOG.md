@@ -11,6 +11,9 @@ All notable changes are documented here. The format follows
 - The landing page always has **Sign in** in its header. With `DEMO_URL` set, it used to be only a
   small link in the footer. `/login` is now a sign-in page you can bookmark, instead of a redirect
   to `/`.
+- A site that removes `utm_*` tags from the address bar after a visitor arrives (a common
+  `history.replaceState`) no longer gets a second page view. Before, every campaign visit counted
+  twice and never as a bounce. The tracker now compares pages without their query string.
 
 ### Security
 

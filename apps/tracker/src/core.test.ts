@@ -149,15 +149,34 @@ describe("page views", () => {
     ]);
   });
 
-  it("ignores replaceState changes to query parameters that are not sent", () => {
+  it("ignores replaceState changes to query parameters, utm_* included", () => {
     window.happyDOM.setURL("https://www.example.com/search");
     start(base);
     history.replaceState({}, "", "/search?q=a");
     history.replaceState({}, "", "/search?q=ab&page=2");
     history.replaceState({}, "", "/search?q=ab&utm_source=nl");
+    expect(sent.map((p) => p.url)).toEqual(["https://www.example.com/search"]);
+  });
+
+  it("does not count a page twice when the site removes utm_* from the address bar", () => {
+    start(base);
+    history.replaceState({}, "", "/start");
+    expect(sent.map((p) => p.url)).toEqual(["https://www.example.com/start?utm_source=newsletter"]);
+    history.pushState({}, "", "/next");
     expect(sent.map((p) => p.url)).toEqual([
-      "https://www.example.com/search",
-      "https://www.example.com/search?utm_source=nl",
+      "https://www.example.com/start?utm_source=newsletter",
+      "https://www.example.com/next",
+    ]);
+  });
+
+  it("keeps hash routes apart in hash mode when the query changes", () => {
+    window.happyDOM.setURL("https://www.example.com/app?utm_source=nl#/a");
+    start({ ...base, hash: true });
+    history.replaceState({}, "", "/app#/a");
+    history.pushState({}, "", "/app#/b");
+    expect(sent.map((p) => p.url)).toEqual([
+      "https://www.example.com/app?utm_source=nl#/a",
+      "https://www.example.com/app#/b",
     ]);
   });
 

@@ -12,6 +12,12 @@ All notable changes are documented here. The format follows
   small link in the footer. `/login` is now a sign-in page you can bookmark, instead of a redirect
   to `/`.
 
+### Security
+
+- An account renamed at GitHub needs a `username:id` entry in `ALLOWED_GITHUB_USERS` for its first
+  sign-in under the new name. Before, a former user could rename onto a name the list named without
+  an id, which had never signed in, and get access again.
+
 ## [1.0.0] - 2026-12-07
 
 The first public release: cookie-free web analytics you can host yourself, as one Go binary and one

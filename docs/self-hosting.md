@@ -167,7 +167,8 @@ username and account id.
 7. Restart: `docker compose -f deploy/docker/docker-compose.yml up -d`.
 
 Why the id: a GitHub username can be renamed and then registered by someone else, an id cannot.
-The first sign-in of an account only works when its entry names the id. The server checks the
+The first sign-in of an account only works when its entry names the id, and so does the first
+sign-in after the account is renamed at GitHub. The server checks the
 format when it starts, and the start log shows the callback URL it expects.
 
 Once sign-in is on, `PUBLIC_URL` must start with `https://` (only `http://localhost` is exempt),

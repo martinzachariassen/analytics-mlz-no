@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 API_PORT=8080 WEB_PORT=5173 DEMO_PORT=8081
 API_URL="http://127.0.0.1:$API_PORT"
 WEB_URL="http://localhost:$WEB_PORT"
-DEMO_URL="http://localhost:$DEMO_PORT"
+DEMO_SITE_URL="http://localhost:$DEMO_PORT"
 BIN=data/bin/analytics
 
 # ADDR keeps the API on loopback only.
@@ -136,7 +136,7 @@ row() { printf '  %s%-10s%s %-38s %s\n' "$bold" "$1" "$reset" "$2" "$3"; }
   row Dashboard "$WEB_URL" "Vite dev server, /api proxied to $API_URL   pid ${pids[1]}"
   row API "$API_URL" "$version, health $API_URL/healthz   pid ${pids[0]}"
   row Tracker "$API_URL/api/script.js" ""
-  row "Demo site" "$DEMO_URL" "real events to Fjord Labs Blog (demo), plus live visits   pid ${pids[2]}"
+  row "Demo site" "$DEMO_SITE_URL" "real events to Fjord Labs Blog (demo), plus live visits   pid ${pids[2]}"
   row Landing "$LANDING_URL" "signed out, counted in Landing page (local)"
   row Database "$DATABASE_PATH" "SQLite, $(du -h "$DATABASE_PATH" | cut -f1 | tr -d ' ')"
   row Sign-in "one click, as \"dev\"" "DEV_LOGIN=1, loopback only"

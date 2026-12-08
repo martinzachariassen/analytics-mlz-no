@@ -18,6 +18,10 @@ All notable changes are documented here. The format follows
   numbers stay drawn until the new ones arrive.
 - The dashboard no longer lets you add an eleventh filter, which the API ignored without a word.
   The filter button is hidden at the limit of 10, and other ways of filtering say so.
+- `scripts/check-replica.sh` no longer reports "ok" when it checked nothing. It now fails when
+  gcloud cannot list the replica (no credentials, a wrong bucket), when a local copy has no `ltx`
+  directory, and when no level has any files.
+- `make dev` shows the demo site's real address again in its overview.
 
 ### Security
 

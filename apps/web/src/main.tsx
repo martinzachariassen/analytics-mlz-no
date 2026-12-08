@@ -71,7 +71,7 @@ const queryClient: QueryClient = new QueryClient({
 })
 
 const router = createBrowserRouter([
-  // Public: sign-in, and what this is. Signed-in visitors go on to /sites.
+  // Public: what this is, and sign-in. Signed-in visitors go on to /sites.
   {
     path: "/",
     element: hasLandingPage() ? (
@@ -83,7 +83,8 @@ const router = createBrowserRouter([
     ),
     errorElement: <ErrorPage />,
   },
-  { path: "/login", element: <Navigate to="/" replace /> },
+  // Always the plain sign-in page, also when / is the landing page: an address to bookmark.
+  { path: "/login", element: <SignInPage />, errorElement: <ErrorPage /> },
   {
     element: <AppLayout />,
     errorElement: <ErrorPage />,

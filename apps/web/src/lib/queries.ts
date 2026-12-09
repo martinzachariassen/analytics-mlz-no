@@ -98,6 +98,15 @@ export function keepPreviousFor(view: QueryKey) {
   }
 }
 
+/**
+ * When a query's data was fetched, the "now" that charts cut future buckets at. Placeholder data
+ * reports 0, which would hide every bucket until the new response arrives, so it counts as now.
+ */
+export function fetchedAt(query: { dataUpdatedAt: number }): number {
+  if (query.dataUpdatedAt === 0) return Date.now()
+  return query.dataUpdatedAt
+}
+
 export function useGoals(siteId: string) {
   return useQuery({
     queryKey: ["goals", siteId],

@@ -15,14 +15,21 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
-import type { Dimension, FilterDim, Scope } from "@/lib/api"
+import type { Dimension, Filter, FilterDim, Scope } from "@/lib/api"
 import { DIM_VIEW, DIMS, formatValue } from "@/lib/dims"
 import { formatPercent } from "@/lib/format"
 import { goalKindFor } from "@/lib/goals"
 import { METRIC, type MetricKey } from "@/lib/metrics"
 import { intervalsFor, type Period, periodRange } from "@/lib/period"
-import { useBreakdown, useStats } from "@/lib/queries"
-import { type Detail, useScope, withParam, withTab } from "@/lib/use-scope"
+import { fetchedAt, useBreakdown, useStats } from "@/lib/queries"
+import {
+  type Detail,
+  MAX_FILTERS,
+  useScope,
+  withFilter,
+  withParam,
+  withTab,
+} from "@/lib/use-scope"
 
 /** What to break a value down by, per kind of dimension. */
 const RELATED: Record<string, Dimension[]> = {
@@ -126,6 +133,9 @@ function DetailBody({
       ? stats.data.summary.visitors / all.data.summary.visitors
       : undefined
 
+  const filter: Filter = { dim: d.dim, op: "is", value: d.value }
+  const canFilter = withFilter(sc.filters, filter) !== null
+
   return (
     <>
       <SheetHeader className="gap-3 border-b p-5 pr-12">
@@ -139,13 +149,16 @@ function DetailBody({
         <div className="flex flex-wrap gap-2">
           <Button
             size="sm"
+            disabled={!canFilter}
             onClick={() => {
-              sc.addFilter({ dim: d.dim, op: "is", value: d.value })
+              sc.addFilter(filter)
               sc.openDetail(null)
             }}
           >
             <ListFilter />
-            Filter dashboard by this
+            {canFilter
+              ? "Filter dashboard by this"
+              : `At most ${MAX_FILTERS} filters`}
           </Button>
           {goalKind && (
             <GoalButton siteId={sc.siteId} kind={goalKind} value={d.value} />
@@ -212,7 +225,7 @@ function DetailBody({
           <TrafficChart
             stats={stats.data}
             metric={METRIC.visitors}
-            now={stats.dataUpdatedAt}
+            now={fetchedAt(stats)}
             compact
           />
         )}

@@ -20,6 +20,7 @@ On this page:
 - [`db check`](#db-check)
 - [`db strip-salts`](#db-strip-salts)
 - [`seed`](#seed)
+- [`lease acquire`](#lease-acquire)
 - [`version`](#version)
 - [Help, errors and exit codes](#help-errors-and-exit-codes)
 
@@ -35,6 +36,7 @@ On this page:
 | `analytics db check [-path FILE]` | Checks that a database file is sound, without changing it |
 | `analytics db strip-salts [-path FILE]` | Removes the visitor salts from a copy of the database |
 | `analytics seed [-days N] [-scale X] [-reset] [-public] [-live [-demo ADDR]]` | Fills a development or public demo database with demo sites |
+| `analytics lease acquire [-- COMMAND...]` | Waits for the replica lease, then runs a command while holding it (the Docker image's start script) |
 | `analytics version` | Prints the version |
 
 Every command except `version` reads the same environment variables as the server (see
@@ -88,8 +90,14 @@ after midnight UTC: it replaces the daily visitor salt, deletes expired dashboar
 with `RETENTION_DAYS` set, deletes old events.
 
 On `SIGINT` (<kbd>Ctrl+C</kbd>) or `SIGTERM` it stops taking new requests and gives running
-ones 5 seconds to finish. Cloud Run allows 10 seconds after `SIGTERM`, and the rest is left for
-Litestream's last upload. A second signal stops it at once. `serve` takes no flags: settings
+ones 4 seconds to finish. Cloud Run allows 10 seconds after `SIGTERM`, and the rest is left for
+Litestream's last upload and, with `REPLICA_LEASE=1`, for releasing the replica lease. A second
+signal stops it at once.
+
+With `REPLICA_LEASE=1` it first takes over the lease that `lease acquire` took, before it opens
+(and migrates) the database, and renews it while it runs. It stops by itself, the same way, when
+an instance of a newer revision asks for the lease. It exits with an error, without releasing
+it, if another instance has taken the lease. `serve` takes no flags: settings
 come from the environment, and `analytics serve -h` or any other argument is an error.
 
 It logs JSON lines. These startup lines tell you what is turned on:
@@ -102,6 +110,10 @@ It logs JSON lines. These startup lines tell you what is turned on:
 | `GEOIP_DB_PATH not set; country will not be recorded` | No country database. The Docker image ships one, so you see this only when running the binary yourself |
 | `dashboard not built into this binary; …` | This binary serves the API only. Build with `make build` or use the Docker image to get the dashboard too |
 | `DEV_LOGIN=1: everyone who opens the dashboard is signed in as "dev"; …` | Development mode. Never in production |
+| `replica lease taken` | `REPLICA_LEASE=1`: this instance holds the lease and may restore and write |
+| `replica lease: waiting for another instance to release it` | Another instance holds the lease. Logged every 10 seconds while it waits |
+| `replica lease: a newer revision asked for it; stopping to hand it over` | A deploy: this instance stops, replicates its last writes and releases the lease |
+| `replica lease released` | The next instance may take over |
 
 ## `sites add`
 
@@ -280,6 +292,21 @@ The demo sites are found by domain (`localhost`, `docs.localhost`, `old.localhos
 `side.localhost`, `landing.localhost`, `demo.localhost`). A demo site that already exists keeps its data unless you pass `-reset`, and
 the command says so. Other sites in the database are never touched. Use it only on a development
 database: `make dev` uses `data/dev.db`.
+
+## `lease acquire`
+
+```sh
+analytics lease acquire -- litestream restore -if-db-not-exists -o /data/analytics.db gs://bucket/analytics
+```
+
+Used by the Docker image's start script with `REPLICA_LEASE=1`; you do not run it yourself. It
+waits until it holds the replica lease, asking an instance of an older Cloud Run revision to hand
+it over, then runs the command after `--` while it renews the lease. When the command succeeds
+the lease stays held, for the `analytics serve` that starts next with the same
+`REPLICA_LEASE_OWNER`. When the command fails, the lease is released and the command's error is
+returned. Without a command it only waits for the lease. It needs `REPLICA_LEASE=1`,
+`REPLICA_LEASE_OWNER` and a `gs://` `LITESTREAM_REPLICA_URL`; see
+[configuration](configuration.md#litestream-and-the-container).
 
 ## `version`
 

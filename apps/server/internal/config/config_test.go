@@ -187,10 +187,16 @@ func TestValidation(t *testing.T) {
 		"http on lan, no ui":       {map[string]string{"PUBLIC_URL": "http://stats.lan"}, ""},
 		"http on lan, login":       {map[string]string{"PUBLIC_URL": "http://stats.lan", "GITHUB_CLIENT_ID": "id", "GITHUB_CLIENT_SECRET": "s", "ALLOWED_GITHUB_USERS": "me"}, "must use https"},
 		"http localhost ok":        {map[string]string{"PUBLIC_URL": "http://localhost:5173", "GITHUB_CLIENT_ID": "id", "GITHUB_CLIENT_SECRET": "s", "ALLOWED_GITHUB_USERS": "me"}, ""},
+
+		"lease without replica": {map[string]string{"REPLICA_LEASE": "1"}, "needs a gs://"},
+		"lease on s3":           {map[string]string{"REPLICA_LEASE": "1", "LITESTREAM_REPLICA_URL": "s3://bucket/db"}, "needs a gs://"},
+		"lease on gcs ok":       {map[string]string{"REPLICA_LEASE": "1", "LITESTREAM_REPLICA_URL": "gs://bucket/db"}, ""},
+		"lease not a bool":      {map[string]string{"REPLICA_LEASE": "yes"}, "REPLICA_LEASE must be 1"},
+		"lease in the demo":     {map[string]string{"REPLICA_LEASE": "1", "LITESTREAM_REPLICA_URL": "gs://bucket/db", "DEMO": "1"}, "DEMO=1"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			for _, k := range []string{"GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "ALLOWED_GITHUB_USERS", "DEV_LOGIN", "PUBLIC_URL", "PROXY_HOPS", "INGEST_RATE_LIMIT"} {
+			for _, k := range []string{"GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "ALLOWED_GITHUB_USERS", "DEV_LOGIN", "PUBLIC_URL", "PROXY_HOPS", "INGEST_RATE_LIMIT", "DEMO", "REPLICA_LEASE", "LITESTREAM_REPLICA_URL"} {
 				t.Setenv(k, "")
 			}
 			for k, v := range c.env {

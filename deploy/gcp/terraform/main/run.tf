@@ -2,10 +2,11 @@
 #
 # SQLite allows one writer, so max_instance_count = 1. Litestream restores the database
 # from GCS on cold start and replicates every second while the instance has CPU.
-# Known trade-off: during a deploy the new instance restores while the old one still
-# serves, so events from those few seconds can be lost. A burst of requests on a cold start can
-# also briefly start a second instance despite the cap; two writers leave overlapping files in the
-# replica (scripts/check-replica.sh). See deploy/gcp/README.md, "Litestream compaction fails".
+# Cloud Run still runs two instances at times: the new revision starts while the old one serves
+# during a deploy, and a burst of requests on a cold start can pass the cap. REPLICA_LEASE makes
+# them take turns through a lease next to the replica (apps/server/internal/lease): the new
+# instance waits, the old one stops, replicates its last writes and hands over. See
+# deploy/gcp/README.md, "How a deploy hands over the database".
 resource "google_cloud_run_v2_service" "this" {
   name                = var.service_name
   location            = var.region
@@ -73,6 +74,10 @@ resource "google_cloud_run_v2_service" "this" {
         value = var.require_replica ? "1" : "0"
       }
       env {
+        name  = "REPLICA_LEASE"
+        value = "1"
+      }
+      env {
         name  = "LANDING_PAGE"
         value = var.landing_page ? "1" : "0"
       }
@@ -118,7 +123,9 @@ resource "google_cloud_run_v2_service" "this" {
         initial_delay_seconds = 0
         period_seconds        = 2
         timeout_seconds       = 2
-        failure_threshold     = 30 # up to ~60s for a large restore
+        # Up to ~90s: waiting for the replica lease (up to ~35s when the previous instance
+        # died holding it), then the restore.
+        failure_threshold = 45
       }
 
       # A hung instance (database locked, goroutine stuck) is replaced instead of serving errors.

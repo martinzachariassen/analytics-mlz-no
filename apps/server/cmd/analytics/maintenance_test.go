@@ -116,7 +116,7 @@ func TestMaintenanceLoopStopsWhenCancelled(t *testing.T) {
 	defer func() { _ = st.Close() }()
 	done := make(chan struct{})
 	go func() {
-		maintenanceLoop(ctx, st, 0, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		maintenanceLoop(ctx, st, 0, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 		close(done)
 	}()
 	cancel()

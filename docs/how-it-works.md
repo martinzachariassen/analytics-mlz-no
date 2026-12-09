@@ -284,8 +284,8 @@ asks Litestream on that socket to sync now and waits for the answer.
 - The write slot is released before the wait, so a slow upload does not hold up other inserts.
 - After 2 seconds the server answers `202` anyway. The event is committed and Litestream's own
   interval uploads it. Failures are logged once when they start and once when they stop.
-- On shutdown the server takes at most 5 seconds, leaving the rest of Cloud Run's 10 seconds for
-  Litestream's final sync.
+- On shutdown the server takes at most 4 seconds, leaving the rest of Cloud Run's 10 seconds for
+  the final sync and for releasing the replica lease.
 - With `REQUIRE_REPLICA=1`, a missing database and an empty replica stop the start instead of
   creating an empty database.
 
@@ -297,7 +297,38 @@ asks Litestream on that socket to sync now and waits for the answer.
 > Run one instance per database. SQLite has one writer and Litestream assumes one process owns
 > the replica. Two instances replicating at once, even briefly during a deploy, leave overlapping
 > files in the replica that stop Litestream's compaction until they are cleaned up, and if both
-> took events, one instance's data is lost.
+> took events, one instance's data is lost. On Cloud Run, which starts the new revision before the
+> old one stops, `REPLICA_LEASE=1` makes the instances take turns.
+
+### The replica lease
+
+With `REPLICA_LEASE=1` (a `gs://` replica), [`internal/lease`](../apps/server/internal/lease/lease.go)
+keeps a small JSON object next to the replica, `<replica>.lease`, that names the instance allowed
+to write. Every change to it is a conditional write on the object's generation
+(`ifGenerationMatch`), so of two instances that try at once, exactly one succeeds.
+
+- **Before the restore.** The start script runs `analytics lease acquire -- litestream restore …`.
+  It waits for a free lease, so a new instance never restores a replica that another instance is
+  still writing. The server started next adopts the lease before it opens the database.
+- **While it runs.** The lease lasts 30 seconds and is renewed every few seconds. Every request
+  except `/healthz`, and every maintenance run, first checks that at least 10 seconds of the lease
+  are left; otherwise it renews it, and answers `503` if it cannot. An instance on Cloud Run has no
+  CPU between requests, so its lease may run out while it sits idle; the next request renews it,
+  unless another instance has taken it meanwhile.
+- **Handover.** Revision names carry a number that grows with each deploy. An instance of a newer
+  revision writes that number into the lease as a request; the holder sees it within 2 seconds,
+  stops serving, waits for its last writes to reach the replica, and releases the lease. A released
+  lease stays reserved for the newer revision for 20 seconds, so an instance of the old revision
+  cannot take it back first.
+- **Crashes.** An instance that dies holding the lease blocks the next one until the lease
+  expires, plus 5 seconds for clocks that differ: at most about 35 seconds. One that finds the
+  lease taken stops without writing more.
+
+What it cannot prevent: Litestream's own background work, such as compaction, on an instance that
+wakes up after losing the lease, and an event whose replication timed out (answered `202` after 2
+seconds) on an instance that is replaced before Litestream's next upload. Both are rare, and
+[`scripts/check-replica.sh`](../scripts/check-replica.sh) and the replication alert catch the
+first.
 
 ## Bots and abuse
 

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -24,18 +25,28 @@ const (
 	idleTimeout       = 120 * time.Second
 	maxHeaderBytes    = 16 * 1024
 
-	// Cloud Run allows 10 seconds after SIGTERM; the rest is left for Litestream's final sync.
-	shutdownTimeout = 5 * time.Second
+	// Cloud Run allows 10 seconds after SIGTERM; the rest is left for the final sync and for
+	// releasing the replica lease (finalSyncTimeout, releaseTimeout).
+	shutdownTimeout = 4 * time.Second
 )
 
 func serve(cfg config.Config, log *slog.Logger) error {
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	signalCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	ctx, stopServer := context.WithCancelCause(signalCtx)
+	defer stopServer(nil)
 
-	st, closeStore, err := openServeStore(ctx, cfg)
+	// Before the database is opened: opening it runs migrations, which write.
+	replicaLease, err := adoptLease(ctx, cfg, log)
 	if err != nil {
 		return err
 	}
+
+	st, openedStore, err := openServeStore(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	closeStore := sync.OnceFunc(openedStore)
 	defer closeStore()
 
 	locator, err := geo.Open(cfg.GeoIPPath)
@@ -55,20 +66,35 @@ func serve(cfg config.Config, log *slog.Logger) error {
 
 	// The demo's file is immutable: it has no salt to rotate, no sessions and no events to expire.
 	if !cfg.Demo {
-		go maintenanceLoop(ctx, st, cfg.RetentionDays, log)
+		go maintenanceLoop(ctx, st, cfg.RetentionDays, replicaLease, log)
 	}
 
-	srv := &http.Server{
-		Addr:              cfg.Addr,
-		Handler:           server.New(cfg, st, authService, locator, log),
-		ReadHeaderTimeout: readHeaderTimeout,
-		ReadTimeout:       readTimeout,
-		WriteTimeout:      writeTimeout,
-		IdleTimeout:       idleTimeout,
-		MaxHeaderBytes:    maxHeaderBytes,
-		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+	handler := server.New(cfg, st, authService, locator, log)
+	if replicaLease != nil {
+		go watchLease(ctx, replicaLease, stopServer, log)
+		handler = replicaLease.Guard(handler)
 	}
 
+	srv := newHTTPServer(cfg, handler, log)
+	serveErr := listen(srv, cfg, log)
+	select {
+	case err := <-serveErr:
+		return err
+	case <-ctx.Done():
+	}
+
+	// Restore default signal handling, so a second signal during shutdown ends the process.
+	stop()
+	shutdown(srv, log)
+	if replicaLease == nil {
+		return nil
+	}
+	closeStore()
+	return finishLease(cfg, replicaLease, log)
+}
+
+// listen serves in the background; the channel gets the error that stopped it.
+func listen(srv *http.Server, cfg config.Config, log *slog.Logger) <-chan error {
 	serveErr := make(chan error, 1)
 	go func() {
 		log.Info("listening",
@@ -80,17 +106,20 @@ func serve(cfg config.Config, log *slog.Logger) error {
 		)
 		serveErr <- srv.ListenAndServe()
 	}()
+	return serveErr
+}
 
-	select {
-	case err := <-serveErr:
-		return err
-	case <-ctx.Done():
+func newHTTPServer(cfg config.Config, handler http.Handler, log *slog.Logger) *http.Server {
+	return &http.Server{
+		Addr:              cfg.Addr,
+		Handler:           handler,
+		ReadHeaderTimeout: readHeaderTimeout,
+		ReadTimeout:       readTimeout,
+		WriteTimeout:      writeTimeout,
+		IdleTimeout:       idleTimeout,
+		MaxHeaderBytes:    maxHeaderBytes,
+		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
-
-	// Restore default signal handling, so a second signal during shutdown ends the process.
-	stop()
-	shutdown(srv, log)
-	return nil
 }
 
 // openServeStore opens the database for serve. The public demo only reads, so it opens its file

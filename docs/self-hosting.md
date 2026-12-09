@@ -246,6 +246,12 @@ Once the replica holds data, set `REQUIRE_REPLICA=1`. A missing database with an
 then stops the container instead of starting it with no data, so a wrong bucket name or lost
 credentials are loud, not silent.
 
+Only one container may replicate to a replica at a time. With Docker Compose that holds as long as
+you stop the old container before you start a new one, which `docker compose up` does. Hosts that
+start the new container first, like Cloud Run, need `REPLICA_LEASE=1`
+([configuration](reference/configuration.md#litestream-and-the-container)). It works only on
+Google Cloud with a `gs://` replica, because it signs in through the instance's service account.
+
 > [!WARNING]
 > Without a replica, your data is one file on one disk. To back it up by hand, stop the container
 > first, because copying the file of a running server can give a damaged copy:

@@ -237,8 +237,38 @@ and other workflows never get deploy credentials. Deploys share one concurrency 
 `make deploy PROJECT=PROJECT_ID` is the manual fallback, for example when GitHub Actions is down.
 
 > [!WARNING]
-> Never run `make deploy` while a Deploy run is in progress. The two share no lock, and two
-> rollouts at once can leave two instances replicating to the same replica.
+> Never run `make deploy` while a Deploy run is in progress. Two rollouts at once race each other,
+> and the one that finishes last decides which image serves.
+
+### How a deploy hands over the database
+
+Cloud Run starts the new revision while the old one still serves, and a burst of requests on a
+cold start can briefly start a second instance despite `max_instance_count = 1`. Two instances
+writing the same replica lose events and break Litestream's compaction, so the service runs with
+`REPLICA_LEASE=1`: the instances take turns through a lease object next to the replica,
+`gs://PROJECT_ID-db/<replica_path>.lease` ([how the lease works](../../docs/how-it-works.md#the-replica-lease)).
+
+1. The new instance asks for the lease (`replica lease: asked the instance holding it to hand
+   over`) and waits. It has not restored anything yet.
+2. Within 2 seconds the old instance stops taking requests, waits for its last writes to reach the
+   replica, and releases the lease (`replica lease released`). If it sits idle without CPU, it
+   cannot answer; its lease then runs out within 30 seconds and the new instance takes it.
+3. The new instance takes the lease (`replica lease taken`), restores and starts. The startup probe
+   allows about 90 seconds for all of this.
+
+The price is a short gap in every deploy, usually 5 to 15 seconds, in which requests to the old
+revision get `503` with `Retry-After` or wait for a cold start. The tracking script does not
+retry, so page views in that gap are not counted; before, they were accepted and some were then
+lost without a trace. An instance that crashed holding the lease delays the next start by up to
+about 35 seconds.
+
+- **Rolling back** to an older revision works the same way, except that the older revision cannot
+  ask for a handover: it waits until the newer instance stops or its lease runs out, at most about
+  35 seconds once the newer one has no traffic.
+- **Revisions named with `--revision-suffix`** carry no number and never ask for a handover; they
+  wait in the same way.
+- **The lease object** is a few hundred bytes of JSON. Do not delete it while the service runs:
+  the instance holding it would stop, and the next one take a fresh lease.
 
 Terraform is never run by CI. Run `terraform plan` and `terraform apply` by hand in
 `deploy/gcp/terraform/main` when you change a variable. Applying rolls out a new revision with the
@@ -373,8 +403,10 @@ Events between the backup file and the restore are lost.
 
 **Symptom:** the Litestream alert, and `compaction failed ... non-contiguous transaction ids` in
 the log at every compaction of the next level (levels run every 5 minutes, hour and 6 hours,
-[`litestream.yml`](../docker/litestream.yml)). **Cause:** two instances replicated at once, during a
-deploy or when a burst on a cold start briefly ran a second instance despite the cap. One level now
+[`litestream.yml`](../docker/litestream.yml)). **Cause:** two processes replicated to the same path at
+once: a local `litestream replicate` during a restore, a service running without `REPLICA_LEASE=1`,
+or one of the rare cases the [lease](../../docs/how-it-works.md#the-replica-lease) cannot prevent,
+such as Litestream compacting on an instance that wakes up after losing the lease. One level now
 has overlapping files. Restores and backups still work; the higher levels stop advancing.
 
 1. Find the overlap (read-only): `scripts/check-replica.sh gs://PROJECT_ID-db/analytics`.
@@ -438,6 +470,11 @@ gcloud run jobs execute analytics-backup --args hourly --region REGION --project
 2. Read the startup logs: Litestream restores, then the server starts. A revision that fails its
    startup probe never gets traffic, so the previous one keeps serving.
 3. Check memory and instances on the operations dashboard.
+4. A start that logs `replica lease: waiting for another instance to release it` for more than a
+   minute waits for an instance that holds the lease and does not hand it over. The log line names
+   its revision (`holder_revision`). Find it with `gcloud run revisions list`; once that revision
+   has no traffic, its instance stops and the lease runs out. Read the lease with
+   `gcloud storage cat gs://PROJECT_ID-db/analytics.lease`.
 
 `/healthz` answers 404 on the `run.app` URL, because Cloud Run reserves paths ending in `z` there.
 The probes inside the container still work.

@@ -5,14 +5,18 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/lease"
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/store"
 )
 
 // maintenanceLoop runs maintain at startup, every hour and just after each UTC midnight, so
-// the previous day's visitor salt is deleted when the day ends even if no event arrives.
-func maintenanceLoop(ctx context.Context, st *store.Store, retentionDays int, log *slog.Logger) {
+// the previous day's visitor salt is deleted when the day ends even if no event arrives. With a
+// replica lease, a run that cannot hold the lease is skipped.
+func maintenanceLoop(ctx context.Context, st *store.Store, retentionDays int, replicaLease *lease.Lease, log *slog.Logger) {
 	for {
-		maintain(ctx, st, retentionDays, time.Now(), log)
+		if mayWrite(ctx, replicaLease, log) {
+			maintain(ctx, st, retentionDays, time.Now(), log)
+		}
 		timer := time.NewTimer(untilNextRun(time.Now()))
 		select {
 		case <-ctx.Done():
@@ -21,6 +25,18 @@ func maintenanceLoop(ctx context.Context, st *store.Store, retentionDays int, lo
 		case <-timer.C:
 		}
 	}
+}
+
+func mayWrite(ctx context.Context, replicaLease *lease.Lease, log *slog.Logger) bool {
+	if replicaLease == nil {
+		return true
+	}
+	err := replicaLease.Hold(ctx)
+	if err != nil {
+		log.Warn("maintenance skipped: the replica lease is not held", "err", err)
+		return false
+	}
+	return true
 }
 
 // untilNextRun is the time until the next hour or the next UTC midnight, whichever comes

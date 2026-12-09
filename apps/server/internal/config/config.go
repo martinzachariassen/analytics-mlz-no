@@ -35,6 +35,18 @@ type Config struct {
 	// database. When set, an accepted event is answered only once it is in the replica.
 	// deploy/docker/entrypoint.sh sets it whenever it runs Litestream.
 	LitestreamSocket string
+	// ReplicaLease makes sure only one instance writes the database and its replica, with a
+	// lease next to the replica in Cloud Storage (see internal/lease). It needs a gs:// replica.
+	ReplicaLease bool
+	// ReplicaURL is Litestream's replica, LITESTREAM_REPLICA_URL. The lease is stored beside it.
+	ReplicaURL string
+	// ReplicaLeaseOwner identifies this instance in the lease. deploy/docker/entrypoint.sh
+	// makes a random one, so `analytics lease acquire` and the server it starts share it.
+	ReplicaLeaseOwner string
+	// Service and Revision are the Cloud Run service and revision. A newer revision asks the
+	// instance holding the lease to hand it over.
+	Service  string
+	Revision string
 
 	// PublicURL is the URL where users open the dashboard, e.g. https://analytics.example.com.
 	// It is used for the OAuth callback and post-login redirect, and https enables Secure cookies.
@@ -84,6 +96,7 @@ func (c Config) LogValue() slog.Value {
 		slog.Int("ingest_rate_limit", c.IngestRate),
 		slog.Int("max_database_mb", c.MaxDatabaseMB),
 		slog.Bool("replica_sync", c.LitestreamSocket != ""),
+		slog.Bool("replica_lease", c.ReplicaLease),
 		slog.Bool("github", c.GitHubEnabled()),
 		slog.Bool("dev_login", c.DevLogin),
 		slog.Bool("demo", c.Demo),
@@ -126,8 +139,16 @@ func read() (Config, error) {
 		TrackerSiteID:      os.Getenv("TRACKER_SITE_ID"),
 		TrackerOrigin:      strings.TrimSuffix(os.Getenv("TRACKER_ORIGIN"), "/"),
 		LitestreamSocket:   os.Getenv("LITESTREAM_SOCKET"),
+		ReplicaURL:         os.Getenv("LITESTREAM_REPLICA_URL"),
+		ReplicaLeaseOwner:  os.Getenv("REPLICA_LEASE_OWNER"),
+		Service:            os.Getenv("K_SERVICE"),
+		Revision:           os.Getenv("K_REVISION"),
 	}
 	var err error
+	c.ReplicaLease, err = envBool("REPLICA_LEASE")
+	if err != nil {
+		return c, err
+	}
 	c.DevLogin, err = envBool("DEV_LOGIN")
 	if err != nil {
 		return c, err
@@ -187,6 +208,12 @@ func (c Config) validate() error {
 	}
 	if c.Demo && (c.GitHubEnabled() || c.DevLogin) {
 		return errors.New("DEMO=1 cannot be combined with GitHub sign-in or DEV_LOGIN=1")
+	}
+	if c.ReplicaLease && !strings.HasPrefix(c.ReplicaURL, "gs://") {
+		return fmt.Errorf("REPLICA_LEASE=1 needs a gs:// LITESTREAM_REPLICA_URL, got %q", c.ReplicaURL)
+	}
+	if c.ReplicaLease && c.Demo {
+		return errors.New("REPLICA_LEASE=1 cannot be combined with DEMO=1, which writes nothing")
 	}
 	if !c.DevLogin {
 		return nil

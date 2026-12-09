@@ -38,16 +38,23 @@ export function AddSiteDialog({ fromUrl = false }: { fromUrl?: boolean }) {
 
   const create = useMutation({
     mutationFn: api.createSite,
-    onSuccess: async (site) => {
-      await queryClient.invalidateQueries({ queryKey: ["sites"] })
-      setOpen(false)
-      navigate(`/sites/${site.id}?new=1`)
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["sites"] }),
   })
 
   function submit(e: FormEvent) {
     e.preventDefault()
-    create.mutate({ name, domain })
+    // Closing the dialog resets the mutation, which drops this callback: no jump after a cancel.
+    create.mutate(
+      { name, domain },
+      {
+        onSuccess: (site) => {
+          setName("")
+          setDomain("")
+          setOpen(false)
+          navigate(`/sites/${site.id}?new=1`)
+        },
+      }
+    )
   }
 
   return (

@@ -49,6 +49,18 @@ describe("DetailSheet", () => {
     ).toBe(true)
   })
 
+  it("measures the share against the dashboard without the filter it replaces", async () => {
+    renderInSite(
+      () => <DetailSheet />,
+      "/sites/abc?f=path:is:/other&f=country:is:NO&detail=path:/blog"
+    )
+    await screen.findByText("42")
+    const statsCalls = calls.filter((c) => c.includes("/stats"))
+    expect(statsCalls.length).toBeGreaterThan(0)
+    expect(statsCalls.some((c) => c.includes("%2Fother"))).toBe(false)
+    expect(statsCalls.every((c) => c.includes("country%3Ais%3ANO"))).toBe(true)
+  })
+
   it("shows the change only with a comparison", async () => {
     const { unmount } = renderInSite(
       () => <DetailSheet />,

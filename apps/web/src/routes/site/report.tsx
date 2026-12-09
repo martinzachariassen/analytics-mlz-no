@@ -93,11 +93,25 @@ function pickListed(
  */
 export function ReportPage({ report }: { report: keyof typeof REPORTS }) {
   const config = REPORTS[report]!
-  const sc = useScope()
+  const { siteId } = useScope()
   const [params] = useSearchParams()
   const tabParam = params.get("tab")
   const dim =
     config.tabs.find((tab) => tab.dim === tabParam)?.dim ?? config.tabs[0]!.dim
+  // The table's own state (how many rows were loaded, what was typed) belongs to one site and
+  // one dimension, so back, forward and a site switch start it afresh.
+  return <ReportBody key={`${siteId}:${dim}`} report={report} dim={dim} />
+}
+
+function ReportBody({
+  report,
+  dim,
+}: {
+  report: keyof typeof REPORTS
+  dim: FilterDim
+}) {
+  const config = REPORTS[report]!
+  const sc = useScope()
   const [limit, setLimit] = useState(PAGE_SIZE)
   const [search, setSearch] = useState("")
   const needle = useDebounced(search.trim(), SEARCH_DEBOUNCE_MS)

@@ -1,6 +1,6 @@
 import { ArrowDownRight, ArrowUpRight } from "lucide-react"
 
-import { change, formatSignedPercent } from "@/lib/format"
+import { change, formatSignedPercent, isFlat } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 /**
@@ -29,7 +29,7 @@ export function Delta({
         new
       </span>
     )
-  const flat = Math.abs(d) < 0.005
+  const flat = isFlat(d)
   const up = d > 0
   const good = lowerIsBetter ? !up : up
   const Icon = up ? ArrowUpRight : ArrowDownRight

@@ -88,5 +88,8 @@ describe("validators", () => {
     expect(isDay("04.11.2026")).toBe(false)
     expect(isDay("2026-02-30")).toBe(false)
     expect(isDay("2026-13-01")).toBe(false)
+    expect(isDay("0001-01-01")).toBe(false)
+    expect(isDay("1999-12-31")).toBe(false)
+    expect(isDay("2000-01-01")).toBe(true)
   })
 })

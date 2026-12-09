@@ -42,6 +42,21 @@ All notable changes are documented here. The format follows
   text-direction marks and Unicode line separators. Two paths or campaign names that look the same
   now count as one. Values stored before are not changed.
 
+- Dashboard: a date range longer than the API accepts (1830 days), or a year before 2000, in the
+  address no longer breaks the page, and the calendar greys out days that are too far back.
+- Dashboard: a second "is not" or "contains" filter on the same dimension is added instead of
+  replacing the first, so several values can be excluded. An "is" filter still replaces.
+- Dashboard: the same filter twice in the address counts once, and an action that changes nothing
+  no longer adds a history entry.
+- Dashboard: switching site keeps the period and comparison, and drops filters and view settings
+  that belonged to the old site.
+- Dashboard: a change of 0.4% no longer shows an arrow, the search and "show more" in a report
+  start over when the tab or site changes, and keyboard shortcuts stay off while a confirmation
+  dialog is open.
+- Dashboard: closing the add-site dialog before the site is created no longer jumps to it, deleting
+  a site forgets its cached numbers, a new value with no baseline ranks as the biggest rise when
+  sorting by change, and "Busiest was" names the day or year.
+
 ## [1.0.1] - 2026-12-09
 
 A patch release with a security fix for the sign-in allowlist. Anyone who lists GitHub accounts

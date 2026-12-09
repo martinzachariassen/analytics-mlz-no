@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, Search } from "lucide-react"
-import { type ReactNode, useMemo, useState } from "react"
+import { type ReactNode, useEffect, useMemo, useState } from "react"
 
 import { Delta } from "@/components/delta"
 import { Button } from "@/components/ui/button"
@@ -42,6 +42,8 @@ type Column = {
 
 type Sort = { key: SortKey; desc: boolean }
 
+const DEFAULT_SORT: Sort = { key: "visitors", desc: true }
+
 const HIDE_BELOW = {
   sm: "max-sm:hidden",
   md: "max-md:hidden",
@@ -78,7 +80,9 @@ function metricColumns({
     columns.push({
       key: "change",
       label: "Change",
-      get: (row) => change(row.visitors, row.previous_visitors ?? 0),
+      // A value with no baseline is new: the biggest rise there is.
+      get: (row) =>
+        change(row.visitors, row.previous_visitors ?? 0) ?? Infinity,
       render: (row) => (
         <Delta
           plain
@@ -194,10 +198,7 @@ export function DataTable({
   /** A search is still running elsewhere, so no matches yet is not the answer. */
   searching?: boolean
 }) {
-  const [sort, setSort] = useState<Sort>({
-    key: "visitors",
-    desc: true,
-  })
+  const [chosenSort, setSort] = useState<Sort>(DEFAULT_SORT)
   const [ownSearch, setOwnSearch] = useState("")
   const search = searchProp ?? ownSearch
   const setSearch = onSearch ?? setOwnSearch
@@ -212,6 +213,15 @@ export function DataTable({
     full: full === true,
   })
   const columnCount = columns.length + FIXED_COLUMNS
+  const sortColumnExists =
+    chosenSort.key === "value" ||
+    columns.some((column) => column.key === chosenSort.key)
+  const sort = sortColumnExists ? chosenSort : DEFAULT_SORT
+
+  // Otherwise a comparison switched off and on again would bring the old sort back.
+  useEffect(() => {
+    if (!sortColumnExists) setSort(DEFAULT_SORT)
+  }, [sortColumnExists])
 
   // columns is derived from rows and dim, which are already dependencies.
   // biome-ignore lint/correctness/useExhaustiveDependencies: see above

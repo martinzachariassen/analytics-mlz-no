@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/chart"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { Bucket, Interval, Stats } from "@/lib/api"
-import { change, formatSignedPercent } from "@/lib/format"
+import { change, formatSignedPercent, isFlat } from "@/lib/format"
 import type { Metric } from "@/lib/metrics"
 import { cn } from "@/lib/utils"
 
@@ -33,8 +33,6 @@ export const TOOLTIP_FORMAT: Record<Interval, string> = {
   month: "MMMM yyyy",
 }
 const DAY_MS = 86_400_000
-/** Changes smaller than half a percent round to 0 % and are not shown in the tooltip. */
-const MIN_SHOWN_CHANGE = 0.005
 
 /**
  * When each bucket ends: where the next one starts, and for the last one the end of the
@@ -379,8 +377,7 @@ function ChartTip({
       ? change(point.value, point.previous)
       : null
   const good = delta !== null && (metric.lowerIsBetter ? delta < 0 : delta > 0)
-  const shownDelta =
-    delta !== null && Math.abs(delta) >= MIN_SHOWN_CHANGE ? delta : null
+  const shownDelta = delta !== null && !isFlat(delta) ? delta : null
   return (
     <TipBox>
       <p className="font-medium text-fg">

@@ -1,18 +1,14 @@
-import { useQuery } from "@tanstack/react-query"
 import { Check, Copy } from "lucide-react"
 import { useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { api } from "@/lib/api"
+import { useAuthConfig } from "@/lib/queries"
 
 /** The script tag for a site. The dashboard's own origin always serves the script too. */
 export function ScriptTag({ siteId }: { siteId: string }) {
-  const config = useQuery({
-    queryKey: ["auth-config"],
-    queryFn: api.authConfig,
-  })
+  const config = useAuthConfig()
   if (config.isPending) return <Skeleton className="h-16 w-full" />
 
   const origin = config.data?.tracker_origin ?? window.location.origin

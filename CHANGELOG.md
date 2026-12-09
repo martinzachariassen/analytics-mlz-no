@@ -30,6 +30,8 @@ All notable changes are documented here. The format follows
   do by default) are no longer counted, so counts can drop a little.
 - The link preview and the repository's social preview are the mlz social cards, rendered in
   mlz-no with the rest. `bun run screenshots` no longer makes them.
+- The dashboard's first load is about 23% smaller (162 KB instead of 211 KB gzipped): the signed-in
+  app is fetched next to the sign-in form, and not at all on the landing page.
 
 ### Fixed
 

@@ -22,7 +22,6 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
-  CommandSeparator,
   CommandShortcut,
 } from "@/components/ui/command"
 import type { Compare } from "@/lib/api"
@@ -127,7 +126,6 @@ export function CommandMenu({
               All sites
             </CommandItem>
           </CommandGroup>
-          <CommandSeparator />
           <CommandGroup heading="Actions">
             {id &&
               COMPARE_ACTIONS.filter((c) => c.value !== sc.compare).map((c) => (

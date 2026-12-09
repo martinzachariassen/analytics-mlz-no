@@ -174,7 +174,7 @@ function MapCard({ className, total }: { className?: string; total?: number }) {
     >
       <Suspense fallback={<Skeleton className="aspect-2/1" />}>
         {q.isError ? (
-          <ErrorNote queries={[q]} className="aspect-2/1 py-0" />
+          <ErrorNote queries={[q]} className="aspect-2/1 py-0" inline />
         ) : q.data ? (
           <WorldMap
             rows={q.data}

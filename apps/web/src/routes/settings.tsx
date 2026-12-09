@@ -64,7 +64,9 @@ export function SettingsPage() {
         <Section id="tracking">
           <Card>
             <CardHeader>
-              <CardTitle>Tracking code</CardTitle>
+              <CardTitle role="heading" aria-level={2}>
+                Tracking code
+              </CardTitle>
               {site.data?.last_event_at && (
                 <CardDescription>
                   Last event{" "}
@@ -79,6 +81,8 @@ export function SettingsPage() {
             <CardContent>
               {site.data ? (
                 <TrackingSnippet siteId={site.data.id} />
+              ) : site.isError ? (
+                <ErrorNote queries={[site]} inline />
               ) : (
                 <Skeleton className="h-40" />
               )}
@@ -89,6 +93,8 @@ export function SettingsPage() {
         <Section id="goals">
           {site.data ? (
             <GoalsSettings key={site.data.id} siteId={site.data.id} />
+          ) : site.isError ? (
+            <ErrorNote queries={[site]} inline />
           ) : (
             <Skeleton className="h-40" />
           )}
@@ -180,7 +186,9 @@ function GeneralForm({
     <Card>
       <form onSubmit={submit} className="flex flex-col gap-6">
         <CardHeader>
-          <CardTitle>General</CardTitle>
+          <CardTitle role="heading" aria-level={2}>
+            General
+          </CardTitle>
           <CardDescription>
             Events are only accepted from this domain and its subdomains.
           </CardDescription>
@@ -238,7 +246,9 @@ function DangerZone({ id, name }: { id: string; name: string }) {
   return (
     <Card className="shadow-[0_0_0_1px_color-mix(in_oklch,var(--destructive)_45%,transparent)]!">
       <CardHeader>
-        <CardTitle>Delete site</CardTitle>
+        <CardTitle role="heading" aria-level={2}>
+          Delete site
+        </CardTitle>
         <CardDescription>
           Permanently deletes the site and all of its collected data.
         </CardDescription>

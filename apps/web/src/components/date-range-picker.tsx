@@ -1,7 +1,7 @@
 import { format, parseISO, subDays } from "date-fns"
 import { CalendarDays, Check, ChevronDown } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
-import type { DateRange } from "react-day-picker"
+import type { DateRange, Modifiers } from "react-day-picker"
 
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
@@ -62,6 +62,14 @@ export function useScopeShortcuts(sc: ScopeState) {
   }, [setPeriod, setCompare, compare])
 }
 
+/** Starts with the number the button shows, which a voice-control user says to press it. */
+function dayButtonLabel(date: Date, modifiers: Modifiers): string {
+  const parts = [format(date, "d MMMM yyyy")]
+  if (modifiers.today) parts.push("today")
+  if (modifiers.selected) parts.push("selected")
+  return parts.join(", ")
+}
+
 /** Presets on the left, a range calendar on the right. */
 export function DateRangePicker({ sc }: { sc: ScopeState }) {
   const [open, setOpen] = useState(false)
@@ -95,7 +103,7 @@ export function DateRangePicker({ sc }: { sc: ScopeState }) {
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="flex w-auto flex-col p-0 sm:flex-row"
+        className="flex max-h-(--radix-popover-content-available-height) w-auto flex-col overflow-y-auto p-0 sm:flex-row"
       >
         <div className="flex flex-col gap-px border-b p-1.5 sm:w-48 sm:border-r sm:border-b-0">
           {PRESETS.map((p) => {
@@ -104,6 +112,7 @@ export function DateRangePicker({ sc }: { sc: ScopeState }) {
               <button
                 key={p.value}
                 type="button"
+                aria-pressed={active}
                 onClick={() => {
                   sc.setPeriod(p.value)
                   setOpen(false)
@@ -139,6 +148,7 @@ export function DateRangePicker({ sc }: { sc: ScopeState }) {
               after: new Date(),
             }}
             weekStartsOn={1}
+            labels={{ labelDayButton: dayButtonLabel }}
           />
           <div className="flex items-center justify-between gap-3 border-t px-1 pt-2">
             <span className="tnum text-xs text-fg-muted">

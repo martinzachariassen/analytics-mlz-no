@@ -105,8 +105,8 @@ describe("DateRangePicker calendar", () => {
     )
     await user.click(await screen.findByRole("button"))
     // The calendar opens on January 2026; pick the 5th to the 20th.
-    await user.click(screen.getByRole("button", { name: /January 5th, 2026/ }))
-    await user.click(screen.getByRole("button", { name: /January 20th, 2026/ }))
+    await user.click(screen.getByRole("button", { name: /^5 January 2026/ }))
+    await user.click(screen.getByRole("button", { name: /^20 January 2026/ }))
     await user.click(screen.getByRole("button", { name: "Apply" }))
 
     await waitFor(() => expect(search().get("period")).toBe("custom"))

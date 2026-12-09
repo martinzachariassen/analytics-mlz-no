@@ -56,6 +56,13 @@ All notable changes are documented here. The format follows
 - Dashboard: closing the add-site dialog before the site is created no longer jumps to it, deleting
   a site forgets its cached numbers, a new value with no baseline ranks as the biggest rise when
   sorting by change, and "Busiest was" names the day or year.
+- Dashboard, assistive technology: fields have a border that shows against the page (3:1), the
+  chosen row of a list or menu has a tint and a bar, the filter's is, is not and contains buttons
+  and the period presets say which is pressed, filter chips say what they remove, the calendar's
+  days are named by their number, and the current page is marked in the sidebar.
+- Dashboard, keyboard: the world map is one tab stop with the arrow keys moving between countries,
+  focus moves on to the next goal after one is removed, and a failing card shows its error as text
+  instead of interrupting a screen reader. Settings show the error when the site fails to load.
 
 ## [1.0.1] - 2026-12-09
 

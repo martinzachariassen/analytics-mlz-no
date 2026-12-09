@@ -39,7 +39,7 @@ export function GoalsCard({ className }: { className?: string }) {
       }
     >
       {q.isError ? (
-        <ErrorNote queries={[q]} className="py-2" />
+        <ErrorNote queries={[q]} className="py-2" inline />
       ) : !q.data ? (
         <div className="flex flex-col gap-1.5">
           {[0, 1, 2].map((i) => (

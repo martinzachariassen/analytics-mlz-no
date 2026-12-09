@@ -31,6 +31,27 @@ describe("WorldMap", () => {
     expect(screen.queryByRole("button", { name: /Denmark/ })).toBeNull()
   })
 
+  it("is one tab stop, with the arrow keys moving between countries", async () => {
+    render(
+      <WorldMap
+        rows={[row("NO", 30), row("SE", 5)]}
+        total={35}
+        onSelect={() => {}}
+      />
+    )
+    const buttons = screen.getAllByRole("button")
+    expect(
+      buttons.filter((b) => b.getAttribute("tabindex") === "0")
+    ).toHaveLength(1)
+
+    buttons[0]!.focus()
+    await userEvent.keyboard("{ArrowRight}")
+    expect(document.activeElement).toBe(buttons[1])
+    await userEvent.keyboard("{ArrowLeft}")
+    expect(document.activeElement).toBe(buttons[0])
+    expect(buttons[1]!.getAttribute("tabindex")).toBe("-1")
+  })
+
   it("is one image without a click handler", () => {
     render(<WorldMap rows={[]} />)
     expect(screen.getByRole("img").getAttribute("aria-label")).toBe(

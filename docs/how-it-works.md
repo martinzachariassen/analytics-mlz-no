@@ -365,7 +365,9 @@ How it is protected, in [`internal/auth`](../apps/server/internal/auth/auth.go):
   access token is used once and discarded.
 - **Allowlist.** `ALLOWED_GITHUB_USERS` lists `login` or `login:id` entries. The first sign-in of
   an account needs the `login:id` form; after that the login is bound to GitHub's stable account
-  id, so nobody can take over a renamed or released username.
+  id, so nobody can take over a renamed or released username. The first sign-in under a new login,
+  after a rename at GitHub, needs the `login:id` form too, so an account cannot rename itself onto
+  an entry that names no id.
 - **Sessions.** The token is 32 random bytes in an `HttpOnly`, `SameSite=Lax` cookie, `Secure`
   when `PUBLIC_URL` is `https`. Only its SHA-256 hash is stored. A session lasts 7 days without
   use, is extended at most once a day while in use, and ends 30 days after sign-in whatever happens.

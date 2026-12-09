@@ -83,6 +83,7 @@ func newHarness(t *testing.T) *harness {
 		"martin":   {1, "MartinZachariassen"},
 		"stranger": {2, "stranger"},
 		"squatter": {3, "martinzachariassen"}, // same username, different account
+		"renamed":  {1, "bob"},                // martin's account after a rename
 		"broken":   {4, "broken"},
 	})
 	h := &harness{t: t, st: st, now: time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC)}
@@ -284,6 +285,22 @@ func TestFirstSignInNeedsAccountID(t *testing.T) {
 			t.Fatalf("me = %d, want 401", me.Code)
 		}
 	})
+}
+
+func TestRenameOntoNameOnlyEntryNeedsAccountID(t *testing.T) {
+	h := newHarness(t)
+	if sessionCookie(h.signIn("martin")) == nil {
+		t.Fatal("pinned first sign-in should succeed")
+	}
+	// martin is removed, and the list names "bob", who has never signed in, without an id.
+	h.svc.Allowed = []string{"bob"}
+	if got := h.signIn("renamed").Header().Get("Location"); got != "https://stats.example.com/?auth_error="+errNotAllowed {
+		t.Fatalf("location = %q, want not_allowed", got)
+	}
+	h.svc.Allowed = []string{"bob:1"}
+	if sessionCookie(h.signIn("renamed")) == nil {
+		t.Fatal("a rename onto a pinned entry should sign in")
+	}
 }
 
 func TestStateCookieIsNotASession(t *testing.T) {

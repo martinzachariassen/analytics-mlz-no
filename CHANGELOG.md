@@ -31,6 +31,11 @@ All notable changes are documented here. The format follows
 
 ### Fixed
 
+- The dashboard sends `Cross-Origin-Opener-Policy: same-origin`, serves `.webp` files as
+  `image/webp`, and no longer caches the wordmark font for a year under a name without a hash:
+  it moved into `/assets/`, where the name changes with the file.
+- The tracking code in settings is shown only once the server has answered, with the site's own
+  id, never with text taken from the address bar.
 - A link from another subdomain of the dashboard's site (`Sec-Fetch-Site: same-site`) to the sign-in
   address no longer signs you out. Only links from other sites were caught before.
 - Stored strings lose invisible characters too: zero-width spaces, word joiners, byte order marks,

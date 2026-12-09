@@ -69,6 +69,7 @@ func pageHeaders(trackerOrigin string) [][2]string {
 		{"Referrer-Policy", "strict-origin-when-cross-origin"},
 		{"X-Frame-Options", "DENY"},
 		{"Permissions-Policy", "camera=(), microphone=(), geolocation=(), browsing-topics=()"},
+		{"Cross-Origin-Opener-Policy", "same-origin"},
 		{"Content-Security-Policy", contentSecurityPolicy(trackerOrigin)},
 	}
 }
@@ -78,7 +79,7 @@ func pageHeaders(trackerOrigin string) [][2]string {
 const noindex = "noindex, nofollow"
 
 // immutable are the folders whose file names carry a content hash, so they can be cached for good.
-var immutable = []string{"assets/", "fonts/"}
+var immutable = []string{"assets/"}
 
 const immutableCache = "public, max-age=31536000, immutable"
 
@@ -91,6 +92,7 @@ var contentTypes = map[string]string{
 	".json":  "application/json",
 	".woff2": "font/woff2",
 	".png":   "image/png",
+	".webp":  "image/webp",
 	".ico":   "image/x-icon",
 }
 

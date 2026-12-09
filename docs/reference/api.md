@@ -554,7 +554,8 @@ dashboard's own routes work on reload. A missing file under `/assets/` or `/font
 instead, so a stale page fails loudly. Hashed files are cached for a year, everything else is
 revalidated. A binary without the dashboard answers these paths with `404`.
 
-`/` is a sign-in page, or the landing page with `LANDING_PAGE=1`. Search engines may index only the
+`/` is a sign-in page, or the landing page with `LANDING_PAGE=1`. `/login` is always the sign-in
+page. Search engines may index only the
 landing page: `/` asked for on `PUBLIC_URL`'s host comes
 without `X-Robots-Tag`. Every other path, and `/` on any other host such as an IP address,
 answers with `X-Robots-Tag: noindex, nofollow`; in demo mode every path does. `robots.txt` keeps

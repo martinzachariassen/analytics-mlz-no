@@ -137,7 +137,7 @@ export function SignIn({ options }: { options: SignInOptions }) {
             </a>
           </Button>
         )}
-        {/* With a demo, the hero is for visitors: sign-in moves to the footer. */}
+        {/* With a demo, the hero is for visitors: sign-in stays in the header. */}
         {showGitHub && (
           <Button asChild size="lg">
             {/* Full page navigation: the server redirects to GitHub. */}

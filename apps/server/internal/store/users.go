@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -29,6 +30,8 @@ type User struct {
 // Users are identified by their stable provider id, and the login name is bound to it on first
 // sign-in: the same login with another id fails with ErrIdentityConflict, and a first sign-in
 // fails with ErrNotBound unless create is set, so nobody claims an unused login by name alone.
+// A known user who signs in under a new login (a rename at the provider) needs create too:
+// otherwise a former user could rename onto a login the allowlist names without an id.
 func (s *Store) LoginUser(ctx context.Context, provider, providerID, login string, create bool, now time.Time) (User, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -41,7 +44,7 @@ func (s *Store) LoginUser(ctx context.Context, provider, providerID, login strin
 		provider, providerID))
 	switch {
 	case err == nil:
-		user, err = signInKnownUser(ctx, tx, user, login, now)
+		user, err = signInKnownUser(ctx, tx, user, login, create, now)
 	case errors.Is(err, ErrNotFound):
 		user, err = signInNewUser(ctx, tx, provider, providerID, login, create, now)
 	}
@@ -51,8 +54,14 @@ func (s *Store) LoginUser(ctx context.Context, provider, providerID, login strin
 	return user, tx.Commit()
 }
 
-// signInKnownUser updates the stored login, which follows renames at the provider.
-func signInKnownUser(ctx context.Context, tx *sql.Tx, user User, login string, now time.Time) (User, error) {
+// signInKnownUser updates the stored login, which follows renames at the provider. A rename
+// fails with ErrNotBound unless create is set.
+func signInKnownUser(ctx context.Context, tx *sql.Tx, user User, login string, create bool, now time.Time) (User, error) {
+	renamed := !strings.EqualFold(user.Login, login)
+	if renamed && !create {
+		return User{}, ErrNotBound
+	}
+
 	var other int64
 	err := tx.QueryRowContext(ctx,
 		`SELECT id FROM users WHERE provider = ? AND login = ? AND id <> ?`, user.Provider, login, user.ID).Scan(&other)

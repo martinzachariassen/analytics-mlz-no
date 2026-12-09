@@ -15,7 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { exportUrl } from "@/lib/api"
 import { METRIC, useMetricParam } from "@/lib/metrics"
 import { formatRange } from "@/lib/period"
-import { useBreakdown, useStats } from "@/lib/queries"
+import { fetchedAt, useBreakdown, useStats } from "@/lib/queries"
 import { useScope } from "@/lib/use-scope"
 
 const WorldMap = lazy(() =>
@@ -41,7 +41,7 @@ export function OverviewPage() {
         failed={stats.isError}
         metric={metric}
         onMetric={setMetric}
-        now={stats.dataUpdatedAt}
+        now={fetchedAt(stats)}
       />
       <Panel
         title={METRIC[metric].label}
@@ -72,7 +72,7 @@ export function OverviewPage() {
           <TrafficChart
             stats={stats.data}
             metric={METRIC[metric]}
-            now={stats.dataUpdatedAt}
+            now={fetchedAt(stats)}
           />
         )}
       </Panel>

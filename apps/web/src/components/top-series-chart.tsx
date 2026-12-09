@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { api, type BreakdownRow, type FilterDim } from "@/lib/api"
 import { formatValue } from "@/lib/dims"
 import { METRIC, type Metric } from "@/lib/metrics"
+import { fetchedAt } from "@/lib/queries"
 import type { ScopeState } from "@/lib/use-scope"
 
 const SERIES = 5
@@ -66,7 +67,7 @@ export function TopSeriesChart({
 
   const first = results[0]!.data!
   const interval = first.period.interval
-  const now = results[0]!.dataUpdatedAt
+  const now = fetchedAt(results[0]!)
   const data = first.timeseries.map((b, i) => {
     const time = new Date(b.t).getTime()
     const point: Record<string, number | null> = { time }

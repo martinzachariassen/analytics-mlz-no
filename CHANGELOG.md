@@ -28,6 +28,8 @@ All notable changes are documented here. The format follows
 - The tracking script sends nothing from a browser with Global Privacy Control turned on. A site
   cannot turn this off. Visitors whose browser or extension sends the signal (Brave and DuckDuckGo
   do by default) are no longer counted, so counts can drop a little.
+- The dashboard's first load is about 23% smaller (162 KB instead of 211 KB gzipped): the signed-in
+  app is fetched next to the sign-in form, and not at all on the landing page.
 
 ### Fixed
 

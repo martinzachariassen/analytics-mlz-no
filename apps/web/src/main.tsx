@@ -14,11 +14,22 @@ import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { ApiError, shouldRetry } from "@/lib/api"
 import { hasLandingPage } from "@/lib/landing-page"
-import { AppLayout } from "@/routes/app-layout"
 import { ErrorPage } from "@/routes/error-page"
 import { SignInPage } from "@/routes/sign-in"
-import { SitesPage } from "@/routes/sites"
 
+// The signed-in app is not needed to show the landing page or the sign-in form.
+const AppLayout = lazy(() =>
+  import("@/routes/app-layout").then((m) => ({ default: m.AppLayout }))
+)
+const SitesPage = lazy(() =>
+  import("@/routes/sites").then((m) => ({ default: m.SitesPage }))
+)
+// Without a landing page, / is the sign-in form and the app comes next: fetch it alongside
+// the form instead of after it.
+if (!hasLandingPage()) {
+  void import("@/routes/app-layout")
+  void import("@/routes/sites")
+}
 // Most self-hosted servers have no landing page, and a signed-in user never sees it.
 const HomePage = lazy(() =>
   import("@/routes/home").then((m) => ({ default: m.HomePage }))
@@ -86,7 +97,11 @@ const router = createBrowserRouter([
   // Always the plain sign-in page, also when / is the landing page: an address to bookmark.
   { path: "/login", element: <SignInPage />, errorElement: <ErrorPage /> },
   {
-    element: <AppLayout />,
+    element: (
+      <Suspense>
+        <AppLayout />
+      </Suspense>
+    ),
     errorElement: <ErrorPage />,
     children: [
       { path: "/sites", element: <SitesPage /> },

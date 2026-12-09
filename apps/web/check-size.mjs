@@ -7,7 +7,7 @@ import { gzipSync } from "node:zlib"
 
 const KB = 1024
 const budgets = {
-  initial: 215 * KB, // JS index.html loads before anything renders: entry plus modulepreloads
+  initial: 180 * KB, // JS index.html loads before anything renders: entry plus modulepreloads
   css: 25 * KB, // all stylesheets together
   chunk: 135 * KB, // any single lazily loaded chunk (charts, map, …)
   total: 485 * KB, // all JS together

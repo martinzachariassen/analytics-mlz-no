@@ -6,6 +6,12 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The tracking script sends nothing from a browser with Global Privacy Control turned on. A site
+  cannot turn this off. Visitors whose browser or extension sends the signal (Brave and DuckDuckGo
+  do by default) are no longer counted, so counts can drop a little.
+
 ### Fixed
 
 - A link from another subdomain of the dashboard's site (`Sec-Fetch-Site: same-site`) to the sign-in

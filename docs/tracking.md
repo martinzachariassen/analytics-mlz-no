@@ -164,6 +164,7 @@ The script sends nothing when any of these is true
 | Your own browser | Run `localStorage.setItem("mlz_ignore", "true")` in the console on your site, then reload. Remove the key to be counted again |
 | Local development | Automatic on `localhost` and similar hosts, unless `data-allow-localhost="true"` |
 | Automated browsers | Automatic when `navigator.webdriver` is set (Playwright, Selenium) |
+| Global Privacy Control | Always, when the browser sends it (`navigator.globalPrivacyControl`). A site cannot turn it off |
 | Do Not Track | With `data-respect-dnt="true"` |
 
 To leave out a page, leave the script tag off that page. There is no per-page setting.
@@ -194,7 +195,7 @@ load it. Browsers cache it for an hour, so a new version reaches visitors within
 | Symptom | Likely cause |
 |---|---|
 | No `script.js` request | The tag is missing, or an ad blocker removed it. A short, neutral hostname for the analytics server is blocked less often than one containing "analytics" |
-| `script.js` loads, no `event` request | You are excluded: `localhost`, `mlz_ignore`, Do Not Track with `data-respect-dnt`, or an automated browser |
+| `script.js` loads, no `event` request | You are excluded: `localhost`, `mlz_ignore`, Global Privacy Control, Do Not Track with `data-respect-dnt`, or an automated browser |
 | `event` answers `400 invalid event` | The page's domain does not match the site's domain, or `data-site` is wrong |
 | `event` blocked in the console | The site's Content-Security-Policy; see above |
 | `202` but nothing in the dashboard | The server treated the request as a bot (for example a headless browser), or one visitor sent more than the rate limit allows. Both are answered `202` on purpose |

@@ -67,6 +67,11 @@ reorder text in the dashboard, or pass for another value that looks the same.
 Requests from bots are answered but nothing is stored
 ([`ingest/bots.go`](../apps/server/internal/ingest/bots.go)).
 
+A browser with [Global Privacy Control](https://globalprivacycontrol.org/) turned on sends
+nothing at all: the script checks `navigator.globalPrivacyControl` and stays quiet. A site cannot
+turn this off. Do Not Track is honoured only on sites that ask for it with `data-respect-dnt="true"`
+([tracking](tracking.md#exclude-yourself)).
+
 ## The daily salt
 
 The `salts` table holds one random 32-byte salt and the UTC day it belongs to. When a new UTC day

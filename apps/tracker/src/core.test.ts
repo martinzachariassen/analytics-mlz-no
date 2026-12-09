@@ -53,6 +53,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   Object.defineProperty(navigator, "doNotTrack", { configurable: true, value: null });
+  Object.defineProperty(navigator, "globalPrivacyControl", { configurable: true, value: undefined });
 });
 
 describe("cleanUrl", () => {
@@ -370,6 +371,18 @@ describe("disabling", () => {
     localStorage.setItem("mlz_ignore", "true");
     start(base);
     expect(sent).toHaveLength(0);
+  });
+
+  it("always honours Global Privacy Control", () => {
+    Object.defineProperty(navigator, "globalPrivacyControl", { configurable: true, value: true });
+    start(base);
+    expect(sent).toHaveLength(0);
+  });
+
+  it("tracks when Global Privacy Control is off", () => {
+    Object.defineProperty(navigator, "globalPrivacyControl", { configurable: true, value: false });
+    start(base);
+    expect(sent).toHaveLength(1);
   });
 
   it("honours Do Not Track only when asked to", () => {

@@ -1,7 +1,7 @@
 import { geoEqualEarth, geoPath } from "d3-geo"
 import type { Feature, FeatureCollection, Geometry } from "geojson"
 import countries from "i18n-iso-countries"
-import { useMemo, useState } from "react"
+import { type KeyboardEvent, useMemo, useState } from "react"
 import { feature } from "topojson-client"
 import type { GeometryCollection, Topology } from "topojson-specification"
 import atlas from "world-atlas/countries-110m.json"
@@ -18,6 +18,24 @@ type Shape = { id: string; alpha2: string; d: string; name: string }
 
 // Computed once: the projected outline of every country.
 let shapes: Shape[] | null = null
+const ARROW_STEP: Record<string, number> = {
+  ArrowRight: 1,
+  ArrowDown: 1,
+  ArrowLeft: -1,
+  ArrowUp: -1,
+}
+
+/** Countries are one tab stop; the arrow keys step through the ones that have visitors. */
+function moveFocus(e: KeyboardEvent<SVGPathElement>, step: number) {
+  const buttons = Array.from(
+    e.currentTarget.parentElement?.querySelectorAll<SVGPathElement>(
+      '[role="button"]'
+    ) ?? []
+  )
+  const index = buttons.indexOf(e.currentTarget)
+  buttons[index + step]?.focus()
+}
+
 function getShapes(): Shape[] {
   if (shapes) return shapes
   const topo = atlas as unknown as Topology<{
@@ -68,6 +86,12 @@ export function WorldMap({
     [rows]
   )
   const max = Math.max(1, ...rows.map((r) => r.visitors))
+  const clickable = onSelect
+    ? all.filter((s) => (byCode.get(s.alpha2) ?? 0) > 0)
+    : []
+  const [focused, setFocused] = useState<string | null>(null)
+  const tabStop =
+    clickable.find((s) => s.alpha2 === focused)?.alpha2 ?? clickable[0]?.alpha2
   const hovered = hover ? (byCode.get(hover.shape.alpha2) ?? 0) : 0
 
   return (
@@ -105,7 +129,10 @@ export function WorldMap({
                   ? "cursor-pointer transition-opacity outline-none hover:opacity-80 focus-visible:[stroke:var(--fg)] focus-visible:[stroke-width:3]"
                   : undefined
               }
-              tabIndex={v && onSelect ? 0 : undefined}
+              tabIndex={
+                v && onSelect ? (s.alpha2 === tabStop ? 0 : -1) : undefined
+              }
+              onFocus={v && onSelect ? () => setFocused(s.alpha2) : undefined}
               role={v && onSelect ? "button" : undefined}
               aria-label={
                 v && onSelect
@@ -118,7 +145,12 @@ export function WorldMap({
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault()
                         onSelect(s.alpha2)
+                        return
                       }
+                      const step = ARROW_STEP[e.key]
+                      if (step === undefined) return
+                      e.preventDefault()
+                      moveFocus(e, step)
                     }
                   : undefined
               }

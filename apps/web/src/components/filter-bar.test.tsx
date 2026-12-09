@@ -23,9 +23,12 @@ describe("FilterBar", () => {
       (sc) => <FilterBar sc={sc} />,
       "/sites/abc?f=path:is:/blog&f=country:is_not:NO"
     )
-    expect(await screen.findAllByLabelText("Remove filter")).toHaveLength(2)
+    expect(await screen.findAllByLabelText(/^Remove filter/)).toHaveLength(2)
+    expect(
+      screen.getByRole("button", { name: "Remove filter: Page is /blog" })
+    ).toBeTruthy()
 
-    await user.click(screen.getAllByLabelText("Remove filter")[0]!)
+    await user.click(screen.getAllByLabelText(/^Remove filter/)[0]!)
     await waitFor(() =>
       expect(search().getAll("f")).toEqual(["country:is_not:NO"])
     )
@@ -47,7 +50,7 @@ describe("FilterBar", () => {
       .flatMap((dim) => [`f=${dim}:is:/a`, `f=${dim}:is_not:/b`])
       .join("&")
     renderInSite((sc) => <FilterBar sc={sc} />, `/sites/abc?${query}`)
-    expect(await screen.findAllByLabelText("Remove filter")).toHaveLength(10)
+    expect(await screen.findAllByLabelText(/^Remove filter/)).toHaveLength(10)
     expect(screen.queryByRole("button", { name: "Add filter" })).toBeNull()
   })
 

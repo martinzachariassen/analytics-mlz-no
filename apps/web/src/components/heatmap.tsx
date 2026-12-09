@@ -69,7 +69,7 @@ export function ActiveHours({ className }: { className?: string }) {
       }
     >
       {q.isError ? (
-        <ErrorNote queries={[q]} className="h-52 py-0" />
+        <ErrorNote queries={[q]} className="h-52 py-0" inline />
       ) : !grid ? (
         <Skeleton className="h-52" />
       ) : (

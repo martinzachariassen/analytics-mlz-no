@@ -94,6 +94,19 @@ describe("SettingsPage", () => {
     expect(await screen.findByText("domain already in use")).toBeTruthy()
   })
 
+  it("says so in every section when the site could not be loaded", async () => {
+    renderSettings({
+      ...base,
+      "/api/sites/abc": () =>
+        new Response(JSON.stringify({ error: "boom" }), { status: 500 }),
+    })
+    await waitFor(() =>
+      expect(screen.getAllByText(/boom/).length).toBeGreaterThanOrEqual(3)
+    )
+    expect(document.querySelector('[data-slot="skeleton"]')).toBeNull()
+    expect(screen.getAllByRole("alert")).toHaveLength(1)
+  })
+
   it("deletes the site only after confirming, then goes to the site list", async () => {
     const methods: string[] = []
     const { router } = renderSettings({

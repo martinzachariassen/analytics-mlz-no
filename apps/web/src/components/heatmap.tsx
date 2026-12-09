@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query"
 import { type KeyboardEvent, useRef, useState } from "react"
 
 import { ErrorNote } from "@/components/error-note"
@@ -9,8 +8,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { api } from "@/lib/api"
 import { formatNumber } from "@/lib/format"
+import { useHeatmap } from "@/lib/queries"
 import { useParamChoice, useScope } from "@/lib/use-scope"
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -42,10 +41,7 @@ export function ramp(t: number): string {
 export function ActiveHours({ className }: { className?: string }) {
   const sc = useScope()
   const [metric, setMetric] = useParamChoice("hours", METRICS)
-  const q = useQuery({
-    queryKey: ["heatmap", sc.siteId, { ...sc.scope, compare: undefined }],
-    queryFn: () => api.heatmap(sc.siteId, sc.scope),
-  })
+  const q = useHeatmap(sc.siteId, sc.scope)
   const grid = q.data?.[metric]
   const max = grid ? Math.max(1, ...grid.flat()) : 1
   const label = metric === "visitors" ? "visitors" : "page views"

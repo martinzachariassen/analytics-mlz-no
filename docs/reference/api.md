@@ -112,7 +112,7 @@ tools and pass it with `-b "__session=<value>"`. Treat the value like a password
 | `GET` | `/api/auth/github/login` | `302` to GitHub (OAuth with PKCE). Starting a sign-in ends any session the browser already has. A link from another site or another subdomain (`Sec-Fetch-Site` is `cross-site` or `same-site`) that arrives with a session goes to the dashboard instead, so it cannot sign you out. |
 | `GET` | `/api/auth/github/callback` | `302` to `PUBLIC_URL/` with a new session cookie, or to `PUBLIC_URL/?auth_error=<code>`. Register this URL in the GitHub OAuth app. |
 | `GET` | `/api/auth/dev/login`, `/api/auth/dev/callback` | Only with `DEV_LOGIN=1`: signs in as `dev` without a provider. `403` unless the request comes from the same machine, also when a proxy there forwards it. |
-| `GET` | `/api/auth/me` | `200 {"login": "octocat", "provider": "github"}`, or `401`. |
+| `GET` | `/api/auth/me` | `200 {"login": "octocat", "provider": "github"}`, or `401`. On the demo it also has `"demo": true`, which the dashboard uses to hide every control that would change something. |
 | `POST` | `/api/auth/logout` | `204`. Deletes the session and clears the cookie. Subject to the cross-origin check. |
 
 The login and callback routes exist only for the provider that is turned on; the others are

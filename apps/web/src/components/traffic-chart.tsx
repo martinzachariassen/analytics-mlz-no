@@ -104,7 +104,7 @@ type Point = {
  * One point per bucket. The unfinished bucket and the one before it also get a `tail`, so it is
  * drawn as a dashed line instead of part of the area.
  */
-function chartPoints(
+export function chartPoints(
   stats: Stats,
   metric: Metric,
   now: number

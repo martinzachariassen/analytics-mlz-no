@@ -16,12 +16,14 @@ import (
 )
 
 var dist = fstest.MapFS{
-	"index.html":           {Data: []byte("<!doctype html><title>app</title>" + strings.Repeat(" ", 200))},
-	"favicon.svg":          {Data: []byte("<svg/>")},
-	"assets/index-abc.js":  {Data: []byte("console.log(1)" + strings.Repeat(";", 200))},
-	"fonts/geist.woff2":    {Data: []byte("wOF2")},
-	"robots.txt":           {Data: []byte("User-agent: *\nDisallow: /\n")},
-	"assets/.hidden-thing": {Data: []byte("x")},
+	"index.html":             {Data: []byte("<!doctype html><title>app</title>" + strings.Repeat(" ", 200))},
+	"favicon.svg":            {Data: []byte("<svg/>")},
+	"assets/index-abc.js":    {Data: []byte("console.log(1)" + strings.Repeat(";", 200))},
+	"assets/geist-abc.woff2": {Data: []byte("wOF2")},
+	"fonts/OFL.txt":          {Data: []byte("license")},
+	"landing/shot.webp":      {Data: []byte("RIFF")},
+	"robots.txt":             {Data: []byte("User-agent: *\nDisallow: /\n")},
+	"assets/.hidden-thing":   {Data: []byte("x")},
 }
 
 func get(t *testing.T, h http.Handler, path string, header map[string]string) *httptest.ResponseRecorder {
@@ -56,7 +58,7 @@ func TestRouting(t *testing.T) {
 			t.Errorf("GET %s = %d %q, want %q", path, w.Code, w.Body, want)
 		}
 	}
-	for _, path := range []string{"/assets/index-old.js", "/fonts/gone.woff2", "/assets/.hidden-thing"} {
+	for _, path := range []string{"/assets/index-old.js", "/assets/gone.woff2", "/assets/.hidden-thing"} {
 		if w := get(t, h, path, nil); w.Code != http.StatusNotFound {
 			t.Errorf("GET %s = %d, want 404", path, w.Code)
 		}
@@ -75,16 +77,25 @@ func TestHeaders(t *testing.T) {
 		t.Errorf("Content-Type = %q", got)
 	}
 	for path, want := range map[string]string{
-		"/assets/index-abc.js": immutableCache,
-		"/fonts/geist.woff2":   immutableCache,
-		"/favicon.svg":         "no-cache",
+		"/assets/index-abc.js":    immutableCache,
+		"/assets/geist-abc.woff2": immutableCache,
+		"/fonts/OFL.txt":          "no-cache",
+		"/favicon.svg":            "no-cache",
 	} {
 		if got := get(t, h, path, nil).Header().Get("Cache-Control"); got != want {
 			t.Errorf("Cache-Control for %s = %q, want %q", path, got, want)
 		}
 	}
-	if got := get(t, h, "/fonts/geist.woff2", nil).Header().Get("Content-Type"); got != "font/woff2" {
-		t.Errorf("font Content-Type = %q", got)
+	for path, want := range map[string]string{
+		"/assets/geist-abc.woff2": "font/woff2",
+		"/landing/shot.webp":      "image/webp",
+	} {
+		if got := get(t, h, path, nil).Header().Get("Content-Type"); got != want {
+			t.Errorf("Content-Type for %s = %q, want %q", path, got, want)
+		}
+	}
+	if got := w.Header().Get("Cross-Origin-Opener-Policy"); got != "same-origin" {
+		t.Errorf("Cross-Origin-Opener-Policy = %q, want same-origin", got)
 	}
 }
 
@@ -159,7 +170,7 @@ func TestGzipAndETag(t *testing.T) {
 	if w := get(t, h, "/assets/index-abc.js", map[string]string{"If-None-Match": plain.Header().Get("ETag")}); w.Code != http.StatusNotModified {
 		t.Fatalf("revalidation = %d, want 304", w.Code)
 	}
-	if w := get(t, h, "/fonts/geist.woff2", map[string]string{"Accept-Encoding": "gzip"}); w.Header().Get("Content-Encoding") != "" {
+	if w := get(t, h, "/assets/geist-abc.woff2", map[string]string{"Accept-Encoding": "gzip"}); w.Header().Get("Content-Encoding") != "" {
 		t.Fatal("fonts are compressed already")
 	}
 }

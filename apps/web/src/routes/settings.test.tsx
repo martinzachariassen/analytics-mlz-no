@@ -231,4 +231,15 @@ describe("SettingsPage", () => {
     expect(screen.queryByRole("button", { name: "Delete events" })).toBeNull()
     expect(screen.queryByLabelText("Name")).toBeNull()
   })
+
+  it("shows no tracking code for an id taken from the URL until the server has answered", async () => {
+    const hostile = '"></script><script>alert(1)</script>'
+    renderSettings(
+      { "/api/sites/abc/goals": [] },
+      `/sites/${encodeURIComponent(hostile)}/settings`
+    )
+    await screen.findByRole("navigation", { name: "Settings" })
+    await waitFor(() => expect(document.querySelector("pre")).toBeNull())
+    expect(document.body.textContent).not.toContain("data-site")
+  })
 })

@@ -77,7 +77,11 @@ export function SettingsPage() {
               )}
             </CardHeader>
             <CardContent>
-              <TrackingSnippet siteId={site.data?.id ?? id} />
+              {site.data ? (
+                <TrackingSnippet siteId={site.data.id} />
+              ) : (
+                <Skeleton className="h-40" />
+              )}
             </CardContent>
           </Card>
         </Section>
@@ -110,7 +114,7 @@ export function SettingsPage() {
 
         {site.data && !demo && (
           <Section id="danger">
-            <DangerZone id={id} name={site.data.name} />
+            <DangerZone id={site.data.id} name={site.data.name} />
           </Section>
         )}
       </div>

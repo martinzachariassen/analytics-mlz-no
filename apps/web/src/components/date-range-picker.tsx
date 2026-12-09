@@ -1,4 +1,4 @@
-import { format, parseISO } from "date-fns"
+import { format, parseISO, subDays } from "date-fns"
 import { CalendarDays, Check, ChevronDown } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import type { DateRange } from "react-day-picker"
@@ -24,6 +24,7 @@ import {
   formatDay,
   formatRange,
   INTERVALS,
+  MAX_RANGE_DAYS,
   PERIODS,
   type Period,
 } from "@/lib/period"
@@ -133,7 +134,10 @@ export function DateRangePicker({ sc }: { sc: ScopeState }) {
             selected={draft}
             onSelect={setDraft}
             defaultMonth={draft?.to}
-            disabled={{ after: new Date() }}
+            disabled={{
+              before: subDays(new Date(), MAX_RANGE_DAYS - 1),
+              after: new Date(),
+            }}
             weekStartsOn={1}
           />
           <div className="flex items-center justify-between gap-3 border-t px-1 pt-2">

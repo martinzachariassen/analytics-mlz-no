@@ -8,10 +8,10 @@ import { useBreakdown } from "@/lib/queries"
 import { useScope } from "@/lib/use-scope"
 
 const BUSIEST_FORMAT = {
-  hour: "HH:mm",
+  hour: "EEEE d MMM 'at' HH:mm",
   day: "EEEE d MMM",
   week: "'the week of' d MMM",
-  month: "MMMM",
+  month: "MMMM yyyy",
 }
 
 /** One or two plain-language sentences about the period, from data loaded anyway. */

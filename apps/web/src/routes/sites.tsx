@@ -19,7 +19,7 @@ import { api, type Site } from "@/lib/api"
 import { formatNumber } from "@/lib/format"
 import { PERIODS, type Period, periodRange } from "@/lib/period"
 import { useDemo, useSites } from "@/lib/queries"
-import { useParamChoice } from "@/lib/use-scope"
+import { useParamChoice, useToday } from "@/lib/use-scope"
 import { useTitle } from "@/lib/use-title"
 
 /** The periods the site list offers; each row links to the dashboard with the same one. */
@@ -116,7 +116,8 @@ function SiteRow({
   index: number
   period: Period
 }) {
-  const range = periodRange(period)
+  const today = useToday()
+  const range = periodRange(period, new Date(today))
   const waiting = site.first_event_at === null
   const stats = useQuery({
     queryKey: ["stats", site.id, range],

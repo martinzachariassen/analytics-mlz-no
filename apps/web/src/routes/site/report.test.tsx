@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it } from "vitest"
 
@@ -79,6 +79,19 @@ describe("ReportPage search", () => {
         new URL(csv.getAttribute("href")!, "http://x").searchParams.getAll("f")
       ).toEqual(["path:contains:deep"])
     )
+  })
+})
+
+describe("ReportPage state", () => {
+  it("starts with an empty search when the tab changes", async () => {
+    mockFetch({ "/api/sites/abc/breakdown": [row("/a"), row("/deep")] })
+    const { router } = renderInSite(report, "/sites/abc?compare=off")
+
+    await userEvent.type(await screen.findByLabelText("Search pages"), "deep")
+    await act(() => router.navigate("/sites/abc?compare=off&tab=entry"))
+
+    const box = await screen.findByPlaceholderText(/^Search entry/i)
+    expect((box as HTMLInputElement).value).toBe("")
   })
 })
 

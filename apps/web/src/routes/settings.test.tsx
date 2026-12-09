@@ -123,6 +123,28 @@ describe("SettingsPage", () => {
     expect(toast.success).toHaveBeenCalledWith("Deleted Blog")
   })
 
+  it("forgets the deleted site's cached data once it is gone", async () => {
+    const { client, router } = renderSettings({
+      ...base,
+      "/api/sites": [],
+      "/api/sites/abc": (init: RequestInit | undefined) =>
+        init?.method === "DELETE"
+          ? new Response(null, { status: 204 })
+          : site(),
+    })
+    client.setQueryData(["stats", "abc", {}, undefined], { cached: true })
+    client.setQueryData(["stats", "other", {}, undefined], { cached: true })
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole("button", { name: "Delete site" }))
+    await user.click(screen.getByRole("button", { name: "Delete" }))
+    await waitFor(() => expect(router.state.location.pathname).toBe("/sites"))
+
+    expect(client.getQueryData(["site", "abc"])).toBeUndefined()
+    expect(client.getQueryData(["stats", "abc", {}, undefined])).toBeUndefined()
+    expect(client.getQueryData(["stats", "other", {}, undefined])).toBeTruthy()
+  })
+
   it("deletes events in a time window only after confirming", async () => {
     const sent: unknown[] = []
     renderSettings({

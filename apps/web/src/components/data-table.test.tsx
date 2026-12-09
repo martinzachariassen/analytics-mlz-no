@@ -36,6 +36,22 @@ describe("DataTable", () => {
     ).toMatch(/ascending|descending/)
   })
 
+  it("ranks a value with no baseline as the biggest rise, and drops the sort with the column", async () => {
+    const compared = [
+      { ...row("/steady", 100), previous_visitors: 90 },
+      { ...row("/fresh", 5), previous_visitors: 0 },
+      { ...row("/grew", 50), previous_visitors: 10 },
+    ]
+    const { rerender } = render(<DataTable dim="path" rows={compared} />)
+    await userEvent.click(screen.getByRole("button", { name: /Change/ }))
+    expect(names()).toEqual(["/fresh", "/grew", "/steady"])
+
+    rerender(<DataTable dim="path" rows={rows} />)
+    expect(names()).toEqual(["/a", "/b", "/c"])
+    rerender(<DataTable dim="path" rows={compared} />)
+    expect(names()).toEqual(["/steady", "/grew", "/fresh"])
+  })
+
   it("searches the rows it has", async () => {
     render(<DataTable dim="path" rows={rows} />)
     await userEvent.type(screen.getByLabelText("Search pages"), "/c")

@@ -56,6 +56,11 @@ export function formatCountry(code: string): string {
 }
 
 /** 0.123 -> "+12%", -0.05 -> "−5%". */
+/** A change that rounds to 0%: the label says so, so the badge must not show a direction. */
+export function isFlat(ratio: number): boolean {
+  return Math.round(ratio * 100) === 0
+}
+
 export function formatSignedPercent(ratio: number): string {
   const p = Math.round(ratio * 100)
   return `${p > 0 ? "+" : p < 0 ? "−" : ""}${Math.abs(p)}%`

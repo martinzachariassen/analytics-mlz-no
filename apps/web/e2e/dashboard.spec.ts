@@ -31,8 +31,8 @@ async function scrollToBottom(pauseMs: number) {
 }
 
 /** Serves / with the landing page on, as the server does with LANDING_PAGE=1. */
-async function turnOnLandingPage(page: Page) {
-  await page.route("/", async (route) => {
+async function turnOnLandingPage(page: Page, path = "/") {
+  await page.route(path, async (route) => {
     const response = await route.fetch()
     const html = await response.text()
     const off = '<meta name="landing-page" content="off" />'
@@ -72,6 +72,16 @@ test.describe("signed out", () => {
       "content",
       /noindex/
     )
+    await expectAccessible(page)
+  })
+
+  test("/login is the sign-in page, also with the landing page", async ({
+    page,
+  }) => {
+    await turnOnLandingPage(page, "/login")
+    await page.goto("/login")
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible()
+    await expect(page).toHaveURL(/\/login$/)
     await expectAccessible(page)
   })
 

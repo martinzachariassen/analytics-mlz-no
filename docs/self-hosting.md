@@ -167,7 +167,8 @@ username and account id.
 7. Restart: `docker compose -f deploy/docker/docker-compose.yml up -d`.
 
 Why the id: a GitHub username can be renamed and then registered by someone else, an id cannot.
-The first sign-in of an account only works when its entry names the id. The server checks the
+The first sign-in of an account only works when its entry names the id, and so does the first
+sign-in after the account is renamed at GitHub. The server checks the
 format when it starts, and the start log shows the callback URL it expects.
 
 Once sign-in is on, `PUBLIC_URL` must start with `https://` (only `http://localhost` is exempt),
@@ -175,7 +176,8 @@ because the session cookie would otherwise travel unencrypted.
 
 ## Sign in and add your first site
 
-Open `PUBLIC_URL`, choose **Sign in with GitHub**, and approve. In the dashboard, choose
+Open `PUBLIC_URL` (or `PUBLIC_URL/login`, which is always the sign-in page), choose **Sign in
+with GitHub**, and approve. In the dashboard, choose
 **Add site**, enter the domain (`example.com`; subdomains are counted too) and an optional name.
 The dashboard opens the new site and shows its tracking snippet under **Settings → Tracking
 code**.

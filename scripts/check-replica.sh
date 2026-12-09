@@ -10,7 +10,8 @@
 # Litestream then logs "compaction failed ... non-contiguous transaction ids" on every
 # compaction of the next level. See deploy/gcp/README.md, "Litestream compaction fails".
 #
-# Exit status: 0 when every level is contiguous, 1 when it found an overlap or a gap.
+# Exit status: 0 when every level is contiguous, 1 when it found an overlap or a gap, found no
+# files at all, or could not list the replica.
 set -euo pipefail
 
 src=${1:-${LITESTREAM_REPLICA_URL:-}}
@@ -20,21 +21,47 @@ if [ -z "$src" ]; then
 fi
 src=${src%/}
 
+if [[ $src != gs://* ]] && [ ! -d "$src/ltx" ]; then
+  echo "error: $src/ltx does not exist; is $src a Litestream replica?" >&2
+  exit 1
+fi
+
+# Prints the file names on one level. A level with no files is empty, not an error; any other
+# gcloud failure (credentials, a wrong bucket) stops the check instead of passing it.
 list() {
-  if [[ $src == gs://* ]]; then
-    gcloud storage ls "$src/ltx/$1/" 2>/dev/null | sed 's#.*/##' || true
-  elif [ -d "$src/ltx/$1" ]; then
-    ls "$src/ltx/$1"
+  local dir="$src/ltx/$1"
+  if [[ $src != gs://* ]]; then
+    if [ -d "$dir" ]; then
+      ls "$dir"
+    fi
+    return 0
   fi
+
+  local out
+  if out=$(gcloud storage ls "$dir/" 2>&1); then
+    while read -r path; do
+      echo "${path##*/}"
+    done <<<"$out"
+    return 0
+  fi
+  if [[ $out == *"matched no objects"* ]]; then
+    return 0
+  fi
+  echo "error: gcloud storage ls $dir/ failed:" >&2
+  echo "$out" >&2
+  return 1
 }
 
 problems=0
+checked=0
 drop=()
 for level in 0 1 2 3; do
+  files=$(list "$level")
   prev=""
   # Ids are fixed-width hex, so a plain sort orders files by (min, max).
   while read -r file; do
     [[ $file =~ ^([0-9a-f]{16})-([0-9a-f]{16})\.ltx$ ]] || continue
+    checked=$((checked + 1))
     min=$((16#${BASH_REMATCH[1]}))
     max=$((16#${BASH_REMATCH[2]}))
     if [ -n "$prev" ] && [ "$min" -le "$prev" ]; then
@@ -48,11 +75,16 @@ for level in 0 1 2 3; do
       problems=1
     fi
     prev=$max
-  done < <(list "$level" | sort)
+  done < <(sort <<<"$files")
 done
 
+if [ "$checked" -eq 0 ]; then
+  echo "error: no LTX files on any level under $src/ltx, so there was nothing to check" >&2
+  exit 1
+fi
+
 if [ "$problems" -eq 0 ]; then
-  echo "ok: every level is contiguous"
+  echo "ok: every level is contiguous ($checked files)"
   exit 0
 fi
 

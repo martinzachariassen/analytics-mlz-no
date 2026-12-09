@@ -50,6 +50,30 @@ func TestLoginUserNeedsCreate(t *testing.T) {
 	}
 }
 
+func TestLoginUserRenameNeedsCreate(t *testing.T) {
+	ctx := context.Background()
+	st := openTemp(t)
+	now := time.Now()
+
+	if _, err := st.LoginUser(ctx, "github", "1", "martin", true, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.LoginUser(ctx, "github", "1", "MARTIN", false, now); err != nil {
+		t.Fatalf("same login in another case without create: %v", err)
+	}
+	if _, err := st.LoginUser(ctx, "github", "1", "bob", false, now); !errors.Is(err, ErrNotBound) {
+		t.Fatalf("rename without create: err = %v, want ErrNotBound", err)
+	}
+	stored, err := st.LoginUser(ctx, "github", "1", "martin", false, now)
+	if err != nil || stored.Login != "martin" {
+		t.Fatalf("a refused rename must not change the stored login: %+v, %v", stored, err)
+	}
+	renamed, err := st.LoginUser(ctx, "github", "1", "bob", true, now)
+	if err != nil || renamed.Login != "bob" {
+		t.Fatalf("rename with create: %+v, %v", renamed, err)
+	}
+}
+
 func TestUserSessions(t *testing.T) {
 	ctx := context.Background()
 	st := openTemp(t)

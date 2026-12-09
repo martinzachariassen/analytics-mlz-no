@@ -4,6 +4,31 @@ All notable changes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/). [Versioning](docs/versioning.md) says what that covers.
 
+## [Unreleased]
+
+### Fixed
+
+- The landing page always has **Sign in** in its header. With `DEMO_URL` set, it used to be only a
+  small link in the footer. `/login` is now a sign-in page you can bookmark, instead of a redirect
+  to `/`.
+- A site that removes `utm_*` tags from the address bar after a visitor arrives (a common
+  `history.replaceState`) no longer gets a second page view. Before, every campaign visit counted
+  twice and never as a bounce. The tracker now compares pages without their query string.
+- Charts and KPI sparklines no longer go blank while a new period or filter loads; the previous
+  numbers stay drawn until the new ones arrive.
+- The dashboard no longer lets you add an eleventh filter, which the API ignored without a word.
+  The filter button is hidden at the limit of 10, and other ways of filtering say so.
+- `scripts/check-replica.sh` no longer reports "ok" when it checked nothing. It now fails when
+  gcloud cannot list the replica (no credentials, a wrong bucket), when a local copy has no `ltx`
+  directory, and when no level has any files.
+- `make dev` shows the demo site's real address again in its overview.
+
+### Security
+
+- An account renamed at GitHub needs a `username:id` entry in `ALLOWED_GITHUB_USERS` for its first
+  sign-in under the new name. Before, a former user could rename onto a name the list named without
+  an id, which had never signed in, and get access again.
+
 ## [1.0.0] - 2026-12-07
 
 The first public release: cookie-free web analytics you can host yourself, as one Go binary and one
@@ -46,4 +71,5 @@ SQLite file.
 - The image carries an SBOM, and the image and the binaries carry signed build provenance.
 - Report vulnerabilities privately, as described in the [security policy](.github/SECURITY.md).
 
+[Unreleased]: https://github.com/martinzachariassen/analytics-mlz-no/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/martinzachariassen/analytics-mlz-no/releases/tag/v1.0.0

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react"
 import { useLocation, useParams, useSearchParams } from "react-router"
+import { toast } from "sonner"
 
 import type { Compare, Filter, FilterOp, Interval, Scope } from "@/lib/api"
 import { isFilterDim } from "@/lib/dims"
@@ -32,6 +33,18 @@ export function parseFilter(raw: string): Filter | null {
 
 export const encodeFilter = (filter: Filter) =>
   `${filter.dim}:${filter.op}:${filter.value}`
+
+/**
+ * The filters with one more. It replaces a filter with the same dimension and operator, so a new
+ * value swaps the old one; past MAX_FILTERS it returns null, since the extra one would be ignored.
+ */
+export function withFilter(filters: Filter[], filter: Filter): Filter[] | null {
+  const others = filters.filter(
+    (existing) => !(existing.dim === filter.dim && existing.op === filter.op)
+  )
+  if (others.length >= MAX_FILTERS) return null
+  return [...others, filter]
+}
 
 export type Detail = { dim: Filter["dim"]; value: string }
 
@@ -171,16 +184,17 @@ export function useScope() {
       addFilter: (filter: Filter) => {
         trackEvent("demo-filter", { dim: filter.dim })
         update((query) => {
-          // One filter per dimension and operator: a new value replaces it.
-          const keep = query.getAll("f").filter((raw) => {
-            const existing = parseFilter(raw)
-            if (!existing) return false
-            return !(existing.dim === filter.dim && existing.op === filter.op)
-          })
-          query.delete("f")
-          for (const raw of [...keep, encodeFilter(filter)]) {
-            query.append("f", raw)
+          const current = query
+            .getAll("f")
+            .map(parseFilter)
+            .filter((existing): existing is Filter => existing !== null)
+          const next = withFilter(current, filter)
+          if (!next) {
+            toast.error(`At most ${MAX_FILTERS} filters at a time`)
+            return
           }
+          query.delete("f")
+          for (const each of next) query.append("f", encodeFilter(each))
         })
       },
       removeFilter: (filter: Filter) =>

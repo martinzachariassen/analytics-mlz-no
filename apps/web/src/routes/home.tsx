@@ -75,7 +75,7 @@ export function HomePage() {
         </section>
         <ClosingCall demoURL={signIn.demoURL} />
       </main>
-      <Footer signIn={signIn} />
+      <Footer />
     </div>
   )
 }

@@ -19,7 +19,7 @@ import type { Filter, FilterDim, FilterOp } from "@/lib/api"
 import { DIMS, FILTER_DIMS, formatValue, OPS } from "@/lib/dims"
 import { formatNumber } from "@/lib/format"
 import { useBreakdown } from "@/lib/queries"
-import type { ScopeState } from "@/lib/use-scope"
+import { MAX_FILTERS, type ScopeState } from "@/lib/use-scope"
 import { cn } from "@/lib/utils"
 
 /** Active filters as chips, and a button to add one. */
@@ -29,7 +29,9 @@ export function FilterBar({ sc }: { sc: ScopeState }) {
       {sc.filters.map((f) => (
         <FilterChip key={`${f.dim}:${f.op}:${f.value}`} f={f} sc={sc} />
       ))}
-      <AddFilter sc={sc} compact={sc.filters.length > 0} />
+      {sc.filters.length < MAX_FILTERS && (
+        <AddFilter sc={sc} compact={sc.filters.length > 0} />
+      )}
       {sc.filters.length > 1 && (
         <Button
           variant="ghost"

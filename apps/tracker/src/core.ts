@@ -39,7 +39,8 @@ declare const MLZ_TEST: boolean;
 /** Starts tracking and returns the public API (plus `stop`, in tests only). */
 export function init(cfg: Config): Api & { stop?(): void } {
   const disabled = isDisabled(cfg);
-  let lastUrl = "";
+  // The last page view's URL without its query: utm_* tags alone do not make a new page.
+  let lastPage = "";
 
   function send(p: Payload): void {
     if (disabled) return;
@@ -61,16 +62,18 @@ export function init(cfg: Config): Api & { stop?(): void } {
 
   function pageview(url = location.href): void {
     try {
-      // Compared as sent, so a replaceState that only changes a dropped query parameter (a search
-      // box, a filter) or the hash outside hash mode is not a new page view.
       url = cleanUrl(url, cfg.hash);
     } catch {
       return;
     }
-    if (url === lastUrl) return;
+    // Compared without the query, so a replaceState that changes only query parameters (a search
+    // box, a filter, or a site tidying utm_* tags out of the address bar) or the hash outside hash
+    // mode is not a new page view.
+    const page = url.replace(/\?[^#]*/, "");
+    if (page === lastPage) return;
     // The referrer only describes how the visitor arrived, so it is sent with the first page view only.
-    send({ type: "pageview", url, referrer: lastUrl ? undefined : document.referrer || undefined });
-    lastUrl = url;
+    send({ type: "pageview", url, referrer: lastPage ? undefined : document.referrer || undefined });
+    lastPage = page;
   }
 
   function track(name: string, props?: Props): void {
@@ -100,7 +103,7 @@ export function init(cfg: Config): Api & { stop?(): void } {
   // A page restored from the back-forward cache is a new view, but `load` does not fire again.
   const onPageShow = (e: PageTransitionEvent) => {
     if (e.persisted) {
-      lastUrl = "";
+      lastPage = "";
       pageview();
     }
   };

@@ -109,7 +109,10 @@ export function AppSidebar({
                   isActive={pathname === "/sites"}
                   tooltip="All sites"
                 >
-                  <Link to="/sites">
+                  <Link
+                    to="/sites"
+                    aria-current={pathname === "/sites" ? "page" : undefined}
+                  >
                     <LayoutGrid />
                     <span>All sites</span>
                   </Link>
@@ -122,7 +125,12 @@ export function AppSidebar({
                     isActive={currentView === "settings"}
                     tooltip="Site settings"
                   >
-                    <Link to={`${base}/settings`}>
+                    <Link
+                      to={`${base}/settings`}
+                      aria-current={
+                        currentView === "settings" ? "page" : undefined
+                      }
+                    >
                       <Settings />
                       <span>Site settings</span>
                     </Link>
@@ -164,7 +172,12 @@ function SiteViews({
                   isActive={currentView === view.path}
                   tooltip={view.label}
                 >
-                  <Link to={`${path}${sc.search}`}>
+                  <Link
+                    to={`${path}${sc.search}`}
+                    aria-current={
+                      currentView === view.path ? "page" : undefined
+                    }
+                  >
                     <view.icon />
                     <span>{view.label}</span>
                   </Link>

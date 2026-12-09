@@ -18,11 +18,14 @@ export function ErrorNote({
   queries = [],
   title = "Could not load this",
   className,
+  inline = false,
 }: {
   error?: unknown
   queries?: Retryable[]
   title?: string
   className?: string
+  /** Inside a card: plain text, so several failing cards do not each interrupt a screen reader. */
+  inline?: boolean
 }) {
   // Only a click counts as retrying: background polls and refreshes of healthy queries
   // must not flip the alert or re-announce it.
@@ -40,7 +43,10 @@ export function ErrorNote({
     >
       {/* The text swaps to "Retrying…" during a retry, so a retry that fails again is
           announced again. */}
-      <p role="alert" className="flex items-center gap-2">
+      <p
+        role={inline ? undefined : "alert"}
+        className="flex items-center gap-2"
+      >
         <CircleAlert className="size-4 shrink-0" />
         <span>{retrying ? "Retrying…" : `${title}: ${message}`}</span>
       </p>

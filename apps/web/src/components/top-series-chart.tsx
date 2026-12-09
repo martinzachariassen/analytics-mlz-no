@@ -55,7 +55,7 @@ export function TopSeriesChart({
   })
 
   if (results.some((r) => r.isError))
-    return <ErrorNote queries={results} className="h-64 py-0" />
+    return <ErrorNote queries={results} className="h-64 py-0" inline />
   if (!rows || results.some((r) => !r.data))
     return <Skeleton className="h-64" />
   if (top.length === 0)

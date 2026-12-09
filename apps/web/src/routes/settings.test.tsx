@@ -20,6 +20,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 afterEach(() => {
   cleanup()
   vi.mocked(toast.success).mockClear()
+  vi.mocked(toast.error).mockClear()
 })
 
 function renderSettings(
@@ -203,6 +204,33 @@ describe("SettingsPage", () => {
       ])
     )
     expect(toast.success).toHaveBeenCalledWith("Deleted 1,234 events")
+  })
+
+  it("tells the user why events could not be deleted", async () => {
+    renderSettings({
+      ...base,
+      "/api/sites/abc": site(),
+      "/api/sites/abc/purge": new Response(
+        JSON.stringify({ error: "window too large" }),
+        { status: 400 }
+      ),
+    })
+    const user = userEvent.setup()
+    const open = await screen.findByRole("button", { name: "Delete events" })
+    fireEvent.change(screen.getByLabelText("From"), {
+      target: { value: "2026-11-03T15:00" },
+    })
+    fireEvent.change(screen.getByLabelText("Until"), {
+      target: { value: "2026-11-03T16:00" },
+    })
+
+    await user.click(open)
+    await user.click(screen.getByRole("button", { name: "Delete" }))
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("window too large")
+    )
+    expect(toast.success).not.toHaveBeenCalled()
   })
 
   it("lists its sections and links to each one", async () => {

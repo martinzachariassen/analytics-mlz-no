@@ -8,6 +8,11 @@ All notable changes are documented here. The format follows
 
 ### Changed
 
+- Terraform: deploying from GitHub Actions needs the new `github_repository_id` variable (the
+  repository's numeric id). Google Cloud now accepts deploy tokens only from `deploy.yml` in that
+  repository, so a repository that takes over the name, or another workflow, cannot deploy.
+- The Deploy workflow builds the dashboard in a job without credentials, and publishes it with
+  `make publish-web` and the firebase-tools version in `bun.lock`.
 - The tracking script sends nothing from a browser with Global Privacy Control turned on. A site
   cannot turn this off. Visitors whose browser or extension sends the signal (Brave and DuckDuckGo
   do by default) are no longer counted, so counts can drop a little.

@@ -174,7 +174,8 @@ and check that the realtime view shows your own country. If it does not, see
 then on an instance with an empty replica refuses to start, and the backup job fails on one,
 instead of both quietly starting over with nothing. Set `alert_email` too.
 
-**11. Deploy from GitHub Actions (optional).** Set `github_repository = "owner/name"` and apply.
+**11. Deploy from GitHub Actions (optional).** Set `github_repository = "owner/name"` and
+`github_repository_id` to its numeric id (`gh api repos/OWNER/NAME --jq .id`), and apply.
 This creates the identity pool and the `analytics-deploy` account. Create a `production`
 environment in the repository that only `main` may deploy to
 ([`scripts/github-settings.sh`](../../scripts/github-settings.sh) does it for this repository).
@@ -229,8 +230,9 @@ and then `make publish-web`, which publishes that build with the firebase-tools 
 The server goes first, so a new dashboard never goes live before the API it needs. With `GCP_DEMO_SERVICE` set,
 `make deploy-demo` comes last: it builds the demo's image, seeding a fresh database for this
 release, and rolls it out; a failure there leaves production as it is. Google Cloud only
-accepts tokens from this repository's `production` environment on `refs/heads/main`, so pull
-requests never get deploy credentials. Deploys share one concurrency group and never overlap.
+accepts tokens from `deploy.yml` in this repository's `production` environment on
+`refs/heads/main`, checked by the repository's numeric id as well as its name, so pull requests
+and other workflows never get deploy credentials. Deploys share one concurrency group and never overlap.
 
 `make deploy PROJECT=PROJECT_ID` is the manual fallback, for example when GitHub Actions is down.
 
@@ -269,6 +271,7 @@ Every variable of the main stack ([`variables.tf`](terraform/main/variables.tf))
 | `backup_hourly_retention_days` | `3` | Days to keep `hourly/` backups. |
 | `backup_daily_retention_days` | `90` | Days to keep `daily/` backups. |
 | `github_repository` | `""` | `owner/name` allowed to deploy through Workload Identity Federation. Empty means only `make deploy`. |
+| `github_repository_id` | `""` | The repository's numeric id, required with `github_repository`: `gh api repos/OWNER/NAME --jq .id`. A repository that takes over the name later cannot deploy. |
 | `landing_page` | `false` | Show the landing page at `/` instead of a sign-in page (`LANDING_PAGE`). Copy `github_deploy_variables` to the repository and deploy after changing it (step 11). |
 | `demo_domain` | `""` | The public demo's domain, verified in Search Console first (step 12). Empty means no demo. Also becomes `DEMO_URL`. |
 | `landing_tracker_site_id` | `""` | The site, in this instance, that counts the landing page (`TRACKER_SITE_ID`). Empty means not tracked. |
@@ -477,7 +480,7 @@ Open the run under Actions, Deploy. The failed step tells you how far it got.
 
 | Failed at | State of production | What to do |
 |---|---|---|
-| Authenticate to Google Cloud, or `unauthorized_client` at the first push | unchanged | `github_repository` must match the repository exactly, and the run must be in `production` on `main`; compare `terraform output github_deploy_variables` with `gh variable list` |
+| Authenticate to Google Cloud, or `unauthorized_client` at the first push | unchanged | `github_repository` and `github_repository_id` must match the repository exactly, and the run must be `deploy.yml` in `production` on `main`; compare `terraform output github_deploy_variables` with `gh variable list` |
 | Server to Cloud Run | the previous revision keeps serving | fix and merge, or re-run the job for a passing hiccup |
 | Dashboard to Firebase Hosting | new server, previous dashboard; safe | re-run the job; a 403 names a role missing in `deploy.tf` |
 | Deploy only the commit CI tested | unchanged | nothing: a newer commit deploys in its own run |

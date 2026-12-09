@@ -39,7 +39,7 @@ func staticFiles() fs.FS {
 // contentSecurityPolicy allows the tracking script at trackerOrigin, when there is one, to load
 // and to send its events (TRACKER_SCRIPT_URL); everything else stays on the dashboard's origin.
 func contentSecurityPolicy(trackerOrigin string) string {
-	scripts := "'self' 'sha256-imIZm+vS/8092bJs21Seuk58M7RwafPNWLC/cToyPoI='"
+	scripts := "'self' 'sha256-PCThc405hy7QKShnwMQuXi471xz8FrYu2NonDWYVhVQ='"
 	connect := "'self'"
 	if trackerOrigin != "" {
 		scripts += " " + trackerOrigin

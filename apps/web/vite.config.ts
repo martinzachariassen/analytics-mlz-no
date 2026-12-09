@@ -70,6 +70,34 @@ function landingPage(setting = ""): Plugin {
   }
 }
 
+/** Small chunks a signed-in visit needs right after the entry; the others are too big to fetch speculatively. */
+const APP_CHUNKS = ["app-layout", "sites"]
+
+/**
+ * Lets the browser fetch the signed-in app next to the entry instead of after it runs. A build
+ * with the landing page on skips it: its visitors rarely sign in.
+ */
+function preloadAppChunks(landingSetting = ""): Plugin {
+  const landing = landingSetting === "1" || landingSetting === "true"
+  return {
+    name: "preload-app-chunks",
+    transformIndexHtml: {
+      order: "post",
+      handler(_html, context): HtmlTagDescriptor[] {
+        if (landing || !context.bundle) return []
+        return Object.values(context.bundle)
+          .filter((file) => file.type === "chunk")
+          .filter((chunk) => APP_CHUNKS.includes(chunk.name))
+          .map((chunk) => ({
+            tag: "link",
+            attrs: { rel: "modulepreload", href: `/${chunk.fileName}` },
+            injectTo: "head",
+          }))
+      },
+    },
+  }
+}
+
 type HeaderRule = {
   source?: string
   headers: { key: string; value: string }[]
@@ -92,6 +120,7 @@ export default defineConfig({
     tailwindcss(),
     linkPreview(process.env.SITE_URL),
     landingPage(process.env.LANDING_PAGE),
+    preloadAppChunks(process.env.LANDING_PAGE),
   ],
   server: {
     // The OAuth callback and PUBLIC_URL name this port; silently moving to 5174 would break sign-in.

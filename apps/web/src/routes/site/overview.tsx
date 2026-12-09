@@ -1,4 +1,4 @@
-import { lazy, type ReactNode, Suspense, useId } from "react"
+import { type ReactNode, Suspense, useEffect, useId } from "react"
 
 import { IntervalSelect } from "@/components/date-range-picker"
 import { ErrorNote, Unavailable } from "@/components/error-note"
@@ -7,6 +7,7 @@ import { GoalsCard } from "@/components/goals-card"
 import { ActiveHours } from "@/components/heatmap"
 import { Insights } from "@/components/insights"
 import { KpiStrip } from "@/components/kpi-strip"
+import { loadWorldMap, WorldMap } from "@/components/lazy-world-map"
 import { Panel } from "@/components/panel"
 import { ProportionStrip } from "@/components/proportion-strip"
 import { ReportCard } from "@/components/report-card"
@@ -17,10 +18,6 @@ import { METRIC, useMetricParam } from "@/lib/metrics"
 import { formatRange } from "@/lib/period"
 import { fetchedAt, useBreakdown, useStats } from "@/lib/queries"
 import { useScope } from "@/lib/use-scope"
-
-const WorldMap = lazy(() =>
-  import("@/components/world-map").then((m) => ({ default: m.WorldMap }))
-)
 
 /**
  * The overview: headline numbers and the main chart, then the reports grouped by the
@@ -158,6 +155,10 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function MapCard({ className, total }: { className?: string; total?: number }) {
   const sc = useScope()
+  // Fetch the map while the country numbers load, not after them.
+  useEffect(() => {
+    void loadWorldMap()
+  }, [])
   const q = useBreakdown(
     sc.siteId,
     { ...sc.scope, compare: undefined },

@@ -28,6 +28,10 @@ All notable changes are documented here. The format follows
 - The tracking script sends nothing from a browser with Global Privacy Control turned on. A site
   cannot turn this off. Visitors whose browser or extension sends the signal (Brave and DuckDuckGo
   do by default) are no longer counted, so counts can drop a little.
+- The dashboard starts fetching a site's pages as soon as the app has loaded, instead of one after
+  another: with 150 ms per request, the overview chunks arrive after 577 ms instead of 722 ms. The calendar, the detail
+  sheet and the map load when needed, the map starts loading as soon as its card appears, and the
+  landing page's first picture is requested before the bundle has loaded.
 - The dashboard's first load is about 23% smaller (162 KB instead of 211 KB gzipped): the signed-in
   app is fetched next to the sign-in form, and not at all on the landing page.
 

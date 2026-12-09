@@ -69,6 +69,11 @@ export function AppLayout() {
   const openShortcuts = useCallback(() => setShortcuts(true), [])
   useShortcutsKey(openShortcuts)
 
+  useEffect(() => {
+    void import("@/routes/site/layout")
+    void import("@/routes/site/overview")
+  }, [])
+
   if (me.isPending) {
     return (
       <div className="flex min-h-svh">

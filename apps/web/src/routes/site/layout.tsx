@@ -1,5 +1,5 @@
 import { ChevronRight } from "lucide-react"
-import { useEffect, useRef } from "react"
+import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { Link, Outlet, useLocation, useSearchParams } from "react-router"
 import { toast } from "sonner"
 
@@ -9,7 +9,6 @@ import {
   DateRangePicker,
   useScopeShortcuts,
 } from "@/components/date-range-picker"
-import { DetailSheet } from "@/components/detail-sheet"
 import { FilterBar } from "@/components/filter-bar"
 import { PageHeader } from "@/components/page-header"
 import { WaitingForData } from "@/components/waiting-for-data"
@@ -17,6 +16,11 @@ import { ApiError } from "@/lib/api"
 import { useSite } from "@/lib/queries"
 import { useScope } from "@/lib/use-scope"
 import { useTitle } from "@/lib/use-title"
+
+// Most visits never open a detail, so the sheet and what it shows load on the first one.
+const DetailSheet = lazy(() =>
+  import("@/components/detail-sheet").then((m) => ({ default: m.DetailSheet }))
+)
 
 /**
  * Everything under /sites/:id: the top bar with the period, comparison and
@@ -38,6 +42,9 @@ export function SiteLayout() {
     next.delete("new")
     setParams(next, { replace: true, preventScrollReset: true })
   }, [hasData, params, setParams])
+  // Once opened it stays mounted, so closing it still animates.
+  const [detailWanted, setDetailWanted] = useState(sc.detail !== null)
+  if (sc.detail !== null && !detailWanted) setDetailWanted(true)
   const sub = pathname.slice(`/sites/${sc.siteId}`.length).replace(/^\//, "")
   const settings = sub === "settings"
   const view = VIEWS.find((v) => v.path === sub)
@@ -108,13 +115,17 @@ export function SiteLayout() {
       <div className="mx-auto w-full max-w-[1400px] p-3 sm:p-4 lg:p-6">
         <Outlet />
       </div>
-      {sub === "realtime" ? (
-        <DetailSheet
-          period="today"
-          rangeNote="Today · the Realtime page itself shows the last 30 minutes"
-        />
-      ) : (
-        <DetailSheet />
+      {detailWanted && (
+        <Suspense>
+          {sub === "realtime" ? (
+            <DetailSheet
+              period="today"
+              rangeNote="Today · the Realtime page itself shows the last 30 minutes"
+            />
+          ) : (
+            <DetailSheet />
+          )}
+        </Suspense>
       )}
     </>
   )

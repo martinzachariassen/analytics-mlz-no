@@ -21,6 +21,21 @@
         if (t !== "light" && t !== "dark")
           t = t === "system" && !matchMedia("(prefers-color-scheme: dark)").matches ? "light" : "dark"
         document.documentElement.setAttribute("data-theme", t)
+        // On the landing page, start the first picture now instead of after the bundle. The
+        // queries are the ones in product-showcase.tsx.
+        var landing = document.querySelector('meta[name="landing-page"][content="on"]')
+        if (landing && location.pathname === "/") {
+          var size = matchMedia("(width < 40rem)").matches
+            ? "-phone"
+            : matchMedia("(width < 64rem)").matches
+              ? "-tablet"
+              : ""
+          var link = document.createElement("link")
+          link.rel = "preload"
+          link.as = "image"
+          link.href = "/landing/overview-" + t + size + ".webp"
+          document.head.appendChild(link)
+        }
       })()
     </script>
   </head>

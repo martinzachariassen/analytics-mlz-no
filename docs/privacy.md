@@ -43,9 +43,10 @@ to 64 bytes and values to 256 bytes. Numbers and booleans are stored as text. Th
 `outbound-link` event keeps only the origin and path of the link (`https://github.com/mlz`); the
 tracker strips the rest, and the server strips it again.
 
-Before anything is stored, the server removes control characters, invalid UTF-8 and text-direction
-overrides from every string ([`text`](../apps/server/internal/text/text.go)), so a stored value
-cannot break a log line or reorder text in the dashboard.
+Before anything is stored, the server removes control characters, invalid UTF-8, text-direction
+marks and overrides, and invisible characters such as zero-width spaces from every string
+([`text`](../apps/server/internal/text/text.go)), so a stored value cannot break a log line,
+reorder text in the dashboard, or pass for another value that looks the same.
 
 > [!WARNING]
 > Event names and properties are stored as you send them. Never put personal data in them: no

@@ -6,6 +6,14 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A link from another subdomain of the dashboard's site (`Sec-Fetch-Site: same-site`) to the sign-in
+  address no longer signs you out. Only links from other sites were caught before.
+- Stored strings lose invisible characters too: zero-width spaces, word joiners, byte order marks,
+  text-direction marks and Unicode line separators. Two paths or campaign names that look the same
+  now count as one. Values stored before are not changed.
+
 ## [1.0.1] - 2026-12-09
 
 A patch release with a security fix for the sign-in allowlist. Anyone who lists GitHub accounts

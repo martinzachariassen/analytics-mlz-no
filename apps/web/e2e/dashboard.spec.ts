@@ -3,10 +3,10 @@ import { expect, type Page } from "@playwright/test"
 
 import { test } from "./test.ts"
 
-/** Fails on serious and critical WCAG 2.1 AA violations on the current page. */
+/** Fails on serious and critical WCAG 2.2 AA violations on the current page. */
 async function expectAccessible(page: Page) {
   const { violations } = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze()
   const blocking = violations.filter(
     (v) => v.impact === "serious" || v.impact === "critical"
@@ -18,6 +18,10 @@ async function expectAccessible(page: Page) {
     )
   ).toEqual([])
 }
+
+/** A browser user agent, since the server drops bots silently. */
+const BROWSER_USER_AGENT =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 const SCROLL_PAUSE_MS = 100
 const PHONE = { width: 390, height: 844 }
@@ -289,6 +293,7 @@ test("a failed panel says so and recovers with Try again", async ({ page }) => {
   // The query retries 5xx twice with backoff before giving up.
   await expect(alert).toContainText("database is locked", { timeout: 15_000 })
   await expect(alert).toHaveCount(1)
+  await expectAccessible(page)
 
   fail = false
   await page.getByRole("button", { name: "Try again" }).click()
@@ -607,4 +612,199 @@ test("the real tracking script records a page view and an event", async ({
       { timeout: 15_000 }
     )
     .toContain(event)
+})
+
+test.describe("open menus, dialogs and edge states are accessible", () => {
+  test("the command menu", async ({ page }) => {
+    test.fail(
+      true,
+      "cmdk puts a separator inside the listbox: aria-required-children; remove when fixed in theme 3"
+    )
+    await openSite(page, "Fjord Labs Blog")
+    await page.keyboard.press("ControlOrMeta+k")
+    await expect(
+      page.getByPlaceholder("Go to a view, site or period…")
+    ).toBeVisible()
+    await expectAccessible(page)
+  })
+
+  test("the date picker", async ({ page }) => {
+    test.fail(
+      true,
+      "the day buttons: label-content-name-mismatch; remove when fixed in theme 3"
+    )
+    await openSite(page, "Fjord Labs Blog")
+    await page.getByRole("button", { name: "Last 7 days", exact: true }).click()
+    await expect(
+      page.getByRole("button", { name: /^Last 30 days/ })
+    ).toBeVisible()
+    await expectAccessible(page)
+
+    await page.getByRole("button", { name: /^Last 30 days/ }).click()
+    await page
+      .getByRole("button", { name: "Last 30 days", exact: true })
+      .click()
+    await expect(page.getByRole("grid")).toBeVisible()
+    await expectAccessible(page)
+  })
+
+  test("the filter popover, on a dimension and on its values", async ({
+    page,
+  }) => {
+    test.fail(
+      true,
+      "the count badges are under 24 px: target-size; remove when fixed in theme 3"
+    )
+    await openSite(page, "Fjord Labs Blog")
+    await page.getByRole("button", { name: "Filter", exact: true }).click()
+    await expect(page.getByPlaceholder("Filter by…")).toBeVisible()
+    await expectAccessible(page)
+
+    await page.getByRole("option", { name: "Device" }).click()
+    await expect(page.getByRole("option").first()).toBeVisible()
+    await expectAccessible(page)
+  })
+
+  test("an open select", async ({ page }) => {
+    test.fail(
+      true,
+      "the sidebar is aria-hidden but focusable behind an open select: aria-hidden-focus; remove when fixed in theme 3"
+    )
+    await openSite(page, "Fjord Labs Blog")
+    await page.getByRole("combobox", { name: "Compare with" }).click()
+    await expect(page.getByRole("listbox")).toBeVisible()
+    await expectAccessible(page)
+  })
+
+  test("the user menu", async ({ page, isMobile }) => {
+    test.fail(
+      !isMobile,
+      "the sidebar is aria-hidden but focusable behind the open menu: aria-hidden-focus; remove when fixed in theme 3"
+    )
+    await openSite(page, "Fjord Labs Blog")
+    if (isMobile)
+      await page.getByRole("button", { name: "Toggle Sidebar" }).first().click()
+    await page.getByRole("button", { name: /Local demo/ }).click()
+    await expect(page.getByRole("menu")).toBeVisible()
+    await expectAccessible(page)
+  })
+
+  test("the add-site dialog", async ({ page }) => {
+    await page.goto("/sites")
+    await page.getByRole("button", { name: "Add site" }).first().click()
+    await expect(
+      page.getByRole("dialog", { name: "Add a website" })
+    ).toBeVisible()
+    await expectAccessible(page)
+  })
+
+  test("the delete-events form and its confirmation", async ({
+    page,
+  }, testInfo) => {
+    const { id } = await addSite(page, "purge", testInfo.project.name)
+    await page.goto(`/sites/${id}/settings#events`)
+    await expect(page.locator("#purge-from")).toBeVisible()
+    await expectAccessible(page)
+
+    await page.locator("#purge-from").fill("2026-01-01T10:00")
+    await page.locator("#purge-to").fill("2026-01-01T11:00")
+    await page.getByRole("button", { name: "Delete events" }).click()
+    await expect(page.getByRole("alertdialog")).toBeVisible()
+    await expectAccessible(page)
+  })
+
+  test("the delete-events form with a wrong window", async ({
+    page,
+  }, testInfo) => {
+    const { id } = await addSite(page, "purge-bad", testInfo.project.name)
+    await page.goto(`/sites/${id}/settings#events`)
+    await page.locator("#purge-from").fill("2026-01-01T11:00")
+    await page.locator("#purge-to").fill("2026-01-01T10:00")
+    await page.getByRole("button", { name: "Delete events" }).click()
+    await expect(
+      page.getByText("The end must be after the start.")
+    ).toBeVisible()
+    await expectAccessible(page)
+  })
+
+  test("the error page", async ({ page }) => {
+    // A reload a moment ago makes the page show its buttons instead of reloading again.
+    await page.addInitScript(() =>
+      sessionStorage.setItem("mlz_chunk_reload", String(Date.now()))
+    )
+    await page.route("**/assets/overview-*.js", (route) => route.abort())
+    await page.goto("/sites")
+    await page.getByRole("link", { name: /Fjord Labs Blog/ }).click()
+    await expect(page.getByText("Something went wrong")).toBeVisible()
+    await expectAccessible(page)
+  })
+
+  test("a site that does not exist", async ({ page }) => {
+    await page.goto("/sites/no-such-site")
+    await expect(
+      page.getByRole("heading", { name: "No such site" })
+    ).toBeVisible()
+    await expectAccessible(page)
+  })
+
+  test("an empty site list", async ({ page }) => {
+    await page.route("**/api/sites", (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({ json: [] })
+        : route.fallback()
+    )
+    await page.goto("/sites")
+    await expect(page.getByText("No sites yet")).toBeVisible()
+    await expectAccessible(page)
+  })
+
+  test("a failed site list", async ({ page }) => {
+    await page.route("**/api/sites", (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({ status: 400, json: { error: "bad request" } })
+        : route.fallback()
+    )
+    await page.goto("/sites")
+    await expect(page.getByRole("alert")).toContainText("bad request")
+    await expectAccessible(page)
+  })
+
+  test("a site with page views and no custom events", async ({
+    page,
+  }, testInfo) => {
+    const { domain, id } = await addSite(
+      page,
+      "no-events",
+      testInfo.project.name
+    )
+    const res = await page.request.post("http://localhost:18080/api/event", {
+      headers: {
+        "Content-Type": "text/plain",
+        Origin: `https://${domain}`,
+        "User-Agent": BROWSER_USER_AGENT,
+      },
+      data: JSON.stringify({ site: id, url: `https://${domain}/` }),
+    })
+    expect(res.status()).toBe(202)
+    await page.goto(`/sites/${id}/events`)
+    await expect(page.getByText("No custom events yet")).toBeVisible()
+    await expectAccessible(page)
+  })
+})
+
+test.describe("signed out, phone menu", () => {
+  test.use({
+    storageState: { cookies: [], origins: [] },
+    viewport: PHONE,
+  })
+
+  test("the open landing page menu is accessible", async ({ page }) => {
+    await turnOnLandingPage(page)
+    await page.goto("/")
+    await page.getByRole("button", { name: "Open menu" }).click()
+    await expect(
+      page.getByRole("navigation", { name: "Sections" })
+    ).toBeVisible()
+    await expectAccessible(page)
+  })
 })

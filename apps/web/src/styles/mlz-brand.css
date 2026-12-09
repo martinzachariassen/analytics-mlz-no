@@ -2,7 +2,8 @@
    github.com/martinzachariassen/mlz-no public/brand/tailwind.css).
    Local changes, re-apply them after re-fetching:
    - Fonts: only IBM Plex Mono 700 is kept, for the "mlz." wordmark, served
-     from /fonts/ (apps/web/public/fonts) so there are no third-party requests.
+     from ./fonts/ so Vite hashes it into /assets/ and there are no third-party
+     requests. The licence stays in apps/web/public/fonts.
      The dashboard's own typefaces (Geist, Geist Mono) are
      set in index.css.
    - --font-display / --font-mono are left to index.css; --font-brand is the
@@ -15,7 +16,7 @@
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url("/fonts/ibm-plex-mono-700.woff2") format("woff2");
+  src: url("./fonts/ibm-plex-mono-700.woff2") format("woff2");
 }
 
 :root {

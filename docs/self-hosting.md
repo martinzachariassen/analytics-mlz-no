@@ -60,7 +60,7 @@ holds the only copy. [How it works](how-it-works.md#durability) explains why.
 Clone the release on the server and copy the example settings:
 
 ```sh
-git clone --branch v1.0.0 https://github.com/martinzachariassen/analytics-mlz-no.git
+git clone --branch v1.0.1 https://github.com/martinzachariassen/analytics-mlz-no.git
 cd analytics-mlz-no
 cp deploy/docker/.env.example deploy/docker/.env
 ```
@@ -99,12 +99,12 @@ read-only file system and no Linux capabilities; `/data` is the only place it ca
 rotate at 3 × 10 MB.
 
 **The image.** Each release publishes one for amd64 and arm64 to
-`ghcr.io/martinzachariassen/analytics-mlz-no`, tagged with the version (`1.0.0`), the minor version
+`ghcr.io/martinzachariassen/analytics-mlz-no`, tagged with the version (`1.0.1`), the minor version
 (`1.0`), the major version (`1`) and `latest`. Pin the full version, so a restart never upgrades you
 by surprise. To check that GitHub built it from this repository:
 
 ```sh
-gh attestation verify oci://ghcr.io/martinzachariassen/analytics-mlz-no:1.0.0 --owner martinzachariassen
+gh attestation verify oci://ghcr.io/martinzachariassen/analytics-mlz-no:1.0.1 --owner martinzachariassen
 ```
 
 **Build it yourself.** Leave `ANALYTICS_IMAGE` out of `.env` and build from your clone. `VERSION` is
@@ -400,18 +400,18 @@ Each [release](https://github.com/martinzachariassen/analytics-mlz-no/releases) 
 and macOS with the dashboard inside. Download one, check it and unpack it:
 
 ```sh
-gh release download v1.0.0 --repo martinzachariassen/analytics-mlz-no \
+gh release download v1.0.1 --repo martinzachariassen/analytics-mlz-no \
   --pattern '*_linux_amd64.tar.gz' --pattern checksums.txt
 sha256sum --check --ignore-missing checksums.txt
-gh attestation verify analytics_v1.0.0_linux_amd64.tar.gz --owner martinzachariassen
-tar -xzf analytics_v1.0.0_linux_amd64.tar.gz
+gh attestation verify analytics_v1.0.1_linux_amd64.tar.gz --owner martinzachariassen
+tar -xzf analytics_v1.0.1_linux_amd64.tar.gz
 ```
 
 Run it with the same settings as environment variables:
 
 ```sh
 DATABASE_PATH=/var/lib/analytics/analytics.db ADDR=127.0.0.1:8080 PROXY_HOPS=1 \
-  PUBLIC_URL=https://analytics.example.com analytics_v1.0.0_linux_amd64/analytics serve
+  PUBLIC_URL=https://analytics.example.com analytics_v1.0.1_linux_amd64/analytics serve
 ```
 
 Two things the image does are left to you: the country file

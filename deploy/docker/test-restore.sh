@@ -3,7 +3,7 @@
 # throws the database away and checks that the next start restores every event.
 #
 #   make docker && deploy/docker/test-restore.sh            # uses analytics-mlz-no:local
-#   IMAGE=ghcr.io/martinzachariassen/analytics-mlz-no:1.0.0 deploy/docker/test-restore.sh
+#   IMAGE=ghcr.io/martinzachariassen/analytics-mlz-no:1.0.1 deploy/docker/test-restore.sh
 #
 # Needs docker, curl and sqlite3. Uses temporary docker volumes (not bind mounts: SQLite's WAL
 # does not work on every host file sharing layer) and removes everything when it exits.

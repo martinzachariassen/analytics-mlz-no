@@ -87,4 +87,39 @@ describe("SitesPage", () => {
     )
     expect(sent).toEqual({ name: "", domain: "docs.example" })
   })
+
+  it("stays put when the dialog was closed before the site was created", async () => {
+    const user = userEvent.setup()
+    const r = routes()
+    const { router } = renderApp(
+      <SitesPage />,
+      {
+        ...r,
+        "/api/sites": (init: RequestInit | undefined) =>
+          init?.method === "POST" ? site({ id: "xyz" }) : r["/api/sites"],
+      },
+      "/sites?add=1"
+    )
+    const respond = globalThis.fetch
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    globalThis.fetch = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit
+    ) => {
+      if (init?.method === "POST") await gate
+      return respond(input, init)
+    }) as typeof fetch
+
+    await user.type(await screen.findByLabelText("Domain"), "docs.example")
+    await user.click(screen.getByRole("button", { name: "Add site" }))
+    await user.keyboard("{Escape}")
+    release()
+
+    await waitFor(() => expect(screen.queryByLabelText("Domain")).toBeNull())
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(router.state.location.pathname).toBe("/sites")
+  })
 })

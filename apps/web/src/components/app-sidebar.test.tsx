@@ -120,6 +120,23 @@ describe("AppSidebar", () => {
     )
   })
 
+  it("takes the period and comparison to another site, but not the filters or view state", async () => {
+    const { router } = renderApp(
+      sidebar(),
+      routes({
+        "/api/sites": [site(), site({ id: "xyz", name: "Shop" })],
+        "/api/auth/me": githubUser,
+      }),
+      "/sites/abc/pages?period=30d&compare=year&f=path:is:/a&tab=entry&event=x&detail=path:/a"
+    )
+    await userEvent.click(await screen.findByRole("button", { name: /Blog/ }))
+    await userEvent.click(await screen.findByRole("menuitem", { name: /Shop/ }))
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/sites/xyz/pages")
+    )
+    expect(router.state.location.search).toBe("?period=30d&compare=year")
+  })
+
   it("shows the live count, and polls only once on the Realtime page", async () => {
     const { calls } = renderApp(
       <>

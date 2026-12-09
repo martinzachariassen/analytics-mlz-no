@@ -36,6 +36,13 @@ interface Payload {
  */
 declare const MLZ_TEST: boolean;
 
+declare global {
+  interface Navigator {
+    /** Global Privacy Control, the browser's "do not sell or share" signal. Not in every browser. */
+    globalPrivacyControl?: boolean;
+  }
+}
+
 /** Starts tracking and returns the public API (plus `stop`, in tests only). */
 export function init(cfg: Config): Api & { stop?(): void } {
   const disabled = isDisabled(cfg);
@@ -168,7 +175,7 @@ export function cleanUrl(href: string, hash?: boolean): string {
 export function dataProps(el: HTMLElement): Props | undefined {
   let props: Props | undefined;
   for (const key in el.dataset) {
-    if (key.length > 8 && key.startsWith("mlzEvent")) {
+    if (/^mlzEvent./.test(key)) {
       props ??= {};
       props[key[8]!.toLowerCase() + key.slice(9)] = el.dataset[key]!;
     }
@@ -179,14 +186,16 @@ export function dataProps(el: HTMLElement): Props | undefined {
 /** Hostnames that mean "this is a developer's machine": loopback, *.localhost, or no host (file:). */
 const localHost = /^(localhost|.+\.localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\]|)$/;
 
-function isDisabled(cfg: Config): boolean {
+function isDisabled(cfg: Config): boolean | undefined {
   try {
     return (
       (!cfg.allowLocalhost && localHost.test(location.hostname)) ||
-      !!navigator.webdriver ||
+      navigator.webdriver ||
+      // Global Privacy Control is honoured always: the visitor asked, and a site cannot opt out.
+      navigator.globalPrivacyControl ||
       (cfg.respectDnt && navigator.doNotTrack === "1") ||
       // Lets site owners exclude their own visits: localStorage.setItem("mlz_ignore", "true")
-      localStorage.getItem("mlz_ignore") === "true"
+      localStorage.mlz_ignore === "true"
     );
   } catch {
     // Only the localStorage opt-out check can throw (privacy mode, sandboxed iframe), so track.

@@ -87,7 +87,7 @@ Step by step, in [`ingest.Handler`](../apps/server/internal/ingest/ingest.go):
    URL must be `http` or `https` on the site's domain or a subdomain (`www.` is ignored), and the
    `Origin` header must match too. `Origin: null` is refused because any page can produce it from a
    sandboxed iframe. All of these fail with the same vague `400 invalid event`.
-6. **Build the record.** Clean every string of control and bidi characters and cut it to length.
+6. **Build the record.** Clean every string of control, bidi and invisible characters and cut it to length.
    Keep the path (plus a `#/route` for hash routers), the referrer's host unless it is the site
    itself, the UTM tags, up to 20 props, and browser, OS and device parsed from the user agent.
    An `outbound-link` event keeps only the origin and path of the link. Look up the country in

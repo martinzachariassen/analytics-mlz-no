@@ -7,6 +7,7 @@ github_client_id     = "Ov23li..."
 allowed_github_users = ["martinzachariassen:12345678"] # username:numeric GitHub id, see docs/self-hosting.md
 retention_days       = 0
 # github_repository  = "you/analytics"     # deploy from GitHub Actions on merge to main (Workload Identity Federation)
+# github_repository_id = "123456789"      # its numeric id: gh api repos/you/analytics --jq .id
 # landing_page       = true              # show the landing page at / instead of a sign-in page
 # demo_domain        = "demo.analytics.mlz.no" # public read-only demo, reseeded on every deploy; verify the domain in Search Console first
 # landing_tracker_site_id = "..."          # count the landing page in this site (create it first)

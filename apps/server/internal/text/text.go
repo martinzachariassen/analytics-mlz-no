@@ -8,9 +8,10 @@ import (
 	"unicode/utf8"
 )
 
-// Clean drops invalid UTF-8, control characters (newlines, NUL, escapes) and bidi
-// overrides, so stored strings are safe to log and cannot reorder text in the dashboard.
-// Zero-width joiners stay, since emoji sequences use them.
+// Clean drops invalid UTF-8, control characters (newlines, NUL, escapes), bidi controls and
+// invisible characters, so stored strings are safe to log, cannot reorder text in the dashboard,
+// and two values that look the same are the same. Zero-width joiners and non-joiners stay, since
+// emoji sequences and scripts such as Persian need them.
 func Clean(s string) string {
 	s = strings.ToValidUTF8(s, "")
 	return strings.Map(keepSafe, s)
@@ -24,6 +25,18 @@ const (
 	bidiIsolateLast    = 0x2069
 )
 
+// Characters that change nothing visible but make two values differ, or break lines in logs.
+const (
+	arabicLetterMark   = 0x061C
+	zeroWidthSpace     = 0x200B
+	leftToRightMark    = 0x200E
+	rightToLeftMark    = 0x200F
+	lineSeparator      = 0x2028
+	paragraphSeparator = 0x2029
+	wordJoiner         = 0x2060
+	byteOrderMark      = 0xFEFF
+)
+
 // keepSafe is the strings.Map callback for Clean: it returns -1 to drop r.
 func keepSafe(r rune) rune {
 	if unicode.IsControl(r) {
@@ -33,6 +46,11 @@ func keepSafe(r rune) rune {
 		return -1
 	}
 	if r >= bidiIsolateFirst && r <= bidiIsolateLast {
+		return -1
+	}
+	switch r {
+	case arabicLetterMark, zeroWidthSpace, leftToRightMark, rightToLeftMark,
+		lineSeparator, paragraphSeparator, wordJoiner, byteOrderMark:
 		return -1
 	}
 	return r

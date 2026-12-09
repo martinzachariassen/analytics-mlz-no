@@ -8,6 +8,7 @@
 //	analytics db check [-path FILE]           verify a database file (backup.sh runs it on every backup)
 //	analytics db strip-salts [-path FILE]     remove the visitor salts from a backup copy
 //	analytics seed [-days 730] [-scale 1] [-reset] [-live [-demo ADDR]]   demo sites with synthetic data for local development
+//	analytics lease acquire [-- command...]   wait for the replica lease, then run command (deploy/docker/entrypoint.sh)
 //	analytics version                         print the version
 package main
 
@@ -78,8 +79,10 @@ func run(args []string, log *slog.Logger, level *slog.LevelVar) error {
 		return db(cfg, args)
 	case "seed":
 		return seed(cfg, args)
+	case "lease":
+		return leaseCommand(cfg, args, log)
 	default:
-		return fmt.Errorf("unknown command %q (want: serve, sites, events, sessions, db, seed, version)", command)
+		return fmt.Errorf("unknown command %q (want: serve, sites, events, sessions, db, seed, lease, version)", command)
 	}
 }
 

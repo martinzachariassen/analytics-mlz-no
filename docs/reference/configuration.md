@@ -30,7 +30,7 @@ On this page:
 - An empty variable counts as unset and gets its default.
 - Number settings must be whole numbers of 0 or more. Anything else stops the server at startup
   with `NAME must be a non-negative integer`.
-- On/off settings (`DEMO`, `DEV_LOGIN`, `LANDING_PAGE`, `REQUIRE_REPLICA`, `BACKUP_EXPECT_DATA`) take `1` or `true`
+- On/off settings (`DEMO`, `DEV_LOGIN`, `LANDING_PAGE`, `REQUIRE_REPLICA`, `REPLICA_LEASE`, `BACKUP_EXPECT_DATA`) take `1` or `true`
   for on, `0` or `false` for off. Anything else is an error: `NAME must be 1, true, 0 or false`.
 - A value that is wrong or a combination that is unsafe stops the server at startup with an
   error, instead of running half-configured. See
@@ -126,7 +126,7 @@ The Docker image runs the server under [Litestream](https://litestream.io), whic
 change to the database to object storage (the replica). These variables are read by the image's
 start script, [`deploy/docker/entrypoint.sh`](../../deploy/docker/entrypoint.sh), and by
 Litestream through [`deploy/docker/litestream.yml`](../../deploy/docker/litestream.yml), not by
-the Go server, except `LITESTREAM_SOCKET`. Backups and restores are on the
+the Go server, except `LITESTREAM_SOCKET` and the replica lease's settings. Backups and restores are on the
 [self-hosting](../self-hosting.md#backups-and-restore) page.
 
 | Variable | Default | What it does and why |
@@ -134,6 +134,9 @@ the Go server, except `LITESTREAM_SOCKET`. Backups and restores are on the
 | `LITESTREAM_REPLICA_URL` | none (no replica) | Where Litestream keeps the replica, such as `s3://bucket/analytics` or `gs://bucket/analytics`. When set, `serve` restores the database from the replica if the file is missing, then runs with Litestream copying each change within a second. |
 | `REQUIRE_REPLICA` | `0` | `1` makes a missing database plus an empty replica a startup error, instead of a quiet start with no data. It is also an error without `LITESTREAM_REPLICA_URL`, so a forgotten URL cannot start a server without backups. Leave it `0` for the very first start, when the replica is empty by design, and set it to `1` once the replica holds data. |
 | `LITESTREAM_SOCKET` | none; the image sets `/tmp/litestream.sock` whenever it runs Litestream | Litestream's control socket. When set, the server answers an accepted event only after Litestream has copied it to the replica, waiting at most 2 seconds, so an event the browser was told is saved never lives on the server alone. The event is stored either way. A failing sync is logged once (`replica sync failed`) and again when it works (`replica sync works again`). You do not set it yourself. |
+| `REPLICA_LEASE` | `0` | `1` makes sure only one instance writes the database and its replica at a time, for hosts that sometimes run two, like Cloud Run during a deploy. Two writers, even for seconds, lose the events one of them stored and leave overlapping files in the replica. The instances take turns through a small lease object next to the replica, `<replica>.lease`: a starting instance waits for it before it restores, and writes nothing without it. An instance of a newer Cloud Run revision asks the holder to hand over; the holder stops, replicates its last writes and releases it. Requests that arrive while an instance cannot hold the lease get `503` with `Retry-After`. Only for a `gs://` replica on Google Cloud, where the instance's service account writes the lease. How it works: [deploy/gcp](../../deploy/gcp/README.md#how-a-deploy-hands-over-the-database). |
+| `REPLICA_LEASE_OWNER` | none; the image sets a random one with `REPLICA_LEASE=1` | Identifies the instance in the lease, so `analytics lease acquire` and the server it starts hold it together. You do not set it yourself. |
+| `K_SERVICE`, `K_REVISION` | set by Cloud Run | The service and revision of the instance. With `REPLICA_LEASE=1`, the number in the revision name (`analytics-00042-xyz` is 42) decides which revision is newer and may ask for a handover. Revisions named with a custom suffix have no number and never ask; they wait until the lease is released or expires. |
 | `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY` | none | Read by Litestream: credentials for an S3 or S3-compatible replica. Litestream also reads the standard `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, which win when both are set. |
 | `GOOGLE_APPLICATION_CREDENTIALS` | none | Read by Litestream: the path to a mounted Google service account key, for a `gs://` replica outside Google Cloud. On Google Cloud the service account of the instance is used instead. |
 
@@ -195,6 +198,8 @@ The server checks these at startup and exits with the message shown.
 | An on/off setting is not `1`, `true`, `0` or `false` | `NAME must be 1, true, 0 or false` | A typo should not quietly leave a setting off. |
 | A number setting is negative or not a number | `NAME must be a non-negative integer` | A typo should not turn a limit off. |
 | `REQUIRE_REPLICA=1` without `LITESTREAM_REPLICA_URL` (Docker image) | `REQUIRE_REPLICA=1 needs LITESTREAM_REPLICA_URL` | A server that must have a replica cannot run without one. |
+| `REPLICA_LEASE=1` without a `gs://` `LITESTREAM_REPLICA_URL` | `REPLICA_LEASE=1 needs a gs:// LITESTREAM_REPLICA_URL` | The lease is stored next to the replica in Cloud Storage. |
+| `REPLICA_LEASE=1` together with `DEMO=1` | `REPLICA_LEASE=1 cannot be combined with DEMO=1` | The demo writes nothing, so there is nothing to take turns on. |
 
 ## Build arguments
 

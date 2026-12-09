@@ -6,6 +6,21 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `REPLICA_LEASE=1` (Docker image, `gs://` replicas on Google Cloud) makes instances take turns
+  on the database through a lease next to the replica. A new instance waits before it restores,
+  and the old one stops, replicates its last writes and hands over. Before, during every deploy on
+  Cloud Run two instances wrote at once: events taken by the old one in those seconds were lost,
+  and the replica got overlapping files that stopped Litestream's compaction. The Google Cloud
+  setup turns it on. Requests in the few seconds of a handover get `503` with `Retry-After`.
+- `analytics lease acquire`, which the image's start script uses to take the lease.
+
+### Changed
+
+- `serve` gives running requests 4 seconds to finish on shutdown (was 5), to leave time for
+  releasing the lease.
+
 ## [1.0.1] - 2026-12-09
 
 A patch release with a security fix for the sign-in allowlist. Anyone who lists GitHub accounts

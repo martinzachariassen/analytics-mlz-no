@@ -11,10 +11,10 @@ import {
 } from "@/components/traffic-chart"
 import { ChartContainer, ChartTooltip } from "@/components/ui/chart"
 import { Skeleton } from "@/components/ui/skeleton"
-import { api, type BreakdownRow, type FilterDim } from "@/lib/api"
+import type { BreakdownRow, FilterDim } from "@/lib/api"
 import { formatValue } from "@/lib/dims"
 import { METRIC, type Metric } from "@/lib/metrics"
-import { fetchedAt } from "@/lib/queries"
+import { fetchedAt, statsQuery } from "@/lib/queries"
 import type { ScopeState } from "@/lib/use-scope"
 
 const SERIES = 5
@@ -47,8 +47,7 @@ export function TopSeriesChart({
         ],
       }
       return {
-        queryKey: ["stats", sc.siteId, scope, sc.interval],
-        queryFn: () => api.stats(sc.siteId, scope, { interval: sc.interval }),
+        ...statsQuery(sc.siteId, scope, sc.interval),
         placeholderData: keepPreviousData,
       }
     }),

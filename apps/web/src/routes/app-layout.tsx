@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query"
 import { Suspense, useCallback, useEffect, useState } from "react"
 import { Outlet, useLocation } from "react-router"
 
@@ -9,8 +8,8 @@ import { PageHeader } from "@/components/page-header"
 import { ShortcutsDialog, useShortcutsKey } from "@/components/shortcuts-dialog"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ApiError, api } from "@/lib/api"
-import { useMe } from "@/lib/queries"
+import { ApiError } from "@/lib/api"
+import { useAuthConfig, useMe } from "@/lib/queries"
 import { loadTracker, trackPageview } from "@/lib/tracking"
 import { DOCS, REPO } from "@/routes/home/links"
 import { ToSignIn } from "@/routes/session-redirects"
@@ -25,10 +24,7 @@ import { ToSignIn } from "@/routes/session-redirects"
  */
 function DemoTracking() {
   const { pathname } = useLocation()
-  const config = useQuery({
-    queryKey: ["auth-config"],
-    queryFn: api.authConfig,
-  })
+  const config = useAuthConfig()
   const tracking = config.data?.tracking
 
   useEffect(() => {

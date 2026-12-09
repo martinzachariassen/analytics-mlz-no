@@ -12,6 +12,11 @@ export function useMe() {
   return useQuery({ queryKey: ["me"], queryFn: api.me })
 }
 
+/** Sign-in providers, the public URL and the tracker settings. Same for everyone, so cached. */
+export function useAuthConfig() {
+  return useQuery({ queryKey: ["auth-config"], queryFn: api.authConfig })
+}
+
 /** True on the public demo, which hides every control that would change something. */
 export function useDemo() {
   return useMe().data?.demo === true
@@ -124,6 +129,14 @@ export function useGoalStats(siteId: string, scope: Scope, enabled = true) {
   })
 }
 
+/** The stats request for one scope; `useStats` and the top-series chart both build on it. */
+export function statsQuery(siteId: string, scope: Scope, interval?: Interval) {
+  return {
+    queryKey: ["stats", siteId, scope, interval],
+    queryFn: () => api.stats(siteId, scope, { interval }),
+  }
+}
+
 export function useStats(
   siteId: string,
   scope: Scope,
@@ -131,10 +144,17 @@ export function useStats(
   enabled = true
 ) {
   return useQuery({
-    queryKey: ["stats", siteId, scope, interval],
-    queryFn: () => api.stats(siteId, scope, { interval }),
+    ...statsQuery(siteId, scope, interval),
     ...keepPreviousFor([siteId]),
     enabled,
+  })
+}
+
+/** Traffic by weekday and hour. The comparison does not apply, so it is not part of the key. */
+export function useHeatmap(siteId: string, scope: Scope) {
+  return useQuery({
+    queryKey: ["heatmap", siteId, { ...scope, compare: undefined }],
+    queryFn: () => api.heatmap(siteId, scope),
   })
 }
 

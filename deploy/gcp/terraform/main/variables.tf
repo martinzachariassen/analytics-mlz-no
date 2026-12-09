@@ -198,6 +198,16 @@ variable "github_repository" {
   }
 }
 
+variable "github_repository_id" {
+  description = "Numeric id of github_repository (gh api repos/OWNER/NAME --jq .id). Deploy tokens must carry it, so a repository that later takes over the name cannot deploy."
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.github_repository == "" || can(regex("^[0-9]+$", var.github_repository_id))
+    error_message = "github_repository_id must be the repository's numeric id when github_repository is set: gh api repos/OWNER/NAME --jq .id"
+  }
+}
+
 variable "offsite_backup_project" {
   description = "Id of a separate, existing GCP project for an off-site copy of the daily backup (deploy/gcp/terraform/main/offsite.tf). It protects against losing this project or region: a deleted bucket, a compromised account, an outage. Empty = no off-site copy."
   type        = string

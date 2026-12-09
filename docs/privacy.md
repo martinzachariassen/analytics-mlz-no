@@ -43,9 +43,10 @@ to 64 bytes and values to 256 bytes. Numbers and booleans are stored as text. Th
 `outbound-link` event keeps only the origin and path of the link (`https://github.com/mlz`); the
 tracker strips the rest, and the server strips it again.
 
-Before anything is stored, the server removes control characters, invalid UTF-8 and text-direction
-overrides from every string ([`text`](../apps/server/internal/text/text.go)), so a stored value
-cannot break a log line or reorder text in the dashboard.
+Before anything is stored, the server removes control characters, invalid UTF-8, text-direction
+marks and overrides, and invisible characters such as zero-width spaces from every string
+([`text`](../apps/server/internal/text/text.go)), so a stored value cannot break a log line,
+reorder text in the dashboard, or pass for another value that looks the same.
 
 > [!WARNING]
 > Event names and properties are stored as you send them. Never put personal data in them: no
@@ -65,6 +66,11 @@ cannot break a log line or reorder text in the dashboard.
 
 Requests from bots are answered but nothing is stored
 ([`ingest/bots.go`](../apps/server/internal/ingest/bots.go)).
+
+A browser with [Global Privacy Control](https://globalprivacycontrol.org/) turned on sends
+nothing at all: the script checks `navigator.globalPrivacyControl` and stays quiet. A site cannot
+turn this off. Do Not Track is honoured only on sites that ask for it with `data-respect-dnt="true"`
+([tracking](tracking.md#exclude-yourself)).
 
 ## The daily salt
 

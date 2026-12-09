@@ -6,6 +6,25 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Terraform: deploying from GitHub Actions needs the new `github_repository_id` variable (the
+  repository's numeric id). Google Cloud now accepts deploy tokens only from `deploy.yml` in that
+  repository, so a repository that takes over the name, or another workflow, cannot deploy.
+- The Deploy workflow builds the dashboard in a job without credentials, and publishes it with
+  `make publish-web` and the firebase-tools version in `bun.lock`.
+- The tracking script sends nothing from a browser with Global Privacy Control turned on. A site
+  cannot turn this off. Visitors whose browser or extension sends the signal (Brave and DuckDuckGo
+  do by default) are no longer counted, so counts can drop a little.
+
+### Fixed
+
+- A link from another subdomain of the dashboard's site (`Sec-Fetch-Site: same-site`) to the sign-in
+  address no longer signs you out. Only links from other sites were caught before.
+- Stored strings lose invisible characters too: zero-width spaces, word joiners, byte order marks,
+  text-direction marks and Unicode line separators. Two paths or campaign names that look the same
+  now count as one. Values stored before are not changed.
+
 ## [1.0.1] - 2026-12-09
 
 A patch release with a security fix for the sign-in allowlist. Anyone who lists GitHub accounts

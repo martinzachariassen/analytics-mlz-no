@@ -477,15 +477,31 @@ func TestFailedCallbackKeepsExistingSession(t *testing.T) {
 func TestCrossSiteLoginKeepsExistingSession(t *testing.T) {
 	h := newHarness(t)
 	c := sessionCookie(h.signIn("martin"))
-	w := h.do("GET", "/api/auth/github/login", c, "Sec-Fetch-Site", "cross-site")
-	if w.Code != http.StatusFound || w.Header().Get("Location") != "https://stats.example.com/" || sessionCookie(w) != nil {
-		t.Fatalf("cross-site login: status %d, location %q, cookie %v", w.Code, w.Header().Get("Location"), sessionCookie(w))
-	}
-	if me := h.do("GET", "/api/auth/me", c); me.Code != http.StatusOK {
-		t.Fatalf("me = %d, want 200", me.Code)
+	for _, site := range []string{"cross-site", "same-site"} {
+		w := h.do("GET", "/api/auth/github/login", c, "Sec-Fetch-Site", site)
+		if w.Code != http.StatusFound || w.Header().Get("Location") != "https://stats.example.com/" || sessionCookie(w) != nil {
+			t.Fatalf("%s login: status %d, location %q, cookie %v", site, w.Code, w.Header().Get("Location"), sessionCookie(w))
+		}
+		if me := h.do("GET", "/api/auth/me", c); me.Code != http.StatusOK {
+			t.Fatalf("%s login: me = %d, want 200", site, me.Code)
+		}
 	}
 	// Without a session, a link from elsewhere (a bookmark page, GitHub) still starts sign-in.
 	if w := h.do("GET", "/api/auth/github/login", nil, "Sec-Fetch-Site", "cross-site"); w.Code != http.StatusFound || sessionCookie(w) == nil {
 		t.Fatalf("cross-site login without session: status %d", w.Code)
+	}
+}
+
+func TestLoginFromDashboardEndsExistingSession(t *testing.T) {
+	for _, site := range []string{"same-origin", "none"} {
+		h := newHarness(t)
+		c := sessionCookie(h.signIn("martin"))
+		w := h.do("GET", "/api/auth/github/login", c, "Sec-Fetch-Site", site)
+		if w.Code != http.StatusFound || w.Header().Get("Location") == "https://stats.example.com/" {
+			t.Fatalf("%s login: status %d, location %q, want the provider", site, w.Code, w.Header().Get("Location"))
+		}
+		if me := h.do("GET", "/api/auth/me", c); me.Code != http.StatusUnauthorized {
+			t.Fatalf("%s login: old session me = %d, want 401", site, me.Code)
+		}
 	}
 }

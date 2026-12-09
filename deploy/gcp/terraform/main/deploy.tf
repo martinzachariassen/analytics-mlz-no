@@ -2,9 +2,10 @@
 # OIDC token is exchanged for short-lived credentials of the deploy service account through
 # Workload Identity Federation. Off while github_repository is empty.
 #
-# Only a job in the repository's `production` environment, running on main, can get a token.
-# The environment itself only allows main (scripts/github-settings.sh), so this is enforced
-# on both sides.
+# Only the deploy workflow, in a job in the repository's `production` environment, running on
+# main, can get a token. The environment itself only allows main (scripts/github-settings.sh),
+# so this is enforced on both sides. The repository is matched by its numeric id as well as its
+# name: a name can be taken by someone else after a rename or a deleted account, an id cannot.
 
 locals {
   deploy_enabled = var.github_repository != ""
@@ -38,8 +39,15 @@ resource "google_iam_workload_identity_pool_provider" "github" {
     "attribute.ref"         = "assertion.ref"
     "attribute.environment" = "assertion.environment"
   }
-  # Tokens from any other repository, branch or environment are rejected before IAM is asked.
-  attribute_condition = "assertion.repository == \"${var.github_repository}\" && assertion.ref == \"refs/heads/main\" && assertion.environment == \"production\""
+  # Tokens from any other repository, workflow, branch or environment are rejected before IAM is
+  # asked.
+  attribute_condition = join(" && ", [
+    "assertion.repository == \"${var.github_repository}\"",
+    "assertion.repository_id == \"${var.github_repository_id}\"",
+    "assertion.workflow_ref == \"${var.github_repository}/.github/workflows/deploy.yml@refs/heads/main\"",
+    "assertion.ref == \"refs/heads/main\"",
+    "assertion.environment == \"production\"",
+  ])
 
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"

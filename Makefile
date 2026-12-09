@@ -3,7 +3,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 # value, so Docker never reuses a database seeded for an earlier release.
 SEEDED_AT := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 
-.PHONY: run verify test lint format build docker docker-demo tracker web embed-web dev-web dev dev-reset demo deploy deploy-check deploy-server deploy-web deploy-demo
+.PHONY: run verify test lint format build docker docker-demo tracker web embed-web dev-web dev dev-reset demo deploy deploy-check deploy-server deploy-web publish-web deploy-demo
 
 run:
 	go run ./apps/server/cmd/analytics serve
@@ -119,7 +119,15 @@ deploy-server: deploy-check
 # Build the dashboard and publish it to Firebase Hosting (rewrites /api/** to Cloud Run).
 # SERVICE and REGION are also hard-coded in apps/web/firebase.json; change both.
 deploy-web: deploy-check web
-	cd apps/web && bunx firebase-tools deploy --only hosting --project $(PROJECT) --non-interactive
+	$(MAKE) publish-web SKIP_CHECK=1
+
+# Publish apps/web/dist as it is. The Deploy workflow builds it in a job without credentials
+# and runs only this with them. firebase-tools comes from bun.lock, never a fresh download.
+FIREBASE = $(CURDIR)/node_modules/.bin/firebase
+publish-web: deploy-check
+	@test -s apps/web/dist/index.html || { echo "error: no dashboard build in apps/web/dist; run make web first"; exit 1; }
+	@test -x $(FIREBASE) || { echo "error: firebase-tools is not installed; run bun install"; exit 1; }
+	cd apps/web && $(FIREBASE) deploy --only hosting --project $(PROJECT) --non-interactive
 
 # The public demo: an image seeded with fresh data for this release, rolled out to its own
 # service. It has no state, so a new revision simply replaces the old one.

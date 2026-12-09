@@ -222,9 +222,11 @@ does the same on every pull request.
 
 Every merge to `main` deploys itself. When CI passes on a push to `main`,
 [`deploy.yml`](../../.github/workflows/deploy.yml) checks that the commit is still the head of
-`main` (so a slow run never rolls production back), signs in to Google Cloud through Workload
-Identity Federation, and runs `make deploy-server` and then `make deploy-web`. The server goes
-first, so a new dashboard never goes live before the API it needs. With `GCP_DEMO_SERVICE` set,
+`main` (so a slow run never rolls production back) and builds the dashboard in a job that can
+get no credentials, because `bun install` and the Vite build run third-party code. The deploy job
+then signs in to Google Cloud through Workload Identity Federation and runs `make deploy-server`
+and then `make publish-web`, which publishes that build with the firebase-tools from `bun.lock`.
+The server goes first, so a new dashboard never goes live before the API it needs. With `GCP_DEMO_SERVICE` set,
 `make deploy-demo` comes last: it builds the demo's image, seeding a fresh database for this
 release, and rolls it out; a failure there leaves production as it is. Google Cloud only
 accepts tokens from this repository's `production` environment on `refs/heads/main`, so pull

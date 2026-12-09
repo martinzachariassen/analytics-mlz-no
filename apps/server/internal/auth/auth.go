@@ -249,11 +249,12 @@ func (s *Service) signedIn(r *http.Request) bool {
 }
 
 // login starts the OAuth flow. Any existing session is ended first, so a stale cookie is
-// never left pointing at a live session row. A cross-site link that arrives with a session
-// goes to the dashboard instead, because replacing the cookie would sign the user out.
+// never left pointing at a live session row. A link from another site, or from another
+// subdomain of the same site, that arrives with a session goes to the dashboard instead,
+// because replacing the cookie would sign the user out.
 func (s *Service) login(w http.ResponseWriter, r *http.Request) {
 	if token, ok := sessionToken(r); ok {
-		if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+		if !fromDashboardOrUser(r) {
 			http.Redirect(w, r, s.PublicURL+"/", http.StatusFound)
 			return
 		}
@@ -264,6 +265,18 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) {
 	issued := strconv.FormatInt(s.now().Unix(), 10)
 	http.SetCookie(w, s.cookie(statePrefix+state+"."+verifier+"."+issued, s.now().Add(stateTTL)))
 	http.Redirect(w, r, s.Provider.AuthCodeURL(state, s.redirectURI(), pkceChallenge(verifier)), http.StatusFound)
+}
+
+// fromDashboardOrUser reports whether the request came from the dashboard's own pages or from
+// the user (typed address, bookmark). A browser that sends no Sec-Fetch-Site is let through,
+// since it sent no cross-site hint either.
+func fromDashboardOrUser(r *http.Request) bool {
+	switch r.Header.Get("Sec-Fetch-Site") {
+	case "", "same-origin", "none":
+		return true
+	default:
+		return false
+	}
 }
 
 // Error codes passed to the dashboard as ?auth_error=… after a failed sign-in.

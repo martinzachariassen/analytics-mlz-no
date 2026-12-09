@@ -261,7 +261,7 @@ Every variable of the main stack ([`variables.tf`](terraform/main/variables.tf))
 | `github_client_id` | `""` | The OAuth app's client id. The secret goes in Secret Manager. |
 | `allowed_github_users` | `[]` | Who may sign in, each `"login:id"`. |
 | `retention_days` | `0` | Delete events older than this. 0 keeps them forever. |
-| `proxy_hops` | `2` | Trusted proxies in front of the server (`PROXY_HOPS`). |
+| `proxy_hops` | `2` | Trusted proxies in front of the server (`PROXY_HOPS`). The service's own `run.app` address skips Firebase Hosting and stays public, because Hosting needs it, so a client there can pick the address used for its visitor id and country. The limit on Cloud Run's own hop still applies ([self-hosting](../../docs/self-hosting.md#put-it-behind-https)). |
 | `ingest_rate_limit` | `50` | Events per second across all clients. The excess gets 503. |
 | `max_database_mb` | `200` | Pause ingestion above this size. The disk is in the instance's 512 MiB of memory, so the limit is 1 to 350. |
 | `replica_path` | `analytics` | Path of the replica in `PROJECT_ID-db`. Change it only to restore. |

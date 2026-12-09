@@ -147,6 +147,12 @@ server which entry of that header to trust, counted from the right
 - **Too high**: the server reads an entry the visitor wrote, so anyone can pick a fake address,
   dodge the per-client limit and inflate your visitor count.
 
+The same happens when the server can also be reached without one of the proxies: a request
+that skips a proxy has one hop fewer, so the entry the server trusts is one the client wrote.
+Keep the server reachable only through the proxies you counted (in Docker, publish the port on
+`127.0.0.1`, as the compose file does). A limit on the connection's own address still applies,
+so the damage is made-up visitors, not an outage.
+
 If you put a CDN in front of the proxy, count it as well, and configure the proxy to keep the
 CDN's `X-Forwarded-For` (in Caddy, `trusted_proxies`). By default Caddy replaces the header with
 the address it saw, which is what you want with no CDN.

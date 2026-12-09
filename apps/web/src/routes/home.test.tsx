@@ -71,12 +71,15 @@ describe("HomePage", () => {
     await waitFor(() => expect(trackerScript()).toBeTruthy())
   })
 
-  it("moves sign-in to the footer when there is a demo", async () => {
+  it("keeps sign-in in the header when there is a demo", async () => {
     renderHome({ "/api/auth/config": config })
     const signIn = await screen.findAllByRole("link", { name: "Sign in" })
     expect(signIn.map((link) => link.dataset.mlzEventPosition)).toEqual([
-      "footer",
+      "header",
     ])
+    expect(signIn[0]?.getAttribute("href")).toBe(
+      "https://stats.example.com/api/auth/github/login"
+    )
     expect(
       screen.queryByRole("link", { name: /Sign in with GitHub/ })
     ).toBeNull()

@@ -33,8 +33,7 @@ export function Header({ signIn }: { signIn: SignInOptions }) {
   const { github, dev, loginURL, demoURL } = signIn
   const preferredProvider = dev ? "dev" : "github"
   const scrolled = useScrolled()
-  // With a demo, visitors are the audience: sign-in moves to the footer.
-  const showSignIn = (dev || github) && !demoURL
+  const showSignIn = dev || github
 
   return (
     <header
@@ -85,7 +84,7 @@ export function Header({ signIn }: { signIn: SignInOptions }) {
               href={loginURL(preferredProvider)}
               data-mlz-event="sign-in"
               data-mlz-event-position="header"
-              className="link text-fg-secondary"
+              className="link whitespace-nowrap text-fg-secondary"
             >
               Sign in
             </a>

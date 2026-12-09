@@ -175,7 +175,8 @@ because the session cookie would otherwise travel unencrypted.
 
 ## Sign in and add your first site
 
-Open `PUBLIC_URL`, choose **Sign in with GitHub**, and approve. In the dashboard, choose
+Open `PUBLIC_URL` (or `PUBLIC_URL/login`, which is always the sign-in page), choose **Sign in
+with GitHub**, and approve. In the dashboard, choose
 **Add site**, enter the domain (`example.com`; subdomains are counted too) and an optional name.
 The dashboard opens the new site and shows its tracking snippet under **Settings → Tracking
 code**.

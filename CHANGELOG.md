@@ -4,6 +4,14 @@ All notable changes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/). [Versioning](docs/versioning.md) says what that covers.
 
+## [Unreleased]
+
+### Fixed
+
+- The landing page always has **Sign in** in its header. With `DEMO_URL` set, it used to be only a
+  small link in the footer. `/login` is now a sign-in page you can bookmark, instead of a redirect
+  to `/`.
+
 ## [1.0.0] - 2026-12-07
 
 The first public release: cookie-free web analytics you can host yourself, as one Go binary and one
@@ -46,4 +54,5 @@ SQLite file.
 - The image carries an SBOM, and the image and the binaries carry signed build provenance.
 - Report vulnerabilities privately, as described in the [security policy](.github/SECURITY.md).
 
+[Unreleased]: https://github.com/martinzachariassen/analytics-mlz-no/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/martinzachariassen/analytics-mlz-no/releases/tag/v1.0.0

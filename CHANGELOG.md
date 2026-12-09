@@ -6,6 +6,15 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-09
+
+A patch release with a security fix for the sign-in allowlist. Anyone who lists GitHub accounts
+without an id in `ALLOWED_GITHUB_USERS` should upgrade.
+
+### Changed
+
+- The container image is built on Alpine 3.25 (was 3.24).
+
 ### Fixed
 
 - The landing page always has **Sign in** in its header. With `DEMO_URL` set, it used to be only a
@@ -71,5 +80,6 @@ SQLite file.
 - The image carries an SBOM, and the image and the binaries carry signed build provenance.
 - Report vulnerabilities privately, as described in the [security policy](.github/SECURITY.md).
 
-[Unreleased]: https://github.com/martinzachariassen/analytics-mlz-no/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/martinzachariassen/analytics-mlz-no/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/martinzachariassen/analytics-mlz-no/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/martinzachariassen/analytics-mlz-no/releases/tag/v1.0.0

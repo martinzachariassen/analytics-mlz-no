@@ -91,6 +91,8 @@
   --fg-muted: oklch(0.5 0.012 265);
   --border: oklch(0.915 0.005 265);
   --border-strong: oklch(0.86 0.007 265);
+  /* The edge of a field is what shows where to click: 3:1 on --surface and --bg (WCAG 1.4.11). */
+  --field-border: oklch(0.62 0.01 265);
   --accent: #6b62bf;
   --accent-deep: #4d4496;
   --positive: oklch(0.48 0.13 152);
@@ -120,6 +122,7 @@
   --fg-muted: oklch(0.68 0.012 265);
   --border: oklch(0.275 0.009 265);
   --border-strong: oklch(0.35 0.01 265);
+  --field-border: oklch(0.52 0.01 265);
   --accent: #8c84eb;
   --accent-deep: #b0adfb;
   --positive: oklch(0.76 0.13 155);
@@ -507,4 +510,17 @@
 }
 [data-slot="card-footer"] {
   background: transparent;
+}
+
+/* Unlayered on purpose: these must win over the utility classes of the generated components. */
+[data-slot="input"]:not(:focus-visible, [aria-invalid="true"]),
+[data-slot="select-trigger"]:not(:focus-visible, [aria-invalid="true"]) {
+  border-color: var(--field-border);
+}
+/* The chosen row of a list or menu: a tint and a bar, which does not rely on colour alone. */
+[data-slot="command-item"][data-selected="true"],
+[data-slot="dropdown-menu-item"][data-highlighted],
+[data-slot="select-item"][data-highlighted] {
+  background: color-mix(in oklch, var(--accent) 14%, var(--surface));
+  box-shadow: inset 2px 0 0 var(--accent);
 }

@@ -71,7 +71,9 @@ export function DeleteEvents({ siteId }: { siteId: string }) {
     <Card>
       <form onSubmit={submit} className="flex flex-col gap-6">
         <CardHeader>
-          <CardTitle>Delete events</CardTitle>
+          <CardTitle role="heading" aria-level={2}>
+            Delete events
+          </CardTitle>
           <CardDescription>
             Permanently deletes what was counted in a time window, such as a
             burst of spam. Times are in your time zone.

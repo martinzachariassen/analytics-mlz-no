@@ -252,7 +252,7 @@ export function DataTable({
             className="h-7 pl-8 text-xs"
           />
         </div>
-        <span className="tnum shrink-0 text-xs text-fg-muted">
+        <span role="status" className="tnum shrink-0 text-xs text-fg-muted">
           {rows ? `${formatNumber(sorted.length)} rows` : ""}
         </span>
       </div>
@@ -375,7 +375,7 @@ function DataRow({
                 onOpen(row)
               }}
               className={cn(
-                "relative truncate px-2 text-left focus-visible:outline-none",
+                "relative truncate px-2 text-left focus-visible:-outline-offset-2",
                 isEmpty && "text-fg-muted"
               )}
               title={label}

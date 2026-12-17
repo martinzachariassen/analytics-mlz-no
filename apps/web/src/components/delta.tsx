@@ -49,6 +49,9 @@ export function Delta({
       title={flat ? "No change" : `${good ? "Better" : "Worse"} than before`}
     >
       {!flat && <Icon aria-hidden className="size-3" strokeWidth={2.5} />}
+      <span className="sr-only">
+        {flat ? "No change, " : good ? "Better, " : "Worse, "}
+      </span>
       {flat ? "0%" : formatSignedPercent(d)}
     </span>
   )

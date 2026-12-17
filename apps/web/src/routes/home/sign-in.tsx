@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query"
 import { ArrowRight, CircleAlert } from "lucide-react"
 import { useSearchParams } from "react-router"
 
@@ -6,7 +5,7 @@ import { GitHubIcon } from "@/components/github-icon"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { api } from "@/lib/api"
+import { useAuthConfig } from "@/lib/queries"
 import type { Tracking } from "@/lib/tracking"
 
 const SIGN_IN_FAILED = "Sign-in failed. Please try again."
@@ -42,10 +41,7 @@ export type SignInOptions = {
 }
 
 export function useSignInOptions(): SignInOptions {
-  const config = useQuery({
-    queryKey: ["auth-config"],
-    queryFn: api.authConfig,
-  })
+  const config = useAuthConfig()
   const providers = config.data?.providers ?? []
   const publicURL = config.data?.public_url ?? ""
 

@@ -1,11 +1,17 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/config"
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/lease"
@@ -110,5 +116,98 @@ func TestServeNeedsTheSocketForALease(t *testing.T) {
 	replicaLease, err := adoptLease(context.Background(), config.Config{}, slog.New(slog.DiscardHandler))
 	if replicaLease != nil || err != nil {
 		t.Fatalf("adoptLease with the lease off: %v, %v", replicaLease, err)
+	}
+}
+
+// fakeLitestream answers every sync on a unix socket as Litestream does once it has replicated.
+func fakeLitestream(t *testing.T) string {
+	t.Helper()
+	// t.TempDir paths can exceed the 104-byte limit for socket paths on macOS.
+	dir, err := os.MkdirTemp("", "ls")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	socket := filepath.Join(dir, "s.sock")
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"status":"synced"}`))
+	})}
+	go func() { _ = srv.Serve(listener) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	return socket
+}
+
+func TestFinishLeaseReleasesOnlyAfterACleanShutdown(t *testing.T) {
+	cfg := config.Config{LitestreamSocket: fakeLitestream(t), DatabasePath: "data/analytics.db"}
+	tests := []struct {
+		name      string
+		drained   bool
+		wantOwner string
+	}{
+		{name: "every request finished", drained: true, wantOwner: ""},
+		{name: "requests still running", drained: false, wantOwner: "owner-1"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			storage := leasetest.New(t)
+			replicaLease := testLease(t, storage)
+
+			err := finishLease(cfg, replicaLease, test.drained, slog.New(slog.DiscardHandler))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if owner := storedOwner(t, storage); owner != test.wantOwner {
+				t.Fatalf("owner %q, want %q", owner, test.wantOwner)
+			}
+		})
+	}
+}
+
+func TestReleaseLeaseSaysWhenAnotherInstanceTookIt(t *testing.T) {
+	storage := leasetest.New(t)
+	replicaLease := testLease(t, storage)
+	takeOverLater(t, storage, "owner-2")
+	if owner := storedOwner(t, storage); owner != "owner-2" {
+		t.Fatalf("owner %q, want owner-2 to have taken the expired lease", owner)
+	}
+
+	var logged bytes.Buffer
+	releaseLease(context.Background(), replicaLease, slog.New(slog.NewJSONHandler(&logged, nil)))
+
+	if strings.Contains(logged.String(), "replica lease released") {
+		t.Fatalf("logged %q for a lease another instance holds", logged.String())
+	}
+	if !strings.Contains(logged.String(), "another instance took it") {
+		t.Fatalf("logged %q, want it to say the lease was taken", logged.String())
+	}
+	if owner := storedOwner(t, storage); owner != "owner-2" {
+		t.Fatalf("owner %q after releasing a lost lease, want owner-2 untouched", owner)
+	}
+}
+
+// takeOverLater has another instance take the lease once it has long expired.
+func takeOverLater(t *testing.T, storage *leasetest.Storage, owner string) {
+	t.Helper()
+	cfg := config.Config{
+		ReplicaLease:      true,
+		ReplicaURL:        "gs://bucket/analytics/db",
+		ReplicaLeaseOwner: owner,
+		Service:           "analytics",
+		Revision:          "analytics-00008-def",
+	}
+	other, err := newReplicaLease(cfg, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	other.Object.StorageURL = storage.StorageURL()
+	other.Object.TokenURL = storage.TokenURL()
+	other.Now = func() time.Time { return time.Now().Add(time.Hour) }
+	err = other.Acquire(context.Background())
+	if err != nil {
+		t.Fatal(err)
 	}
 }

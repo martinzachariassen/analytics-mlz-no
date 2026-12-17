@@ -39,6 +39,10 @@ All notable changes are documented here. The format follows
 
 ### Fixed
 
+- With `REPLICA_LEASE=1`, a shutdown that had to cut off running requests no longer releases the
+  lease: their writes could land after the last sync and be missing from the replica the next
+  instance restores. The lease expires by itself instead. A lease another instance had already
+  taken is no longer logged as released.
 - Built with Go 1.27.5 and `golang.org/x/net` 0.64.0, and the Docker image ships Litestream 0.5.21
   (built with Go 1.26.12), for the Go security fixes of December 2026 (CVE-2026-97044,
   CVE-2026-97047 to -97050, CVE-2026-97053).

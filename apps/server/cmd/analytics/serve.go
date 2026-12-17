@@ -65,8 +65,14 @@ func serve(cfg config.Config, log *slog.Logger) error {
 	}
 
 	// The demo's file is immutable: it has no salt to rotate, no sessions and no events to expire.
-	if !cfg.Demo {
-		go maintenanceLoop(ctx, st, cfg.RetentionDays, replicaLease, log)
+	maintenanceDone := make(chan struct{})
+	if cfg.Demo {
+		close(maintenanceDone)
+	} else {
+		go func() {
+			defer close(maintenanceDone)
+			maintenanceLoop(ctx, st, cfg.RetentionDays, replicaLease, log)
+		}()
 	}
 
 	handler := server.New(cfg, st, authService, locator, log)
@@ -85,12 +91,13 @@ func serve(cfg config.Config, log *slog.Logger) error {
 
 	// Restore default signal handling, so a second signal during shutdown ends the process.
 	stop()
-	shutdown(srv, log)
+	drained := shutdown(srv, log)
+	<-maintenanceDone
 	if replicaLease == nil {
 		return nil
 	}
 	closeStore()
-	return finishLease(cfg, replicaLease, log)
+	return finishLease(cfg, replicaLease, drained, log)
 }
 
 // listen serves in the background; the channel gets the error that stopped it.
@@ -139,7 +146,9 @@ func openServeStore(ctx context.Context, cfg config.Config) (*store.Store, func(
 	return st, closeStore, nil
 }
 
-func shutdown(srv *http.Server, log *slog.Logger) {
+// shutdown reports whether every running request finished. srv.Close does not wait for the
+// ones that did not, so they may still write.
+func shutdown(srv *http.Server, log *slog.Logger) bool {
 	log.Info("shutting down")
 
 	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
@@ -149,7 +158,9 @@ func shutdown(srv *http.Server, log *slog.Logger) {
 	if err != nil {
 		log.Warn("shutdown timed out; closing open connections", "err", err)
 		_ = srv.Close()
+		return false
 	}
+	return true
 }
 
 func newAuthService(cfg config.Config, st *store.Store, log *slog.Logger) *auth.Service {

@@ -146,8 +146,9 @@ func watchLease(ctx context.Context, replicaLease *lease.Lease, stopServer conte
 
 // finishLease runs once the server and the database are closed. It releases the lease once
 // everything is in the replica, since the next holder restores from it at once. When that
-// cannot be made sure, it leaves the lease to expire instead.
-func finishLease(cfg config.Config, replicaLease *lease.Lease, log *slog.Logger) error {
+// cannot be made sure, it leaves the lease to expire instead. drained says whether every
+// request finished before the server closed.
+func finishLease(cfg config.Config, replicaLease *lease.Lease, drained bool, log *slog.Logger) error {
 	if replicaLease.Lost() {
 		return lease.ErrLost
 	}
@@ -162,6 +163,10 @@ func finishLease(cfg config.Config, replicaLease *lease.Lease, log *slog.Logger)
 		log.Error("replica lease: the last writes may not be replicated; leaving the lease to expire", "err", err)
 		return nil
 	}
+	if !drained {
+		log.Error("replica lease: requests still running at shutdown may write after the last sync; leaving the lease to expire")
+		return nil
+	}
 	releaseLease(context.Background(), replicaLease, log)
 	return nil
 }
@@ -173,6 +178,10 @@ func releaseLease(ctx context.Context, replicaLease *lease.Lease, log *slog.Logg
 	err := replicaLease.Release(ctx)
 	if err != nil {
 		log.Warn("replica lease: could not release it; it expires by itself", "err", err)
+		return
+	}
+	if replicaLease.Lost() {
+		log.Error("replica lease: another instance took it before it was released")
 		return
 	}
 	log.Info("replica lease released")

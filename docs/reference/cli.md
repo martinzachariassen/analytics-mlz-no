@@ -114,6 +114,8 @@ It logs JSON lines. These startup lines tell you what is turned on:
 | `replica lease: waiting for another instance to release it` | Another instance holds the lease. Logged every 10 seconds while it waits |
 | `replica lease: a newer revision asked for it; stopping to hand it over` | A deploy: this instance stops, replicates its last writes and releases the lease |
 | `replica lease released` | The next instance may take over |
+| `replica lease: requests still running at shutdown may write after the last sync; …` | Requests outlived the 4 seconds `serve` gives them. The lease expires by itself, so the next instance starts about 35 seconds later |
+| `replica lease: another instance took it before it was released` | This instance had lost the lease already, usually because it got no CPU while idle |
 
 ## `sites add`
 

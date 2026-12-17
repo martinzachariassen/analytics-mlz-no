@@ -18,7 +18,7 @@ repeat it here.
 | `apps/web` | the dashboard: React, Vite, Tailwind, shadcn/ui | [dashboard](docs/development.md#working-on-the-dashboard) |
 | `deploy/docker` | image, compose file, Litestream config, backup and restore tests | [self-hosting](docs/self-hosting.md) |
 | `deploy/gcp/terraform` | the Google Cloud setup behind mlz.no | [deploy/gcp](deploy/gcp/README.md) |
-| `scripts/` | `dev.sh`, `demo.sh`, `verify.sh`, `release-notes.sh`, `github-settings.sh`, `check-replica.sh` | [development](docs/development.md) |
+| `scripts/` | `dev.sh`, `demo.sh`, `verify.sh`, `release-notes.sh`, `check-replica.sh` | [development](docs/development.md) |
 
 ## Commands
 
@@ -85,8 +85,8 @@ environment variable or an API dimension is missing from the reference pages.
 - Conventional Commits, for commits and PR titles. Fill in the PR template.
 - Merging to `main`, tagging and releasing happen only when Martin asks. `main` takes squash
   merges only.
-- CI job `name:`s are required checks in `scripts/github-settings.sh`. Renaming one means
-  changing it there too.
+- CI job `name:`s are required checks in the `main` ruleset on GitHub. Renaming one means
+  changing the ruleset too.
 
 ## Deploy
 

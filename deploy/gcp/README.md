@@ -177,8 +177,7 @@ instead of both quietly starting over with nothing. Set `alert_email` too.
 **11. Deploy from GitHub Actions (optional).** Set `github_repository = "owner/name"` and
 `github_repository_id` to its numeric id (`gh api repos/OWNER/NAME --jq .id`), and apply.
 This creates the identity pool and the `analytics-deploy` account. Create a `production`
-environment in the repository that only `main` may deploy to
-([`scripts/github-settings.sh`](../../scripts/github-settings.sh) does it for this repository).
+environment in the repository that only `main` may deploy to.
 Then set the repository variables that [`deploy.yml`](../../.github/workflows/deploy.yml) reads:
 `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_SERVICE`, `GCP_WORKLOAD_IDENTITY_PROVIDER` and
 `GCP_DEPLOY_SERVICE_ACCOUNT` (and `GCP_DEMO_SERVICE`, step 12), and `SITE_URL`, the dashboard's

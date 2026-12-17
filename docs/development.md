@@ -158,7 +158,7 @@ The e2e tests find sites by name, so a new demo site's name must not contain an 
 | `deploy/docker` | Image, Compose file, Litestream config, backup and restore tests |
 | `deploy/gcp/terraform` | The Google Cloud setup behind mlz.no |
 | `docs` | These pages |
-| `scripts` | `dev.sh`, `demo.sh`, `verify.sh`, `release-notes.sh`, `github-settings.sh`, `check-replica.sh` |
+| `scripts` | `dev.sh`, `demo.sh`, `verify.sh`, `release-notes.sh`, `check-replica.sh` |
 | `.github` | CI workflows, issue and pull request templates |
 
 What each package does in the running system is in [how it works](how-it-works.md#the-go-packages).
@@ -415,12 +415,8 @@ or `X.Y`. It takes its text from the `1.1.0` section, which needs no date yet. P
 
 ## Repository settings
 
-Settings that cannot live in a workflow file are kept in
-[`scripts/github-settings.sh`](../scripts/github-settings.sh) and applied through the GitHub API,
-so they are reviewed like code. Run it as a repository admin after changing it;
-`scripts/github-settings.sh --check` only compares and exits with `1` on drift.
-
-It sets squash-only merges with the pull request title as the commit title, a `main` ruleset
+Settings that cannot live in a workflow file are set in the repository's settings on GitHub, or
+with `gh`: squash-only merges with the pull request title as the commit title, a `main` ruleset
 (pull request, linear history, signed commits, resolved threads, required checks on an
 up-to-date branch), a `release tags` ruleset, the `production` environment that only `main` can
 deploy to, Dependabot security updates, private vulnerability reporting, and commit-pinned
@@ -428,5 +424,5 @@ actions with a read-only `GITHUB_TOKEN`.
 
 > [!WARNING]
 > The required checks are the `name:` of the CI and CodeQL jobs. When you rename a job or add
-> one that runs on pull requests, change the `checks` list in the script too: a required check
+> one that runs on pull requests, change the `main` ruleset too: a required check
 > that never runs blocks every pull request.

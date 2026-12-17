@@ -34,7 +34,7 @@ func setupDemo(t *testing.T) (http.Handler, store.Site) {
 	loc, _ := geo.Open("")
 	authn := &auth.Service{Store: st, PublicURL: demoURL, Demo: true, Log: log}
 	cfg := config.Config{PublicURL: demoURL, Demo: true}
-	return New(cfg, st, authn, loc, log), site
+	return New(cfg, st, authn, loc, nil, log), site
 }
 
 func TestDemoReadsWithoutSignIn(t *testing.T) {

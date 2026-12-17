@@ -57,7 +57,7 @@ func setupWithConfig(t *testing.T, cfg config.Config) (http.Handler, *http.Cooki
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	loc, _ := geo.Open("")
 	authn := &auth.Service{Store: st, PublicURL: publicURL, Allowed: []string{"martin"}, Log: log}
-	h := New(cfg, st, authn, loc, log)
+	h := New(cfg, st, authn, loc, nil, log)
 	return h, &http.Cookie{Name: auth.CookieName, Value: token}, st
 }
 
@@ -286,7 +286,7 @@ func TestAuthRateLimitCannotBeForged(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	st, _ := store.Open(context.Background(), filepath.Join(t.TempDir(), "x.db"))
 	t.Cleanup(func() { _ = st.Close() })
-	h := New(config.Config{PublicURL: publicURL, ProxyHops: 2}, st, &auth.Service{Store: st, PublicURL: publicURL, Log: log}, loc, log)
+	h := New(config.Config{PublicURL: publicURL, ProxyHops: 2}, st, &auth.Service{Store: st, PublicURL: publicURL, Log: log}, loc, nil, log)
 	var last int
 	for i := 0; i < 300; i++ {
 		req := httptest.NewRequest(http.MethodGet, "/api/auth/config", nil)
@@ -324,7 +324,7 @@ func TestSecurityHeaders(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	st, _ := store.Open(context.Background(), filepath.Join(t.TempDir(), "x.db"))
 	t.Cleanup(func() { _ = st.Close() })
-	local := New(config.Config{PublicURL: "http://localhost:8080"}, st, &auth.Service{Store: st, PublicURL: "http://localhost:8080", Log: log}, loc, log)
+	local := New(config.Config{PublicURL: "http://localhost:8080"}, st, &auth.Service{Store: st, PublicURL: "http://localhost:8080", Log: log}, loc, nil, log)
 	if got := call(local, "GET", "/healthz", "", nil, "").Header().Get("Strict-Transport-Security"); got != "" {
 		t.Fatalf("HSTS on http: %q", got)
 	}

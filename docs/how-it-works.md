@@ -278,9 +278,10 @@ Litestream when `LITESTREAM_REPLICA_URL` is set. Litestream restores the databas
 if the file is missing, then runs `analytics serve` as a child and replicates every change, at
 least once a second. It opens a control socket, and the server gets its path as
 `LITESTREAM_SOCKET`. After each insert, [`replica.Syncer`](../apps/server/internal/replica/replica.go)
-asks Litestream on that socket to sync now and waits for the answer.
+asks Litestream on that socket to sync now and waits for the answer. Every other write waits the
+same way: dashboard changes, sign-in and sign-out, session renewal, and each maintenance run.
 
-- Events that arrive together share one sync, so a burst costs about one upload.
+- Writes that arrive together share one sync, so a burst costs about one upload.
 - The write slot is released before the wait, so a slow upload does not hold up other inserts.
 - After 2 seconds the server answers `202` anyway. The event is committed and Litestream's own
   interval uploads it. Failures are logged once when they start and once when they stop.
@@ -324,11 +325,14 @@ to write. Every change to it is a conditional write on the object's generation
   expires, plus 5 seconds for clocks that differ: at most about 35 seconds. One that finds the
   lease taken stops without writing more.
 
-What it cannot prevent: Litestream's own background work, such as compaction, on an instance that
-wakes up after losing the lease, and an event whose replication timed out (answered `202` after 2
-seconds) on an instance that is replaced before Litestream's next upload. Both are rare, and
-[`scripts/check-replica.sh`](../scripts/check-replica.sh) and the replication alert catch the
-first.
+What it cannot prevent: a write whose replication timed out (answered after 2 seconds) on an
+instance that loses the lease before Litestream's next upload. That write is lost. Worse, when the
+old instance wakes up, for example for the shutdown signal, Litestream's background work (upload,
+compaction, retention) still writes to the replica the new holder uses. With that unreplicated
+write it can overwrite the holder's files with a different history. Without one it only writes
+copies of what is already there. Every write waits for the replica so that the second case is the
+usual one. Both are rare, and [`scripts/check-replica.sh`](../scripts/check-replica.sh) and the
+replication alert catch the first.
 
 ## Bots and abuse
 

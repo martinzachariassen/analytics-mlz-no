@@ -17,14 +17,28 @@ import (
 // the request context, so without this a slow query would keep running after the client gave up.
 const queryTimeout = 10 * time.Second
 
+// replicaWait is how long a change waits for the replica before it is answered. The change is
+// committed either way; past this Litestream's own interval replicates it.
+const replicaWait = 2 * time.Second
+
+// Replica replicates the database (package replica).
+type Replica interface {
+	Sync(ctx context.Context) error
+}
+
 // API serves the dashboard endpoints. All routes must be wrapped with auth.
 //
 // Every signed-in user can read and change every site: the dashboard is single-tenant,
 // meant for one person or one team that trusts each other. Changes are logged with the user.
+//
+// With Replica set, a change is answered only once it is in the replica (or after replicaWait).
+// On Cloud Run the instance has CPU only while a request is open, and an instance that kept
+// unreplicated writes could later overwrite the replica of the instance that replaced it.
 type API struct {
-	Store *store.Store
-	Log   *slog.Logger
-	Now   func() time.Time
+	Store   *store.Store
+	Replica Replica
+	Log     *slog.Logger
+	Now     func() time.Time
 }
 
 // Register adds the routes to mux, wrapping each with protect, which must authenticate the
@@ -133,6 +147,7 @@ func (a *API) createSite(w http.ResponseWriter, r *http.Request) {
 	if a.siteError(w, err) {
 		return
 	}
+	a.waitForReplica(r.Context())
 	a.audit(r, "site created", "site", site.ID, "domain", site.Domain)
 	httpx.WriteJSON(w, http.StatusCreated, toJSON(site, store.Activity{}))
 }
@@ -164,6 +179,7 @@ func (a *API) updateSite(w http.ResponseWriter, r *http.Request) {
 	if a.siteError(w, err) {
 		return
 	}
+	a.waitForReplica(r.Context())
 	a.audit(r, "site updated", "site", site.ID, "domain", site.Domain)
 
 	// The update is stored; failing to read the event span must not report it as failed.
@@ -182,6 +198,7 @@ func (a *API) deleteSite(w http.ResponseWriter, r *http.Request) {
 	if a.siteError(w, err) {
 		return
 	}
+	a.waitForReplica(r.Context())
 	a.audit(r, "site deleted", "site", id)
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -218,8 +235,20 @@ func (a *API) purge(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, "purge events", err)
 		return
 	}
+	a.waitForReplica(r.Context())
 	a.audit(r, "purged events", "site", site.ID, "from", req.From, "to", req.To, "path", req.Path, "deleted", deleted)
 	httpx.WriteJSON(w, http.StatusOK, map[string]int64{"deleted": deleted})
+}
+
+// waitForReplica returns once the change is in the replica, or after replicaWait. The replica
+// package logs failures; the change is stored, so it is answered as done either way.
+func (a *API) waitForReplica(ctx context.Context) {
+	if a.Replica == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, replicaWait)
+	defer cancel()
+	_ = a.Replica.Sync(ctx)
 }
 
 func (a *API) audit(r *http.Request, msg string, attrs ...any) {

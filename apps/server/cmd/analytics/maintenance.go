@@ -5,17 +5,21 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/ingest"
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/lease"
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/store"
 )
 
+// maintenanceSyncWait bounds the wait for the replica after a maintenance run.
+const maintenanceSyncWait = 5 * time.Second
+
 // maintenanceLoop runs maintain at startup, every hour and just after each UTC midnight, so
 // the previous day's visitor salt is deleted when the day ends even if no event arrives. With a
 // replica lease, a run that cannot hold the lease is skipped.
-func maintenanceLoop(ctx context.Context, st *store.Store, retentionDays int, replicaLease *lease.Lease, log *slog.Logger) {
+func maintenanceLoop(ctx context.Context, st *store.Store, retentionDays int, replicaLease *lease.Lease, rep ingest.Replica, log *slog.Logger) {
 	for {
 		if mayWrite(ctx, replicaLease, log) {
-			maintain(ctx, st, retentionDays, time.Now(), log)
+			maintain(ctx, st, rep, retentionDays, time.Now(), log)
 		}
 		timer := time.NewTimer(untilNextRun(time.Now()))
 		select {
@@ -47,10 +51,23 @@ func untilNextRun(now time.Time) time.Duration {
 	return min(time.Hour, justAfterMidnight.Sub(utc))
 }
 
+// waitForReplica returns once maintain's changes are in the replica, or after
+// maintenanceSyncWait. The replica package logs failures.
+func waitForReplica(ctx context.Context, rep ingest.Replica) {
+	if rep == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, maintenanceSyncWait)
+	defer cancel()
+	_ = rep.Sync(ctx)
+}
+
 // maintain rotates the visitor salt to today's (deleting older ones), deletes expired
 // dashboard sign-in sessions and, with retentionDays > 0, events older than that. Failures are logged and
 // retried on the next run.
-func maintain(ctx context.Context, st *store.Store, retentionDays int, now time.Time, log *slog.Logger) {
+func maintain(ctx context.Context, st *store.Store, rep ingest.Replica, retentionDays int, now time.Time, log *slog.Logger) {
+	defer waitForReplica(ctx, rep)
+
 	today := now.UTC().Format(time.DateOnly)
 	_, err := st.SaltForDay(ctx, today)
 	if err != nil {

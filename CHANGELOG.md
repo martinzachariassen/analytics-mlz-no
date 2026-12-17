@@ -39,6 +39,11 @@ All notable changes are documented here. The format follows
 
 ### Fixed
 
+- With a replica, dashboard changes, sign-in and sign-out, session renewal and the hourly
+  maintenance now wait for Litestream to replicate them, as events already did (at most 2 seconds
+  for a request). Before, such a write could stay only on an instance that then lost the replica
+  lease, and that instance's Litestream could later overwrite the new holder's replica files
+  (#150).
 - With `REPLICA_LEASE=1`, a shutdown that had to cut off running requests no longer releases the
   lease: their writes could land after the last sync and be missing from the replica the next
   instance restores. The lease expires by itself instead. A lease another instance had already

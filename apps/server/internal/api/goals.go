@@ -72,6 +72,7 @@ func (a *API) createGoal(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, "create goal", err)
 		return
 	}
+	a.waitForReplica(r.Context())
 	a.audit(r, "goal created", "site", site.ID, "goal", goal.ID, "kind", goal.Kind, "value", goal.Value)
 	httpx.WriteJSON(w, http.StatusCreated, goalToJSON(goal))
 }
@@ -96,6 +97,7 @@ func (a *API) deleteGoal(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, "delete goal", err)
 		return
 	}
+	a.waitForReplica(r.Context())
 	a.audit(r, "goal deleted", "site", site.ID, "goal", id)
 	w.WriteHeader(http.StatusNoContent)
 }

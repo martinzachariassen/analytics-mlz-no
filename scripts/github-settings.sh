@@ -19,11 +19,12 @@ checks=("Lint" "Go tests" "Docs links" "Tracker" "Dashboard" "Dashboard end-to-e
 admin='{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}' # role 5 = admin
 actions_app=15368 # GitHub Actions
 
-topics='["analytics","web-analytics","privacy","privacy-friendly","cookie-free","gdpr","self-hosted",
-  "go","sqlite","litestream","react","typescript","cloud-run","terraform","open-source"]'
+topics='["analytics","web-analytics","website-analytics","analytics-dashboard",
+  "google-analytics-alternative","privacy","privacy-friendly","cookie-free","cookieless","gdpr",
+  "self-hosted","go","golang","sqlite","litestream","react","typescript","cloud-run","terraform"]'
 
 repo_settings='{
-  "description": "Cookie-free, self-hostable web analytics. One Go binary, one SQLite file, a 1.1 KB tracking script and a React dashboard.",
+  "description": "Cookie-free, self-hosted web analytics: a privacy-friendly Google Analytics alternative. One Go binary, one SQLite file, a 1.1 KB tracking script and a React dashboard. No cookie banner needed.",
   "has_wiki": false,
   "has_projects": false,
   "allow_merge_commit": false,

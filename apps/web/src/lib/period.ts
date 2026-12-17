@@ -106,12 +106,17 @@ export const INTERVALS: Record<Interval, string> = {
   month: "Monthly",
 }
 
+/** The longest range the API accepts, in days (five years). */
+export const MAX_RANGE_DAYS = 1830
+
+/** No site has data from before this year; it also keeps typo years like 0001 out of the API. */
+const FIRST_YEAR = 2000
+
 export function isDay(v: string | null): v is string {
-  return (
-    v !== null &&
-    /^\d{4}-\d{2}-\d{2}$/.test(v) &&
-    !Number.isNaN(parseISO(v).getTime())
-  )
+  if (v === null || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
+  const parsed = parseISO(v)
+  if (Number.isNaN(parsed.getTime())) return false
+  return parsed.getFullYear() >= FIRST_YEAR
 }
 
 export { day as formatDay }

@@ -59,6 +59,7 @@ describe("TopSeriesChart", () => {
         new Response(JSON.stringify({ error: "boom" }), { status: 500 }),
     })
     renderInSite((sc) => <TopSeriesChart sc={sc} dim="path" rows={rows} />)
-    expect((await screen.findByRole("alert")).textContent).toContain("boom")
+    expect(await screen.findByText(/boom/)).toBeTruthy()
+    expect(screen.queryByRole("alert")).toBeNull()
   })
 })

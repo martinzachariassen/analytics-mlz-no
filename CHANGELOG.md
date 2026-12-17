@@ -30,17 +30,50 @@ All notable changes are documented here. The format follows
   do by default) are no longer counted, so counts can drop a little.
 - The link preview and the repository's social preview are the mlz social cards, rendered in
   mlz-no with the rest. `bun run screenshots` no longer makes them.
+- The dashboard starts fetching a site's pages as soon as the app has loaded, instead of one after
+  another: with 150 ms per request, the overview chunks arrive after 577 ms instead of 722 ms. The calendar, the detail
+  sheet and the map load when needed, the map starts loading as soon as its card appears, and the
+  landing page's first picture is requested before the bundle has loaded.
+- The dashboard's first load is about 23% smaller (162 KB instead of 211 KB gzipped): the signed-in
+  app is fetched next to the sign-in form, and not at all on the landing page.
 
 ### Fixed
 
 - Built with Go 1.27.5 and `golang.org/x/net` 0.64.0, and the Docker image ships Litestream 0.5.21
   (built with Go 1.26.12), for the Go security fixes of December 2026 (CVE-2026-97044,
   CVE-2026-97047 to -97050, CVE-2026-97053).
+- The dashboard sends `Cross-Origin-Opener-Policy: same-origin`, serves `.webp` files as
+  `image/webp`, and no longer caches the wordmark font for a year under a name without a hash:
+  it moved into `/assets/`, where the name changes with the file.
+- The tracking code in settings is shown only once the server has answered, with the site's own
+  id, never with text taken from the address bar.
 - A link from another subdomain of the dashboard's site (`Sec-Fetch-Site: same-site`) to the sign-in
   address no longer signs you out. Only links from other sites were caught before.
 - Stored strings lose invisible characters too: zero-width spaces, word joiners, byte order marks,
   text-direction marks and Unicode line separators. Two paths or campaign names that look the same
   now count as one. Values stored before are not changed.
+
+- Dashboard: a date range longer than the API accepts (1830 days), or a year before 2000, in the
+  address no longer breaks the page, and the calendar greys out days that are too far back.
+- Dashboard: a second "is not" or "contains" filter on the same dimension is added instead of
+  replacing the first, so several values can be excluded. An "is" filter still replaces.
+- Dashboard: the same filter twice in the address counts once, and an action that changes nothing
+  no longer adds a history entry.
+- Dashboard: switching site keeps the period and comparison, and drops filters and view settings
+  that belonged to the old site.
+- Dashboard: a change of 0.4% no longer shows an arrow, the search and "show more" in a report
+  start over when the tab or site changes, and keyboard shortcuts stay off while a confirmation
+  dialog is open.
+- Dashboard: closing the add-site dialog before the site is created no longer jumps to it, deleting
+  a site forgets its cached numbers, a new value with no baseline ranks as the biggest rise when
+  sorting by change, and "Busiest was" names the day or year.
+- Dashboard, assistive technology: fields have a border that shows against the page (3:1), the
+  chosen row of a list or menu has a tint and a bar, the filter's is, is not and contains buttons
+  and the period presets say which is pressed, filter chips say what they remove, the calendar's
+  days are named by their number, and the current page is marked in the sidebar.
+- Dashboard, keyboard: the world map is one tab stop with the arrow keys moving between countries,
+  focus moves on to the next goal after one is removed, and a failing card shows its error as text
+  instead of interrupting a screen reader. Settings show the error when the site fails to load.
 
 ## [1.0.1] - 2026-12-09
 

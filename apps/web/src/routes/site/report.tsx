@@ -1,4 +1,4 @@
-import { lazy, type ReactNode, Suspense, useState } from "react"
+import { type ReactNode, Suspense, useEffect, useState } from "react"
 import { Link, useSearchParams } from "react-router"
 
 import { BarList } from "@/components/bar-list"
@@ -8,6 +8,7 @@ import { ErrorNote, Unavailable } from "@/components/error-note"
 import { ExportLink } from "@/components/export-link"
 import { GoalButton } from "@/components/goal-button"
 import { KpiStrip } from "@/components/kpi-strip"
+import { loadWorldMap, WorldMap } from "@/components/lazy-world-map"
 import { Panel, TextTabs } from "@/components/panel"
 import { ProportionStrip } from "@/components/proportion-strip"
 import { TopSeriesChart } from "@/components/top-series-chart"
@@ -26,12 +27,6 @@ import { METRIC, useMetricParam } from "@/lib/metrics"
 import { fetchedAt, useBreakdown, useStats } from "@/lib/queries"
 import { useDebounced } from "@/lib/use-debounced"
 import { MAX_FILTERS, useScope } from "@/lib/use-scope"
-
-const WorldMap = lazy(() =>
-  import("@/components/world-map").then((module) => ({
-    default: module.WorldMap,
-  }))
-)
 
 export type ReportConfig = {
   tabs: { dim: FilterDim; label?: string }[]
@@ -93,11 +88,25 @@ function pickListed(
  */
 export function ReportPage({ report }: { report: keyof typeof REPORTS }) {
   const config = REPORTS[report]!
-  const sc = useScope()
+  const { siteId } = useScope()
   const [params] = useSearchParams()
   const tabParam = params.get("tab")
   const dim =
     config.tabs.find((tab) => tab.dim === tabParam)?.dim ?? config.tabs[0]!.dim
+  // The table's own state (how many rows were loaded, what was typed) belongs to one site and
+  // one dimension, so back, forward and a site switch start it afresh.
+  return <ReportBody key={`${siteId}:${dim}`} report={report} dim={dim} />
+}
+
+function ReportBody({
+  report,
+  dim,
+}: {
+  report: keyof typeof REPORTS
+  dim: FilterDim
+}) {
+  const config = REPORTS[report]!
+  const sc = useScope()
   const [limit, setLimit] = useState(PAGE_SIZE)
   const [search, setSearch] = useState("")
   const needle = useDebounced(search.trim(), SEARCH_DEBOUNCE_MS)
@@ -237,6 +246,9 @@ function VisitorMapPanel({
   total?: number
   onSelect: (code: string) => void
 }) {
+  useEffect(() => {
+    void loadWorldMap()
+  }, [])
   return (
     <Panel
       title="Visitor map"

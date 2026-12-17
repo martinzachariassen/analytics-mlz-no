@@ -40,6 +40,20 @@ describe("DateRangePicker", () => {
     expect(trigger.textContent).toMatch(/Jan/)
   })
 
+  it("does not offer days before the longest range the API allows", async () => {
+    const user = userEvent.setup()
+    renderInSite(
+      (sc) => <DateRangePicker sc={sc} />,
+      "/sites/abc?period=custom&from=2019-01-10&to=2019-01-20"
+    )
+    await user.click(await screen.findByRole("button"))
+    const days = screen.getAllByRole("gridcell")
+    expect(days.length).toBeGreaterThan(27)
+    for (const cell of days) {
+      expect(cell.querySelector("button")?.disabled ?? true).toBe(true)
+    }
+  })
+
   it("resets the interval and custom dates when picking a preset", async () => {
     const user = userEvent.setup()
     const { search } = renderInSite(
@@ -91,8 +105,8 @@ describe("DateRangePicker calendar", () => {
     )
     await user.click(await screen.findByRole("button"))
     // The calendar opens on January 2026; pick the 5th to the 20th.
-    await user.click(screen.getByRole("button", { name: /January 5th, 2026/ }))
-    await user.click(screen.getByRole("button", { name: /January 20th, 2026/ }))
+    await user.click(screen.getByRole("button", { name: /^5 January 2026/ }))
+    await user.click(screen.getByRole("button", { name: /^20 January 2026/ }))
     await user.click(screen.getByRole("button", { name: "Apply" }))
 
     await waitFor(() => expect(search().get("period")).toBe("custom"))

@@ -112,7 +112,7 @@ tools and pass it with `-b "__session=<value>"`. Treat the value like a password
 | `GET` | `/api/auth/github/login` | `302` to GitHub (OAuth with PKCE). Starting a sign-in ends any session the browser already has. A link from another site or another subdomain (`Sec-Fetch-Site` is `cross-site` or `same-site`) that arrives with a session goes to the dashboard instead, so it cannot sign you out. |
 | `GET` | `/api/auth/github/callback` | `302` to `PUBLIC_URL/` with a new session cookie, or to `PUBLIC_URL/?auth_error=<code>`. Register this URL in the GitHub OAuth app. |
 | `GET` | `/api/auth/dev/login`, `/api/auth/dev/callback` | Only with `DEV_LOGIN=1`: signs in as `dev` without a provider. `403` unless the request comes from the same machine, also when a proxy there forwards it. |
-| `GET` | `/api/auth/me` | `200 {"login": "octocat", "provider": "github"}`, or `401`. |
+| `GET` | `/api/auth/me` | `200 {"login": "octocat", "provider": "github"}`, or `401`. On the demo it also has `"demo": true`, which the dashboard uses to hide every control that would change something. |
 | `POST` | `/api/auth/logout` | `204`. Deletes the session and clears the cookie. Subject to the cross-origin check. |
 
 The login and callback routes exist only for the provider that is turned on; the others are
@@ -550,7 +550,7 @@ For uptime checks and container health checks. It asks the database for an answe
 When the binary was built with the dashboard inside (`make build` or the Docker image), any
 `GET` or `HEAD` outside `/api` that matches no route serves it: a file from the build if one
 exists, such as `/robots.txt` or `/.well-known/security.txt`, otherwise `index.html`, so the
-dashboard's own routes work on reload. A missing file under `/assets/` or `/fonts/` is a `404`
+dashboard's own routes work on reload. A missing file under `/assets/` is a `404`
 instead, so a stale page fails loudly. Hashed files are cached for a year, everything else is
 revalidated. A binary without the dashboard answers these paths with `404`.
 
@@ -562,6 +562,10 @@ answers with `X-Robots-Tag: noindex, nofollow`; in demo mode every path does. `r
 crawlers out of `/api/` only, so they can load the landing page's scripts. Firebase Hosting cannot
 tell its hosts apart, so in production `/` is indexable on the `web.app` address too; the
 sign-in page carries a `noindex` tag there, and for the landing page the canonical link that `SITE_URL` adds points search engines to the public host.
+
+Every dashboard response carries `Cross-Origin-Opener-Policy: same-origin`, so no other site can
+keep a handle on the dashboard's window. The wordmark font is built into `/assets/` with a hash
+in its name, so it is cached for a year with the rest; `.webp` images are served as `image/webp`.
 
 ## Limits
 

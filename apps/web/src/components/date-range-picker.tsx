@@ -1,10 +1,9 @@
-import { format, parseISO } from "date-fns"
+import { format, parseISO, subDays } from "date-fns"
 import { CalendarDays, Check, ChevronDown } from "lucide-react"
-import { useCallback, useEffect, useState } from "react"
-import type { DateRange } from "react-day-picker"
+import { lazy, Suspense, useCallback, useEffect, useState } from "react"
+import type { DateRange, Modifiers } from "react-day-picker"
 
 import { Button } from "@/components/ui/button"
-import { Calendar } from "@/components/ui/calendar"
 import { Kbd } from "@/components/ui/kbd"
 import {
   Popover,
@@ -18,12 +17,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { Skeleton } from "@/components/ui/skeleton"
 import type { Compare, Interval } from "@/lib/api"
 import { ignoresSingleKey, PERIOD_KEYS } from "@/lib/keys"
 import {
   formatDay,
   formatRange,
   INTERVALS,
+  MAX_RANGE_DAYS,
   PERIODS,
   type Period,
 } from "@/lib/period"
@@ -33,6 +34,13 @@ import {
   useRangePickerMounted,
 } from "@/lib/use-scope"
 import { cn } from "@/lib/utils"
+
+// react-day-picker is heavy and only needed once the picker is open.
+const loadCalendar = () => import("@/components/ui/calendar")
+const Calendar = lazy(() =>
+  loadCalendar().then((m) => ({ default: m.Calendar }))
+)
+const CALENDAR_PLACEHOLDER_CLASS = "h-[19rem] w-[17rem]"
 
 const PRESETS = (Object.keys(PERIOD_KEYS) as Period[]).map((value) => ({
   value,
@@ -61,6 +69,14 @@ export function useScopeShortcuts(sc: ScopeState) {
   }, [setPeriod, setCompare, compare])
 }
 
+/** Starts with the number the button shows, which a voice-control user says to press it. */
+function dayButtonLabel(date: Date, modifiers: Modifiers): string {
+  const parts = [format(date, "d MMMM yyyy")]
+  if (modifiers.today) parts.push("today")
+  if (modifiers.selected) parts.push("selected")
+  return parts.join(", ")
+}
+
 /** Presets on the left, a range calendar on the right. */
 export function DateRangePicker({ sc }: { sc: ScopeState }) {
   const [open, setOpen] = useState(false)
@@ -86,7 +102,13 @@ export function DateRangePicker({ sc }: { sc: ScopeState }) {
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className="gap-2 font-medium">
+        <Button
+          variant="outline"
+          size="sm"
+          className="gap-2 font-medium"
+          onPointerEnter={loadCalendar}
+          onFocus={loadCalendar}
+        >
           <CalendarDays className="text-fg-muted max-[359px]:hidden" />
           <span className="max-w-48 truncate">{label}</span>
           <ChevronDown className="text-fg-muted" />
@@ -94,7 +116,7 @@ export function DateRangePicker({ sc }: { sc: ScopeState }) {
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="flex w-auto flex-col p-0 sm:flex-row"
+        className="flex max-h-(--radix-popover-content-available-height) w-auto flex-col overflow-y-auto p-0 sm:flex-row"
       >
         <div className="flex flex-col gap-px border-b p-1.5 sm:w-48 sm:border-r sm:border-b-0">
           {PRESETS.map((p) => {
@@ -103,6 +125,7 @@ export function DateRangePicker({ sc }: { sc: ScopeState }) {
               <button
                 key={p.value}
                 type="button"
+                aria-pressed={active}
                 onClick={() => {
                   sc.setPeriod(p.value)
                   setOpen(false)
@@ -125,17 +148,25 @@ export function DateRangePicker({ sc }: { sc: ScopeState }) {
           })}
         </div>
         <div className="flex flex-col p-2">
-          <Calendar
-            mode="range"
-            // A click after a full range starts a new one instead of moving one of its ends.
-            resetOnSelect
-            numberOfMonths={1}
-            selected={draft}
-            onSelect={setDraft}
-            defaultMonth={draft?.to}
-            disabled={{ after: new Date() }}
-            weekStartsOn={1}
-          />
+          <Suspense
+            fallback={<Skeleton className={CALENDAR_PLACEHOLDER_CLASS} />}
+          >
+            <Calendar
+              mode="range"
+              // A click after a full range starts a new one instead of moving one of its ends.
+              resetOnSelect
+              numberOfMonths={1}
+              selected={draft}
+              onSelect={setDraft}
+              defaultMonth={draft?.to}
+              disabled={{
+                before: subDays(new Date(), MAX_RANGE_DAYS - 1),
+                after: new Date(),
+              }}
+              weekStartsOn={1}
+              labels={{ labelDayButton: dayButtonLabel }}
+            />
+          </Suspense>
           <div className="flex items-center justify-between gap-3 border-t px-1 pt-2">
             <span className="tnum text-xs text-fg-muted">
               {draft?.from

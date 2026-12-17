@@ -64,7 +64,9 @@ export function SettingsPage() {
         <Section id="tracking">
           <Card>
             <CardHeader>
-              <CardTitle>Tracking code</CardTitle>
+              <CardTitle role="heading" aria-level={2}>
+                Tracking code
+              </CardTitle>
               {site.data?.last_event_at && (
                 <CardDescription>
                   Last event{" "}
@@ -77,14 +79,22 @@ export function SettingsPage() {
               )}
             </CardHeader>
             <CardContent>
-              <TrackingSnippet siteId={site.data?.id ?? id} />
+              {site.data ? (
+                <TrackingSnippet siteId={site.data.id} />
+              ) : site.isError ? (
+                <ErrorNote queries={[site]} inline />
+              ) : (
+                <Skeleton className="h-40" />
+              )}
             </CardContent>
           </Card>
         </Section>
 
         <Section id="goals">
           {site.data ? (
-            <GoalsSettings siteId={site.data.id} />
+            <GoalsSettings key={site.data.id} siteId={site.data.id} />
+          ) : site.isError ? (
+            <ErrorNote queries={[site]} inline />
           ) : (
             <Skeleton className="h-40" />
           )}
@@ -110,7 +120,7 @@ export function SettingsPage() {
 
         {site.data && !demo && (
           <Section id="danger">
-            <DangerZone id={id} name={site.data.name} />
+            <DangerZone id={site.data.id} name={site.data.name} />
           </Section>
         )}
       </div>
@@ -176,7 +186,9 @@ function GeneralForm({
     <Card>
       <form onSubmit={submit} className="flex flex-col gap-6">
         <CardHeader>
-          <CardTitle>General</CardTitle>
+          <CardTitle role="heading" aria-level={2}>
+            General
+          </CardTitle>
           <CardDescription>
             Events are only accepted from this domain and its subdomains.
           </CardDescription>
@@ -224,6 +236,9 @@ function DangerZone({ id, name }: { id: string; name: string }) {
       await queryClient.invalidateQueries({ queryKey: ["sites"] })
       toast.success(`Deleted ${name}`)
       navigate("/sites")
+      queryClient.removeQueries({
+        predicate: (query) => query.queryKey[1] === id,
+      })
     },
     onError: (err) => toast.error(err.message),
   })
@@ -231,7 +246,9 @@ function DangerZone({ id, name }: { id: string; name: string }) {
   return (
     <Card className="shadow-[0_0_0_1px_color-mix(in_oklch,var(--destructive)_45%,transparent)]!">
       <CardHeader>
-        <CardTitle>Delete site</CardTitle>
+        <CardTitle role="heading" aria-level={2}>
+          Delete site
+        </CardTitle>
         <CardDescription>
           Permanently deletes the site and all of its collected data.
         </CardDescription>
@@ -239,7 +256,9 @@ function DangerZone({ id, name }: { id: string; name: string }) {
       <CardFooter>
         <AlertDialog>
           <AlertDialogTrigger asChild>
-            <Button variant="destructive">Delete site</Button>
+            <Button variant="destructive" disabled={remove.isPending}>
+              Delete site
+            </Button>
           </AlertDialogTrigger>
           <AlertDialogContent>
             <AlertDialogHeader>

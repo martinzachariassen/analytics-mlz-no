@@ -42,6 +42,21 @@ export default defineConfig({
       dependencies: ["setup"],
     },
     {
+      // The narrowest screen the layout supports (WCAG 1.4.10 reflow starts at 320 CSS px).
+      name: "narrow",
+      use: {
+        ...devices["Pixel 7"],
+        viewport: { width: 360, height: 740 },
+        storageState: SESSION,
+      },
+      dependencies: ["setup"],
+    },
+    {
+      name: "mobile-light",
+      use: { ...devices["Pixel 7"], storageState: SESSION_LIGHT },
+      dependencies: ["setup"],
+    },
+    {
       name: "light",
       use: { ...devices["Desktop Chrome"], storageState: SESSION_LIGHT },
       dependencies: ["setup"],

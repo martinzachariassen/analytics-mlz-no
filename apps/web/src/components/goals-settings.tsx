@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Trash2 } from "lucide-react"
-import { type FormEvent, useState } from "react"
+import { type FormEvent, useEffect, useState } from "react"
 import { toast } from "sonner"
 
 import { ErrorNote } from "@/components/error-note"
@@ -49,6 +49,17 @@ export function GoalsSettings({ siteId }: { siteId: string }) {
       toast.success(`Added goal ${goalLabel(g)}`)
     },
   })
+  // The row a removed goal leaves behind: focus goes to its neighbour, or to the form.
+  const [focusAfterRemove, setFocusAfterRemove] = useState<number | null>(null)
+  useEffect(() => {
+    if (focusAfterRemove === null) return
+    const buttons =
+      document.querySelectorAll<HTMLButtonElement>("[data-goal-remove]")
+    const neighbour = buttons[Math.min(focusAfterRemove, buttons.length - 1)]
+    const target = neighbour ?? document.getElementById("goal-value")
+    target?.focus()
+    setFocusAfterRemove(null)
+  }, [focusAfterRemove])
   const remove = useMutation({
     mutationFn: (id: number) => api.deleteGoal(siteId, id),
     onSuccess: refresh,
@@ -63,7 +74,9 @@ export function GoalsSettings({ siteId }: { siteId: string }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Goals</CardTitle>
+        <CardTitle role="heading" aria-level={2}>
+          Goals
+        </CardTitle>
         <CardDescription>
           A goal is a custom event or a page a visitor should reach. The
           overview shows how many visitors reached each one. Goals count past
@@ -79,7 +92,7 @@ export function GoalsSettings({ siteId }: { siteId: string }) {
           <p className="text-sm text-fg-muted">No goals yet.</p>
         ) : (
           <ul className="flex flex-col divide-y rounded-md border">
-            {goals.data.map((g) => (
+            {goals.data.map((g, index) => (
               <li
                 key={g.id}
                 className="flex items-center justify-between gap-3 px-3 py-2 text-sm"
@@ -103,7 +116,12 @@ export function GoalsSettings({ siteId }: { siteId: string }) {
                     size="icon-sm"
                     aria-label={`Remove goal ${goalLabel(g)}`}
                     disabled={remove.isPending && remove.variables === g.id}
-                    onClick={() => remove.mutate(g.id)}
+                    data-goal-remove
+                    onClick={() =>
+                      remove.mutate(g.id, {
+                        onSuccess: () => setFocusAfterRemove(index),
+                      })
+                    }
                   >
                     <Trash2 />
                   </Button>

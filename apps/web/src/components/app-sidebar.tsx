@@ -109,7 +109,10 @@ export function AppSidebar({
                   isActive={pathname === "/sites"}
                   tooltip="All sites"
                 >
-                  <Link to="/sites">
+                  <Link
+                    to="/sites"
+                    aria-current={pathname === "/sites" ? "page" : undefined}
+                  >
                     <LayoutGrid />
                     <span>All sites</span>
                   </Link>
@@ -122,7 +125,12 @@ export function AppSidebar({
                     isActive={currentView === "settings"}
                     tooltip="Site settings"
                   >
-                    <Link to={`${base}/settings`}>
+                    <Link
+                      to={`${base}/settings`}
+                      aria-current={
+                        currentView === "settings" ? "page" : undefined
+                      }
+                    >
                       <Settings />
                       <span>Site settings</span>
                     </Link>
@@ -164,7 +172,12 @@ function SiteViews({
                   isActive={currentView === view.path}
                   tooltip={view.label}
                 >
-                  <Link to={`${path}${sc.search}`}>
+                  <Link
+                    to={`${path}${sc.search}`}
+                    aria-current={
+                      currentView === view.path ? "page" : undefined
+                    }
+                  >
                     <view.icon />
                     <span>{view.label}</span>
                   </Link>
@@ -199,6 +212,19 @@ function LiveBadge({ siteId, onPage }: { siteId: string; onPage: boolean }) {
   )
 }
 
+/** Filters, tabs and the picked event belong to one site's data; the period and comparison do not. */
+const SITE_INDEPENDENT_PARAMS = ["period", "from", "to", "interval", "compare"]
+
+function periodSearch(search: string): string {
+  const all = new URLSearchParams(search)
+  const kept = new URLSearchParams()
+  for (const [name, value] of all) {
+    if (SITE_INDEPENDENT_PARAMS.includes(name)) kept.append(name, value)
+  }
+  const text = kept.toString()
+  return text ? `?${text}` : ""
+}
+
 function SitePicker() {
   const { id } = useParams()
   const { pathname } = useLocation()
@@ -211,7 +237,7 @@ function SitePicker() {
   const viewPath = id ? pathname.slice(`/sites/${id}`.length) : ""
   const keptPath = viewPath === "/settings" ? "" : viewPath
   const switchTo = (siteId: string) =>
-    navigate(`/sites/${siteId}${keptPath}${sc.search}`)
+    navigate(`/sites/${siteId}${keptPath}${periodSearch(sc.search)}`)
 
   return (
     <DropdownMenu>

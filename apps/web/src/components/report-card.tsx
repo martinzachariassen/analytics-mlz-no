@@ -65,7 +65,7 @@ export function ReportCard({
       }
     >
       {children?.(dim)}
-      {q.isError && <ErrorNote queries={[q]} className="py-2" />}
+      {q.isError && <ErrorNote queries={[q]} className="py-2" inline />}
       {!failed && (
         <BarList
           dim={dim}

@@ -110,15 +110,13 @@ function DetailBody({
   const range = period ? periodRange(period) : undefined
   const base: Scope = range ? { ...sc.scope, ...range } : sc.scope
   const interval = range ? intervalsFor(range).auto : sc.interval
+  const otherFilters = sc.filters.filter((f) => f.dim !== d.dim)
   const scope: Scope = {
     ...base,
-    filters: [
-      ...sc.filters.filter((f) => f.dim !== d.dim),
-      { dim: d.dim, op: "is", value: d.value },
-    ],
+    filters: [...otherFilters, { dim: d.dim, op: "is", value: d.value }],
   }
   const stats = useStats(sc.siteId, scope, interval)
-  const all = useStats(sc.siteId, base, interval)
+  const all = useStats(sc.siteId, { ...base, filters: otherFilters }, interval)
   const view = DIM_VIEW[d.dim]
   const viewLabel = VIEWS.find((v) => v.path === view)?.label
   // Events have no tabs: their view picks the event instead.

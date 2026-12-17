@@ -20,6 +20,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 afterEach(() => {
   cleanup()
   vi.mocked(toast.success).mockClear()
+  vi.mocked(toast.error).mockClear()
 })
 
 function renderSettings(
@@ -94,6 +95,19 @@ describe("SettingsPage", () => {
     expect(await screen.findByText("domain already in use")).toBeTruthy()
   })
 
+  it("says so in every section when the site could not be loaded", async () => {
+    renderSettings({
+      ...base,
+      "/api/sites/abc": () =>
+        new Response(JSON.stringify({ error: "boom" }), { status: 500 }),
+    })
+    await waitFor(() =>
+      expect(screen.getAllByText(/boom/).length).toBeGreaterThanOrEqual(3)
+    )
+    expect(document.querySelector('[data-slot="skeleton"]')).toBeNull()
+    expect(screen.getAllByRole("alert")).toHaveLength(1)
+  })
+
   it("deletes the site only after confirming, then goes to the site list", async () => {
     const methods: string[] = []
     const { router } = renderSettings({
@@ -121,6 +135,28 @@ describe("SettingsPage", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/sites"))
     expect(methods).toContain("DELETE")
     expect(toast.success).toHaveBeenCalledWith("Deleted Blog")
+  })
+
+  it("forgets the deleted site's cached data once it is gone", async () => {
+    const { client, router } = renderSettings({
+      ...base,
+      "/api/sites": [],
+      "/api/sites/abc": (init: RequestInit | undefined) =>
+        init?.method === "DELETE"
+          ? new Response(null, { status: 204 })
+          : site(),
+    })
+    client.setQueryData(["stats", "abc", {}, undefined], { cached: true })
+    client.setQueryData(["stats", "other", {}, undefined], { cached: true })
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole("button", { name: "Delete site" }))
+    await user.click(screen.getByRole("button", { name: "Delete" }))
+    await waitFor(() => expect(router.state.location.pathname).toBe("/sites"))
+
+    expect(client.getQueryData(["site", "abc"])).toBeUndefined()
+    expect(client.getQueryData(["stats", "abc", {}, undefined])).toBeUndefined()
+    expect(client.getQueryData(["stats", "other", {}, undefined])).toBeTruthy()
   })
 
   it("deletes events in a time window only after confirming", async () => {
@@ -168,6 +204,33 @@ describe("SettingsPage", () => {
       ])
     )
     expect(toast.success).toHaveBeenCalledWith("Deleted 1,234 events")
+  })
+
+  it("tells the user why events could not be deleted", async () => {
+    renderSettings({
+      ...base,
+      "/api/sites/abc": site(),
+      "/api/sites/abc/purge": new Response(
+        JSON.stringify({ error: "window too large" }),
+        { status: 400 }
+      ),
+    })
+    const user = userEvent.setup()
+    const open = await screen.findByRole("button", { name: "Delete events" })
+    fireEvent.change(screen.getByLabelText("From"), {
+      target: { value: "2026-11-03T15:00" },
+    })
+    fireEvent.change(screen.getByLabelText("Until"), {
+      target: { value: "2026-11-03T16:00" },
+    })
+
+    await user.click(open)
+    await user.click(screen.getByRole("button", { name: "Delete" }))
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("window too large")
+    )
+    expect(toast.success).not.toHaveBeenCalled()
   })
 
   it("lists its sections and links to each one", async () => {
@@ -230,5 +293,16 @@ describe("SettingsPage", () => {
     expect(screen.queryByRole("button", { name: "Delete site" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Delete events" })).toBeNull()
     expect(screen.queryByLabelText("Name")).toBeNull()
+  })
+
+  it("shows no tracking code for an id taken from the URL until the server has answered", async () => {
+    const hostile = '"></script><script>alert(1)</script>'
+    renderSettings(
+      { "/api/sites/abc/goals": [] },
+      `/sites/${encodeURIComponent(hostile)}/settings`
+    )
+    await screen.findByRole("navigation", { name: "Settings" })
+    await waitFor(() => expect(document.querySelector("pre")).toBeNull())
+    expect(document.body.textContent).not.toContain("data-site")
   })
 })

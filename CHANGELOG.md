@@ -6,6 +6,13 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-17
+
+A minor release. It adds a replica lease, so instances on Cloud Run take turns on the database
+instead of writing at once during a deploy, and makes every write wait for the replica. The
+tracking script now honours Global Privacy Control, so counts can drop a little. It also carries
+the Go security fixes of December 2026: anyone running 1.0.x should upgrade.
+
 ### Added
 
 - `REPLICA_LEASE=1` (Docker image, `gs://` replicas on Google Cloud) makes instances take turns
@@ -61,7 +68,6 @@ All notable changes are documented here. The format follows
 - Stored strings lose invisible characters too: zero-width spaces, word joiners, byte order marks,
   text-direction marks and Unicode line separators. Two paths or campaign names that look the same
   now count as one. Values stored before are not changed.
-
 - Dashboard: a date range longer than the API accepts (1830 days), or a year before 2000, in the
   address no longer breaks the page, and the calendar greys out days that are too far back.
 - Dashboard: a second "is not" or "contains" filter on the same dimension is added instead of
@@ -158,6 +164,7 @@ SQLite file.
 - The image carries an SBOM, and the image and the binaries carry signed build provenance.
 - Report vulnerabilities privately, as described in the [security policy](.github/SECURITY.md).
 
-[Unreleased]: https://github.com/martinzachariassen/analytics-mlz-no/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/martinzachariassen/analytics-mlz-no/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/martinzachariassen/analytics-mlz-no/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/martinzachariassen/analytics-mlz-no/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/martinzachariassen/analytics-mlz-no/releases/tag/v1.0.0

@@ -3,7 +3,7 @@
 # Workload Identity Federation. Off while github_repository is empty.
 #
 # Only the deploy workflow, in a job in the repository's `production` environment, running on
-# main, can get a token. The environment itself only allows main (scripts/github-settings.sh),
+# main, can get a token. The environment itself only allows main (a deployment branch policy),
 # so this is enforced on both sides. The repository is matched by its numeric id as well as its
 # name: a name can be taken by someone else after a rename or a deleted account, an id cannot.
 

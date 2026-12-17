@@ -15,7 +15,7 @@ concurrency:
 
 # Every job runs scripts/verify.sh with one group, so CI and `make verify` check the same things
 # with the same tool versions (mise.toml). Actions are pinned to commits; Dependabot bumps them.
-# Job names are the required checks in scripts/github-settings.sh: rename both together.
+# Job names are required checks in the main ruleset on GitHub: rename both together.
 jobs:
   lint:
     name: Lint

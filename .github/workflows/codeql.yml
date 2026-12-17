@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   analyze:
-    # A required check in scripts/github-settings.sh: rename both together.
+    # A required check in the main ruleset on GitHub: rename both together.
     name: CodeQL (${{ matrix.language }})
     runs-on: ubuntu-latest
     timeout-minutes: 30

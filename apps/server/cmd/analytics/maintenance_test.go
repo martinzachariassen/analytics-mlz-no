@@ -31,7 +31,7 @@ func TestMaintainRotatesSaltWithoutTraffic(t *testing.T) {
 
 	// No events arrive; the maintenance run after midnight replaces the salt on its own.
 	day2 := day1.Add(2 * time.Minute)
-	maintain(ctx, st, 0, day2, log)
+	maintain(ctx, st, nil, 0, day2, log)
 
 	if again, _ := st.SaltForDay(ctx, day1.Format(time.DateOnly)); bytes.Equal(again, old) {
 		t.Fatal("yesterday's salt survived the maintenance run")
@@ -60,11 +60,11 @@ func TestMaintainDeletesEventsPastRetention(t *testing.T) {
 		}
 	}
 
-	maintain(ctx, st, 0, now, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	maintain(ctx, st, nil, 0, now, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if a, _ := st.SiteActivity(ctx, site.ID); !a.FirstEvent.Equal(now.AddDate(0, 0, -31)) {
 		t.Fatalf("retention 0 deleted events: first event %v", a.FirstEvent)
 	}
-	maintain(ctx, st, 30, now, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	maintain(ctx, st, nil, 30, now, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	a, _ := st.SiteActivity(ctx, site.ID)
 	if !a.FirstEvent.Equal(now.AddDate(0, 0, -29)) || !a.LastEvent.Equal(a.FirstEvent) {
 		t.Fatalf("after 30-day retention: first %v, last %v; want only the 29-day-old event", a.FirstEvent, a.LastEvent)
@@ -98,7 +98,7 @@ func TestMaintainLogsFailuresAndKeepsGoing(t *testing.T) {
 	var out bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&out, nil))
 
-	maintain(ctx, st, 30, time.Date(2026, 11, 12, 12, 0, 0, 0, time.UTC), log)
+	maintain(ctx, st, nil, 30, time.Date(2026, 11, 12, 12, 0, 0, 0, time.UTC), log)
 
 	for _, step := range []string{"salt rotation", "expired session cleanup", "retention cleanup"} {
 		if !bytes.Contains(out.Bytes(), []byte(step)) {
@@ -116,7 +116,7 @@ func TestMaintenanceLoopStopsWhenCancelled(t *testing.T) {
 	defer func() { _ = st.Close() }()
 	done := make(chan struct{})
 	go func() {
-		maintenanceLoop(ctx, st, 0, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		maintenanceLoop(ctx, st, 0, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 		close(done)
 	}()
 	cancel()
@@ -124,5 +124,50 @@ func TestMaintenanceLoopStopsWhenCancelled(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("maintenanceLoop kept running after its context was cancelled")
+	}
+}
+
+// countingReplica records how many events were left when Sync was called.
+type countingReplica struct {
+	st         *store.Store
+	siteID     string
+	calls      int
+	firstEvent time.Time
+}
+
+func (r *countingReplica) Sync(ctx context.Context) error {
+	r.calls++
+	activity, err := r.st.SiteActivity(ctx, r.siteID)
+	r.firstEvent = activity.FirstEvent
+	return err
+}
+
+func TestMaintainWaitsForReplicaAfterItsChanges(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "m.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	site, err := st.CreateSite(ctx, "", "mlz.no")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 11, 12, 12, 0, 0, 0, time.UTC)
+	for _, age := range []int{31, 29} {
+		at := now.AddDate(0, 0, -age)
+		if err := st.InsertEvent(ctx, store.Event{SiteID: site.ID, Time: at, Type: "pageview", Path: "/", VisitorID: int64(age)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	replica := &countingReplica{st: st, siteID: site.ID}
+	maintain(ctx, st, replica, 30, now, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	if replica.calls != 1 {
+		t.Fatalf("Sync called %d times, want once", replica.calls)
+	}
+	if !replica.firstEvent.Equal(now.AddDate(0, 0, -29)) {
+		t.Fatalf("Sync ran before the retention cleanup: first event %v", replica.firstEvent)
 	}
 }

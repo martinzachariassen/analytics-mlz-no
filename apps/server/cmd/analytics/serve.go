@@ -13,6 +13,8 @@ import (
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/auth"
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/config"
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/geo"
+	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/ingest"
+	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/replica"
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/server"
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/store"
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/web"
@@ -28,6 +30,9 @@ const (
 	// Cloud Run allows 10 seconds after SIGTERM; the rest is left for the final sync and for
 	// releasing the replica lease (finalSyncTimeout, releaseTimeout).
 	shutdownTimeout = 4 * time.Second
+
+	// Longer than each caller's own wait, so a slow upload still finishes for later changes.
+	replicaSyncTimeout = 5 * time.Second
 )
 
 func serve(cfg config.Config, log *slog.Logger) error {
@@ -58,7 +63,8 @@ func serve(cfg config.Config, log *slog.Logger) error {
 		log.Warn("GEOIP_DB_PATH not set; country will not be recorded")
 	}
 
-	authService := newAuthService(cfg, st, log)
+	replicaSyncer := newReplicaSyncer(cfg, log)
+	authService := newAuthService(cfg, st, replicaSyncer, log)
 
 	if !web.Embedded() {
 		log.Info("dashboard not built into this binary; serve apps/web/dist on the same origin as /api, or build with `make embed-web`")
@@ -71,11 +77,11 @@ func serve(cfg config.Config, log *slog.Logger) error {
 	} else {
 		go func() {
 			defer close(maintenanceDone)
-			maintenanceLoop(ctx, st, cfg.RetentionDays, replicaLease, log)
+			maintenanceLoop(ctx, st, cfg.RetentionDays, replicaLease, replicaSyncer, log)
 		}()
 	}
 
-	handler := server.New(cfg, st, authService, locator, log)
+	handler := server.New(cfg, st, authService, locator, replicaSyncer, log)
 	if replicaLease != nil {
 		go watchLease(ctx, replicaLease, stopServer, log)
 		handler = replicaLease.Guard(handler)
@@ -163,9 +169,25 @@ func shutdown(srv *http.Server, log *slog.Logger) bool {
 	return true
 }
 
-func newAuthService(cfg config.Config, st *store.Store, log *slog.Logger) *auth.Service {
+// newReplicaSyncer returns the Syncer every change waits for, shared so that changes arriving
+// together share one sync. It is nil without Litestream: a nil *replica.Syncer in the interface
+// would not compare equal to nil.
+func newReplicaSyncer(cfg config.Config, log *slog.Logger) ingest.Replica {
+	if cfg.LitestreamSocket == "" {
+		return nil
+	}
+	syncer, err := replica.New(cfg.LitestreamSocket, cfg.DatabasePath, replicaSyncTimeout, log)
+	if err != nil {
+		log.Error("replica sync disabled", "err", err)
+		return nil
+	}
+	return syncer
+}
+
+func newAuthService(cfg config.Config, st *store.Store, rep ingest.Replica, log *slog.Logger) *auth.Service {
 	service := &auth.Service{
 		Store:         st,
+		Replica:       rep,
 		Allowed:       cfg.AllowedGitHubUsers,
 		PublicURL:     cfg.PublicURL,
 		DemoURL:       cfg.DemoURL,

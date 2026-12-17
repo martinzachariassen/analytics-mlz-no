@@ -46,6 +46,8 @@ const (
 	// stateParts is the number of dot-separated fields after statePrefix: state, verifier, issued.
 	stateParts = 3
 	tokenBytes = 32
+	// replicaWait is how long a session change waits for the replica before it is answered.
+	replicaWait = 2 * time.Second
 )
 
 // Identity is a user as reported by a provider.
@@ -76,9 +78,18 @@ type Store interface {
 	DeleteExpiredSessions(ctx context.Context, now time.Time) error
 }
 
+// Replica replicates the database (package replica).
+type Replica interface {
+	Sync(ctx context.Context) error
+}
+
 // Service handles sign-in, sign-out and session checks.
+//
+// With Replica set, a request that changed a user or a session is answered only once the
+// change is in the replica (or after replicaWait), like a dashboard change in package api.
 type Service struct {
 	Store     Store
+	Replica   Replica
 	Provider  Provider // nil disables sign-in
 	Allowed   []string // "login" or "login:id" entries allowed to sign in (login is case-insensitive)
 	PublicURL string   // dashboard base URL, e.g. https://analytics.example.com
@@ -174,6 +185,7 @@ func (s *Service) Require(next http.Handler) http.Handler {
 func (s *Service) revoke(w http.ResponseWriter, r *http.Request, user store.User) {
 	s.Log.Warn("session revoked: user no longer on allowlist", "login", user.Login)
 	_ = s.Store.DeleteUserSessions(r.Context(), user.ID)
+	s.waitForReplica(r.Context())
 	http.SetCookie(w, s.cookie("", time.Unix(0, 0)))
 	httpx.Error(w, http.StatusUnauthorized, "not signed in")
 }
@@ -187,6 +199,7 @@ func (s *Service) renew(w http.ResponseWriter, r *http.Request, token string, ha
 	if err := s.Store.ExtendSession(r.Context(), hash, renewed); err != nil {
 		return
 	}
+	s.waitForReplica(r.Context())
 	http.SetCookie(w, s.cookie(token, renewed))
 }
 
@@ -259,6 +272,7 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_ = s.Store.DeleteSession(r.Context(), hashToken(token))
+		s.waitForReplica(r.Context())
 	}
 	state := newToken()
 	verifier := newToken()
@@ -352,10 +366,13 @@ func (s *Service) startSession(w http.ResponseWriter, r *http.Request, user stor
 	expires := now.Add(SessionTTL)
 	if err := s.Store.CreateSession(ctx, hashToken(token), user.ID, now, expires); err != nil {
 		s.Log.Error("create session", "err", err)
+		// LoginUser has already stored the user.
+		s.waitForReplica(ctx)
 		s.fail(w, r, errFailed)
 		return
 	}
 	_ = s.Store.DeleteExpiredSessions(ctx, s.now())
+	s.waitForReplica(ctx)
 
 	s.Log.Info("signed in", "provider", s.Provider.Name(), "login", user.Login)
 	http.SetCookie(w, s.cookie(token, expires))
@@ -397,9 +414,21 @@ func (s *Service) fail(w http.ResponseWriter, r *http.Request, code string) {
 func (s *Service) logout(w http.ResponseWriter, r *http.Request) {
 	if token, ok := sessionToken(r); ok {
 		_ = s.Store.DeleteSession(r.Context(), hashToken(token))
+		s.waitForReplica(r.Context())
 	}
 	http.SetCookie(w, s.cookie("", time.Unix(0, 0)))
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// waitForReplica returns once the change is in the replica, or after replicaWait. The replica
+// package logs failures.
+func (s *Service) waitForReplica(ctx context.Context) {
+	if s.Replica == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, replicaWait)
+	defer cancel()
+	_ = s.Replica.Sync(ctx)
 }
 
 type userResponse struct {

@@ -20,7 +20,6 @@ import (
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/geo"
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/httpx"
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/ingest"
-	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/replica"
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/script"
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/store"
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/visitor"
@@ -63,18 +62,15 @@ const (
 
 	databaseSizeCheckInterval = 30 * time.Second
 
-	// Longer than the event handler's own wait, so a slow upload still finishes for later events.
-	replicaSyncTimeout = 5 * time.Second
-
 	healthCheckTimeout = 2 * time.Second
 )
 
-// New returns the root HTTP handler.
-func New(cfg config.Config, st *store.Store, authn *auth.Service, loc *geo.Locator, log *slog.Logger) http.Handler {
+// New returns the root HTTP handler. rep, when not nil, is the replica every change waits for.
+func New(cfg config.Config, st *store.Store, authn *auth.Service, loc *geo.Locator, rep ingest.Replica, log *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
 
 	if !cfg.Demo {
-		events := newEventHandler(cfg, st, loc, log)
+		events := newEventHandler(cfg, st, loc, rep, log)
 		mux.Handle("POST /api/event", events)
 		mux.Handle("OPTIONS /api/event", events)
 	}
@@ -98,7 +94,7 @@ func New(cfg config.Config, st *store.Store, authn *auth.Service, loc *geo.Locat
 	if cfg.Demo {
 		protect = demoProtect(cfg, csrf, authn)
 	}
-	dashboardAPI := &api.API{Store: st, Log: log}
+	dashboardAPI := &api.API{Store: st, Replica: rep, Log: log}
 	dashboardAPI.Register(mux, protect)
 
 	mux.HandleFunc("GET /healthz", healthz(st, log))
@@ -151,7 +147,7 @@ func readOnly(next http.Handler) http.Handler {
 	})
 }
 
-func newEventHandler(cfg config.Config, st *store.Store, loc *geo.Locator, log *slog.Logger) *ingest.Handler {
+func newEventHandler(cfg config.Config, st *store.Store, loc *geo.Locator, rep ingest.Replica, log *slog.Logger) *ingest.Handler {
 	events := &ingest.Handler{
 		Store:          st,
 		Visitors:       visitor.NewHasher(st),
@@ -160,6 +156,7 @@ func newEventHandler(cfg config.Config, st *store.Store, loc *geo.Locator, log *
 		PeerLimiter:    httpx.NewRateLimiter(peerEventsPerSecond, peerEventBurst),
 		VisitorLimiter: httpx.NewRateLimiter(visitorEventsPerSecond, visitorEventBurst),
 		WriteSlots:     make(chan struct{}, concurrentInserts),
+		Replica:        rep,
 		ProxyHops:      cfg.ProxyHops,
 		Log:            log,
 	}
@@ -172,15 +169,6 @@ func newEventHandler(cfg config.Config, st *store.Store, loc *geo.Locator, log *
 			log:      log,
 		}
 		events.Paused = guard.Paused
-	}
-
-	if cfg.LitestreamSocket != "" {
-		syncer, err := replica.New(cfg.LitestreamSocket, cfg.DatabasePath, replicaSyncTimeout, log)
-		if err != nil {
-			log.Error("replica sync disabled", "err", err)
-		} else {
-			events.Replica = syncer
-		}
 	}
 
 	if cfg.IngestRate > 0 {

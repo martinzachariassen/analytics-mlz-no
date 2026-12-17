@@ -1,6 +1,6 @@
 import { ArrowDownRight, ArrowUpRight } from "lucide-react"
 
-import { change, formatSignedPercent } from "@/lib/format"
+import { change, formatSignedPercent, isFlat } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 /**
@@ -29,7 +29,7 @@ export function Delta({
         new
       </span>
     )
-  const flat = Math.abs(d) < 0.005
+  const flat = isFlat(d)
   const up = d > 0
   const good = lowerIsBetter ? !up : up
   const Icon = up ? ArrowUpRight : ArrowDownRight
@@ -49,6 +49,9 @@ export function Delta({
       title={flat ? "No change" : `${good ? "Better" : "Worse"} than before`}
     >
       {!flat && <Icon aria-hidden className="size-3" strokeWidth={2.5} />}
+      <span className="sr-only">
+        {flat ? "No change, " : good ? "Better, " : "Worse, "}
+      </span>
       {flat ? "0%" : formatSignedPercent(d)}
     </span>
   )

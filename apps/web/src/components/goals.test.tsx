@@ -126,6 +126,12 @@ describe("GoalsSettings", () => {
       screen.getByRole("button", { name: "Remove goal /thanks" })
     )
     await waitFor(() => expect(screen.queryByText("/thanks")).toBeNull())
+    // Focus moves on to the next goal, not to the top of the page.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Remove goal signup" })
+      )
+    )
   })
 
   it("shows why a goal was refused", async () => {

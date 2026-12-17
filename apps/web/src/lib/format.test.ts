@@ -7,6 +7,8 @@ import {
   formatNumber,
   formatPercent,
   formatRate,
+  formatSignedPercent,
+  isFlat,
 } from "@/lib/format"
 
 describe("formatNumber", () => {
@@ -60,5 +62,24 @@ describe("formatCountry", () => {
   })
   it("includes the country name", () => {
     expect(formatCountry("NO")).toContain("Norway")
+  })
+})
+
+describe("formatSignedPercent", () => {
+  it("signs the rounded percent and shows no sign on zero", () => {
+    expect(formatSignedPercent(0.126)).toBe("+13%")
+    expect(formatSignedPercent(-0.126)).toBe("−13%")
+    expect(formatSignedPercent(0)).toBe("0%")
+    expect(formatSignedPercent(-0.004)).toBe("0%")
+  })
+})
+
+describe("isFlat", () => {
+  it("is true for a change that rounds to 0%, which is what the label shows", () => {
+    expect(isFlat(0)).toBe(true)
+    expect(isFlat(0.004)).toBe(true)
+    expect(isFlat(change(199, 200)!)).toBe(true)
+    expect(isFlat(0.0151)).toBe(false)
+    expect(isFlat(-0.02)).toBe(false)
   })
 })

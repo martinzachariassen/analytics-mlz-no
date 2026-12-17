@@ -9,8 +9,10 @@ import {
   intervalsFor,
   isDay,
   isPeriod,
+  MAX_RANGE_DAYS,
   type Period,
   periodRange,
+  rangeDays,
   timeZone,
 } from "@/lib/period"
 import { trackEvent } from "@/lib/tracking"
@@ -35,13 +37,17 @@ export const encodeFilter = (filter: Filter) =>
   `${filter.dim}:${filter.op}:${filter.value}`
 
 /**
- * The filters with one more. It replaces a filter with the same dimension and operator, so a new
- * value swaps the old one; past MAX_FILTERS it returns null, since the extra one would be ignored.
+ * The filters with one more. An "is" filter replaces the one for the same dimension, since a
+ * visitor cannot be in two places at once. "is not" and "contains" add up, so several values can be
+ * excluded. The same filter twice is added once; past MAX_FILTERS it returns null, since the extra
+ * one would be ignored.
  */
 export function withFilter(filters: Filter[], filter: Filter): Filter[] | null {
-  const others = filters.filter(
-    (existing) => !(existing.dim === filter.dim && existing.op === filter.op)
-  )
+  const others = filters.filter((existing) => {
+    if (existing.dim !== filter.dim || existing.op !== filter.op) return true
+    if (filter.op === "is") return false
+    return existing.value !== filter.value
+  })
   if (others.length >= MAX_FILTERS) return null
   return [...others, filter]
 }
@@ -117,8 +123,7 @@ export function useScope() {
     const interval: Interval =
       requested && allowed.includes(requested) ? requested : auto
 
-    const filters = params
-      .getAll("f")
+    const filters = [...new Set(params.getAll("f"))]
       .map(parseFilter)
       .filter((filter): filter is Filter => filter !== null)
       .slice(0, MAX_FILTERS)
@@ -144,10 +149,10 @@ export function useScope() {
   }, [key])
   const update = useCallback(
     (edit: (query: URLSearchParams) => void) => {
-      const next = new URLSearchParams(
-        pending?.key === key ? pending.params : params
-      )
+      const current = pending?.key === key ? pending.params : params
+      const next = new URLSearchParams(current)
       edit(next)
+      if (next.toString() === current.toString()) return
       pending = { key, params: next }
       setParams(next, { preventScrollReset: true })
     },
@@ -231,13 +236,20 @@ export function useScope() {
 
 export type ScopeState = ReturnType<typeof useScope>
 
-/** A custom from/to range when it is valid, otherwise the preset (or the default one). */
+/**
+ * A custom from/to range when it is valid and no longer than the API allows, otherwise the
+ * preset (or the default one).
+ */
 function readPeriod(params: URLSearchParams, today: string) {
   const requested = params.get("period")
   const from = params.get("from")
   const to = params.get("to")
   const custom =
-    requested === "custom" && isDay(from) && isDay(to) && from <= to
+    requested === "custom" &&
+    isDay(from) &&
+    isDay(to) &&
+    from <= to &&
+    rangeDays({ from, to }) <= MAX_RANGE_DAYS
   if (custom) {
     const period: Period | "custom" = "custom"
     return { period, range: { from, to, tz: timeZone } }

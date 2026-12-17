@@ -46,17 +46,23 @@ export function FilterBar({ sc }: { sc: ScopeState }) {
   )
 }
 
+function chipValue(f: Filter) {
+  return f.op === "contains" ? `“${f.value}”` : formatValue(f.dim, f.value)
+}
+
+function chipLabel(f: Filter) {
+  return `${DIMS[f.dim].label} ${OPS[f.op]} ${chipValue(f)}`
+}
+
 function FilterChip({ f, sc }: { f: Filter; sc: ScopeState }) {
   return (
     <span className="inline-flex h-7 max-w-72 items-center gap-1 rounded-md border border-border-strong bg-surface pl-2 text-xs">
       <span className="shrink-0 text-fg-muted">{DIMS[f.dim].label}</span>
       <span className="shrink-0 text-fg-muted">{OPS[f.op]}</span>
-      <span className="truncate font-medium text-fg">
-        {f.op === "contains" ? `“${f.value}”` : formatValue(f.dim, f.value)}
-      </span>
+      <span className="truncate font-medium text-fg">{chipValue(f)}</span>
       <button
         type="button"
-        aria-label="Remove filter"
+        aria-label={`Remove filter: ${chipLabel(f)}`}
         onClick={() => sc.removeFilter(f)}
         className="flex h-full items-center px-1.5 text-fg-muted hover:text-fg"
       >
@@ -94,7 +100,7 @@ function AddFilter({ sc, compact }: { sc: ScopeState; compact: boolean }) {
       <PopoverContent align="start" className="w-72 p-0">
         {dim === null ? (
           <Command>
-            <CommandInput placeholder="Filter by…" />
+            <CommandInput placeholder="Filter by…" autoFocus />
             <CommandList>
               <CommandEmpty>No such dimension</CommandEmpty>
               <CommandGroup>
@@ -166,14 +172,16 @@ function ValueStep({
         <span className="flex-1 truncate text-xs font-medium">
           {DIMS[dim].label}
         </span>
-        <div className="flex rounded-md border p-0.5">
+        <fieldset className="m-0 flex min-w-0 rounded-md border p-0.5">
+          <legend className="sr-only">Match</legend>
           {(Object.keys(OPS) as FilterOp[]).map((o) => (
             <button
               key={o}
               type="button"
+              aria-pressed={op === o}
               onClick={() => setOp(o)}
               className={cn(
-                "rounded-[4px] px-1.5 py-0.5 text-[11px] transition-colors",
+                "min-h-6 rounded-[4px] px-2 text-[11px] transition-colors",
                 op === o
                   ? "bg-surface-2 font-medium text-fg"
                   : "text-fg-muted hover:text-fg"
@@ -182,10 +190,11 @@ function ValueStep({
               {OPS[o]}
             </button>
           ))}
-        </div>
+        </fieldset>
       </div>
       <CommandInput
         placeholder={op === "contains" ? "Text to match…" : "Search values…"}
+        autoFocus
         value={search}
         onValueChange={setSearch}
       />

@@ -64,9 +64,8 @@ describe("ReportCard", () => {
   it("says so when the request failed, instead of waiting", async () => {
     mockFetch({})
     const { container } = renderInSite(card)
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "Could not load this"
-    )
+    expect(await screen.findByText(/Could not load this/)).toBeTruthy()
+    expect(screen.queryByRole("alert")).toBeNull()
     expect(container.querySelector('[data-slot="skeleton"]')).toBeNull()
   })
 

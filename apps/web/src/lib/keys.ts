@@ -7,7 +7,7 @@ export function isTyping(e: KeyboardEvent): boolean {
     t instanceof HTMLElement &&
     (t.isContentEditable ||
       t.closest(
-        "input, textarea, select, [role=dialog], [role=menu], [role=listbox]"
+        "input, textarea, select, [role=dialog], [role=alertdialog], [role=menu], [role=listbox]"
       ) !== null)
   )
 }

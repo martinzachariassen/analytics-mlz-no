@@ -1,11 +1,11 @@
 module github.com/martinzachariassen/analytics-mlz-no/apps/server
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/mileusna/useragent v1.3.5
 	github.com/oschwald/maxminddb-golang/v2 v2.9.1
-	golang.org/x/net v0.63.0
+	golang.org/x/net v0.64.0
 	golang.org/x/time v0.16.0
 	modernc.org/sqlite v1.64.0
 )

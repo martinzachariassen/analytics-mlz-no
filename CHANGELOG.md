@@ -31,6 +31,9 @@ All notable changes are documented here. The format follows
 
 ### Fixed
 
+- Built with Go 1.27.5 and `golang.org/x/net` 0.64.0, and the Docker image ships Litestream 0.5.21
+  (built with Go 1.26.12), for the Go security fixes of December 2026 (CVE-2026-97044,
+  CVE-2026-97047 to -97050, CVE-2026-97053).
 - A link from another subdomain of the dashboard's site (`Sec-Fetch-Site: same-site`) to the sign-in
   address no longer signs you out. Only links from other sites were caught before.
 - Stored strings lose invisible characters too: zero-width spaces, word joiners, byte order marks,

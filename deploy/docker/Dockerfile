@@ -27,7 +27,7 @@ COPY apps/web apps/web
 WORKDIR /src/apps/web
 RUN SITE_URL="$SITE_URL" bun run build
 
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS build
 ARG TARGETOS TARGETARCH
 ARG VERSION=dev
 WORKDIR /src/apps/server
@@ -56,7 +56,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     echo "seeding the demo as of $SEEDED_AT" && \
     DATABASE_PATH=/demo/demo.db TZ=Europe/Oslo /tmp/analytics seed -public
 
-FROM litestream/litestream:0.5.19@sha256:d079dc4d93507f3ac8c7b6a34ede85433056002eacc463f401dc5624e7fff25c AS litestream
+FROM litestream/litestream:0.5.21@sha256:6b1f965e3f8d6bc6b8b6664f956526b340e10b5f7ae04dc2b51c9cbce097d1a1 AS litestream
 
 FROM --platform=$BUILDPLATFORM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS assets
 SHELL ["/bin/ash", "-o", "pipefail", "-c"]

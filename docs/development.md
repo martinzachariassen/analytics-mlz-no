@@ -313,9 +313,10 @@ in `check-size.mjs` and say why in the pull request.
 
 Once the signed-in shell has mounted, `AppLayout` starts fetching the site layout and the overview
 in parallel, instead of the overview waiting for the layout. (Route-level `lazy` would do this
-too, but the address then changes only after every chunk has arrived.) `vite.config.ts` preloads
-the two small chunks the signed-in app needs first, and the theme script in `index.html` preloads
-the landing page's first picture. That script is allowed by its hash in the
+too, but the address then changes only after every chunk has arrived.) The signed-in chunks are
+not preloaded from `index.html`: the server turns the landing page on at runtime, so the build
+cannot know whether a visitor will need them; `main.tsx` fetches them when there is no landing
+page. The theme script in `index.html` preloads the landing page's first picture. That script is allowed by its hash in the
 Content-Security-Policy (`firebase.json` and `apps/server/internal/web/web.go`); change the script
 and both hashes, or a test fails.
 

@@ -309,18 +309,24 @@ The budgets leave about 10% headroom, so growth is a decision rather than drift.
 libraries in lazy chunks (the charts and the map already are). If a budget has to grow, raise it
 in `check-size.mjs` and say why in the pull request.
 
-**Screenshots.** The README's screenshots and the repository's social preview are generated, so
-they can follow the UI. After a visible change, run `bun run screenshots` in `apps/web`
+**Screenshots.** The README's screenshots are generated, so they can follow the UI. After a
+visible change, run `bun run screenshots` in `apps/web`
 ([`scripts/screenshots.ts`](../apps/web/scripts/screenshots.ts)). It builds the binary, seeds a
 throwaway database with a year of demo traffic, and writes the PNGs to
-[`.github/assets`](../.github/assets). Upload `social-preview.png` by hand under the repository's
-**Settings, Social preview**; GitHub has no API for it. It also seeds the public demo
+[`.github/assets`](../.github/assets). It also seeds the public demo
 (`seed -public`) and writes the landing page's pictures of it, as WebP in light and dark and in a
 wide, a tablet and a phone size, to [`apps/web/public/landing`](../apps/web/public/landing); the
 views it takes must match `VIEWS` in
-[`product-showcase.tsx`](../apps/web/src/routes/home/product-showcase.tsx). From them it makes the
-link preview, [`apps/web/public/og-image.png`](../apps/web/public/og-image.png). Last it builds
-the binary again, so it embeds the new pictures.
+[`product-showcase.tsx`](../apps/web/src/routes/home/product-showcase.tsx). Last it builds the
+binary again, so it embeds the new pictures.
+
+**Social cards.** The link preview, [`apps/web/public/og-image.png`](../apps/web/public/og-image.png)
+(1200×630), and the repository's social preview, `.github/assets/social-preview.png` (1280×640),
+are rendered with the other mlz cards from one template in
+[mlz-no](https://github.com/martinzachariassen/mlz-no) (`tools/og/`, `bun run og`) and copied
+here. Change them there, and bump the `?v=` on `PREVIEW_IMAGE` in
+[`vite.config.ts`](../apps/web/vite.config.ts). Upload `social-preview.png` by hand under the
+repository's **Settings, Social preview**; GitHub has no API for it.
 
 ### Colours
 

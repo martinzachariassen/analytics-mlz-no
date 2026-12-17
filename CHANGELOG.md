@@ -28,6 +28,8 @@ All notable changes are documented here. The format follows
 - The tracking script sends nothing from a browser with Global Privacy Control turned on. A site
   cannot turn this off. Visitors whose browser or extension sends the signal (Brave and DuckDuckGo
   do by default) are no longer counted, so counts can drop a little.
+- The link preview and the repository's social preview are the mlz social cards, rendered in
+  mlz-no with the rest. `bun run screenshots` no longer makes them.
 
 ### Fixed
 

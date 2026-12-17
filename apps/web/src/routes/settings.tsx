@@ -88,7 +88,7 @@ export function SettingsPage() {
 
         <Section id="goals">
           {site.data ? (
-            <GoalsSettings siteId={site.data.id} />
+            <GoalsSettings key={site.data.id} siteId={site.data.id} />
           ) : (
             <Skeleton className="h-40" />
           )}
@@ -228,6 +228,9 @@ function DangerZone({ id, name }: { id: string; name: string }) {
       await queryClient.invalidateQueries({ queryKey: ["sites"] })
       toast.success(`Deleted ${name}`)
       navigate("/sites")
+      queryClient.removeQueries({
+        predicate: (query) => query.queryKey[1] === id,
+      })
     },
     onError: (err) => toast.error(err.message),
   })
@@ -243,7 +246,9 @@ function DangerZone({ id, name }: { id: string; name: string }) {
       <CardFooter>
         <AlertDialog>
           <AlertDialogTrigger asChild>
-            <Button variant="destructive">Delete site</Button>
+            <Button variant="destructive" disabled={remove.isPending}>
+              Delete site
+            </Button>
           </AlertDialogTrigger>
           <AlertDialogContent>
             <AlertDialogHeader>

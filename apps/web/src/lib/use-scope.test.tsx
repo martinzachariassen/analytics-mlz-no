@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { act, cleanup } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
-
+import { MAX_RANGE_DAYS, rangeDays } from "@/lib/period"
 import {
   encodeFilter,
   MAX_FILTERS,
   parseFilter,
   type ScopeState,
+  withFilter,
 } from "@/lib/use-scope"
 import { renderInSite } from "@/test/render"
 
@@ -48,6 +49,30 @@ describe("parseFilter", () => {
 })
 
 describe("useScope", () => {
+  it("accepts a custom range of 1830 days, the most the API allows", () => {
+    const { sc } = scopeAt(
+      "/sites/abc?period=custom&from=2021-10-31&to=2026-11-03"
+    )
+    expect(sc().period).toBe("custom")
+    expect(sc().range).toMatchObject({ from: "2021-10-31", to: "2026-11-03" })
+  })
+
+  it("falls back to the default period for a custom range the API would refuse", () => {
+    const { sc } = scopeAt(
+      "/sites/abc?period=custom&from=2019-01-01&to=2026-11-03"
+    )
+    expect(sc().period).toBe("7d")
+    expect(rangeDays(sc().range)).toBeLessThanOrEqual(MAX_RANGE_DAYS)
+    expect(sc().range.from).not.toBe("2019-01-01")
+  })
+
+  it("falls back for a range one day past the limit", () => {
+    const { sc } = scopeAt(
+      "/sites/abc?period=custom&from=2021-10-30&to=2026-11-03"
+    )
+    expect(sc().period).toBe("7d")
+  })
+
   it("reads period, comparison, interval, filters and the detail from the URL", () => {
     const { sc } = scopeAt(
       "/sites/abc?period=custom&from=2026-11-01&to=2026-11-03&compare=year&interval=hour&f=path:is:/a:b&f=bad&detail=referrer:news.example:8080"
@@ -133,5 +158,45 @@ describe("useScope", () => {
     expect(sc().range).toMatchObject({ from: "2026-11-18", to: "2026-11-18" })
     act(() => vi.advanceTimersByTime(2 * 60_000))
     expect(sc().range).toMatchObject({ from: "2026-11-19", to: "2026-11-19" })
+  })
+})
+
+describe("withFilter", () => {
+  const is = (value: string) => ({ dim: "path", op: "is", value }) as const
+  const isNot = (value: string) =>
+    ({ dim: "path", op: "is_not", value }) as const
+
+  it("lets a new 'is' replace the old one for the same dimension", () => {
+    expect(withFilter([is("/a")], is("/b"))).toEqual([is("/b")])
+  })
+
+  it("adds up 'is not' filters, once per value", () => {
+    const both = withFilter([isNot("/a")], isNot("/b"))
+    expect(both).toEqual([isNot("/a"), isNot("/b")])
+    expect(withFilter(both ?? [], isNot("/a"))).toEqual([
+      isNot("/b"),
+      isNot("/a"),
+    ])
+  })
+
+  it("refuses an extra filter past the limit", () => {
+    const full = Array.from({ length: MAX_FILTERS }, (_, i) => isNot(`/${i}`))
+    expect(withFilter(full, isNot("/extra"))).toBeNull()
+    expect(withFilter(full, isNot("/0"))).not.toBeNull()
+  })
+})
+
+describe("useScope filters in the URL", () => {
+  it("reads the same filter twice as one", () => {
+    const view = scopeAt("/sites/abc?f=path:is_not:/a&f=path:is_not:/a")
+    expect(view.sc().filters).toEqual([
+      { dim: "path", op: "is_not", value: "/a" },
+    ])
+  })
+
+  it("adds no history entry for a change that changes nothing", () => {
+    const view = scopeAt("/sites/abc?f=path:is_not:/a")
+    act(() => view.sc().addFilter({ dim: "path", op: "is_not", value: "/a" }))
+    expect(view.router.state.historyAction).toBe("POP")
   })
 })

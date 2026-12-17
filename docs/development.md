@@ -302,7 +302,7 @@ gzipped output grows past its budget:
 
 | What | Budget |
 |---|---|
-| JavaScript loaded before the first render | 215 KB |
+| JavaScript loaded before the first render (the entry and the chunks `index.html` preloads) | 180 KB |
 | All CSS | 25 KB |
 | Any single lazily loaded chunk | 135 KB |
 | All JavaScript | 485 KB |
@@ -310,6 +310,15 @@ gzipped output grows past its budget:
 The budgets leave about 10% headroom, so growth is a decision rather than drift. Keep heavy
 libraries in lazy chunks (the charts and the map already are). If a budget has to grow, raise it
 in `check-size.mjs` and say why in the pull request.
+
+Once the signed-in shell has mounted, `AppLayout` starts fetching the site layout and the overview
+in parallel, instead of the overview waiting for the layout. (Route-level `lazy` would do this
+too, but the address then changes only after every chunk has arrived.) The signed-in chunks are
+not preloaded from `index.html`: the server turns the landing page on at runtime, so the build
+cannot know whether a visitor will need them; `main.tsx` fetches them when there is no landing
+page. The theme script in `index.html` preloads the landing page's first picture. That script is allowed by its hash in the
+Content-Security-Policy (`firebase.json` and `apps/server/internal/web/web.go`); change the script
+and both hashes, or a test fails.
 
 **Screenshots.** The README's screenshots are generated, so they can follow the UI. After a
 visible change, run `bun run screenshots` in `apps/web`

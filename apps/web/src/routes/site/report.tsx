@@ -1,4 +1,4 @@
-import { lazy, type ReactNode, Suspense, useState } from "react"
+import { type ReactNode, Suspense, useEffect, useState } from "react"
 import { Link, useSearchParams } from "react-router"
 
 import { BarList } from "@/components/bar-list"
@@ -8,6 +8,7 @@ import { ErrorNote, Unavailable } from "@/components/error-note"
 import { ExportLink } from "@/components/export-link"
 import { GoalButton } from "@/components/goal-button"
 import { KpiStrip } from "@/components/kpi-strip"
+import { loadWorldMap, WorldMap } from "@/components/lazy-world-map"
 import { Panel, TextTabs } from "@/components/panel"
 import { ProportionStrip } from "@/components/proportion-strip"
 import { TopSeriesChart } from "@/components/top-series-chart"
@@ -26,12 +27,6 @@ import { METRIC, useMetricParam } from "@/lib/metrics"
 import { fetchedAt, useBreakdown, useStats } from "@/lib/queries"
 import { useDebounced } from "@/lib/use-debounced"
 import { MAX_FILTERS, useScope } from "@/lib/use-scope"
-
-const WorldMap = lazy(() =>
-  import("@/components/world-map").then((module) => ({
-    default: module.WorldMap,
-  }))
-)
 
 export type ReportConfig = {
   tabs: { dim: FilterDim; label?: string }[]
@@ -251,6 +246,9 @@ function VisitorMapPanel({
   total?: number
   onSelect: (code: string) => void
 }) {
+  useEffect(() => {
+    void loadWorldMap()
+  }, [])
   return (
     <Panel
       title="Visitor map"

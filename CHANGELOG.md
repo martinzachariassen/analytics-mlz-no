@@ -36,6 +36,11 @@ All notable changes are documented here. The format follows
 - Built with Go 1.27.5 and `golang.org/x/net` 0.64.0, and the Docker image ships Litestream 0.5.21
   (built with Go 1.26.12), for the Go security fixes of December 2026 (CVE-2026-97044,
   CVE-2026-97047 to -97050, CVE-2026-97053).
+- The dashboard sends `Cross-Origin-Opener-Policy: same-origin`, serves `.webp` files as
+  `image/webp`, and no longer caches the wordmark font for a year under a name without a hash:
+  it moved into `/assets/`, where the name changes with the file.
+- The tracking code in settings is shown only once the server has answered, with the site's own
+  id, never with text taken from the address bar.
 - A link from another subdomain of the dashboard's site (`Sec-Fetch-Site: same-site`) to the sign-in
   address no longer signs you out. Only links from other sites were caught before.
 - Stored strings lose invisible characters too: zero-width spaces, word joiners, byte order marks,

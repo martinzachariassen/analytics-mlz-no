@@ -1,17 +1,16 @@
 /// <reference lib="dom" />
 
-// Takes the README screenshots, the GitHub social preview and the landing page's pictures of the
-// public demo from freshly seeded servers:
+// Takes the README screenshots and the landing page's pictures of the public demo from freshly
+// seeded servers:
 //
 //   cd apps/web && bun run screenshots
 //
 // Run it after a visible change to the dashboard. It builds the binary with the dashboard
-// embedded (`make build`), seeds throwaway databases, writes PNGs to .github/assets/, WebPs to
-// apps/web/public/landing/ and the link preview to apps/web/public/og-image.png, then builds
-// again so the binary embeds the new pictures.
+// embedded (`make build`), seeds throwaway databases, writes PNGs to .github/assets/ and WebPs to
+// apps/web/public/landing/, then builds again so the binary embeds the new pictures.
 
 import { type ChildProcess, spawn, spawnSync } from "node:child_process"
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { type Browser, chromium, type Page } from "@playwright/test"
@@ -26,10 +25,6 @@ const SITE_NAME = "Fjord Labs Blog"
 
 const SCREEN = { width: 1440, height: 900 }
 const PIXEL_RATIO = 2
-const SOCIAL = { width: 1280, height: 640 }
-// The size Open Graph and X recommend for a link preview.
-const LINK_PREVIEW = { width: 1200, height: 630 }
-const LINK_PREVIEW_OUT = join(ROOT, "apps", "web", "public", "og-image.png")
 
 // The landing page shows the public demo as visitors will find it: DEMO=1 and `seed -public`.
 const DEMO_PORT = 18091
@@ -97,7 +92,6 @@ async function main() {
     browser = await chromium.launch()
     await shootTheme(browser, "dark")
     await shootTheme(browser, "light")
-    await shootSocialPreview(browser)
     await stop(server)
     server = undefined
 
@@ -107,7 +101,6 @@ async function main() {
     await waitForServer(server, DEMO_ORIGIN)
     await shootLanding(browser, "dark")
     await shootLanding(browser, "light")
-    await shootLinkPreview(browser)
   } finally {
     await browser?.close()
     if (server) {
@@ -333,98 +326,6 @@ async function toWebp(browser: Browser, png: Buffer): Promise<Buffer> {
   await page.close()
   const base64 = dataURL.slice(dataURL.indexOf(",") + 1)
   return Buffer.from(base64, "base64")
-}
-
-/** A 1280×640 card for links to the repository: the name, one line, and the dashboard. */
-async function shootSocialPreview(browser: Browser) {
-  const overview = readFileSync(join(OUT, "overview-dark.png")).toString(
-    "base64"
-  )
-  await shootCard(browser, join(OUT, "social-preview.png"), SOCIAL, {
-    title: "mlz analytics",
-    line: "Cookie-free web analytics. One Go binary, one SQLite file, a 1.1 KB script.",
-    picture: `data:image/png;base64,${overview}`,
-  })
-}
-
-/** The landing page's link preview: its headline over the public demo's shop. */
-async function shootLinkPreview(browser: Browser) {
-  const overview = readFileSync(
-    join(LANDING_OUT, "overview-dark.webp")
-  ).toString("base64")
-  await shootCard(browser, LINK_PREVIEW_OUT, LINK_PREVIEW, {
-    title: "Honest numbers, nothing more.",
-    line: "Cookie-free, self-hosted web analytics. One Go binary and a SQLite file.",
-    picture: `data:image/webp;base64,${overview}`,
-  })
-}
-
-type CardText = { title: string; line: string; picture: string }
-
-async function shootCard(
-  browser: Browser,
-  path: string,
-  size: { width: number; height: number },
-  text: CardText
-) {
-  const page = await browser.newPage({ viewport: size })
-  await page.setContent(cardHtml(size, text))
-  await page.screenshot({ path })
-  await page.close()
-}
-
-/** A dark card: a title, one line under it, and a picture of the dashboard below. */
-function cardHtml(
-  size: { width: number; height: number },
-  { title, line, picture }: CardText
-): string {
-  return `<!DOCTYPE html>
-<html>
-<head>
-<style>
-  body {
-    margin: 0;
-    width: ${size.width}px;
-    height: ${size.height}px;
-    overflow: hidden;
-    background: #0c0d10;
-    color: #f4f5f7;
-    font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
-  }
-  .text {
-    position: absolute;
-    left: 72px;
-    right: 72px;
-    top: 72px;
-  }
-  h1 {
-    margin: 0;
-    font-size: 64px;
-    letter-spacing: -0.02em;
-  }
-  p {
-    margin: 16px 0 0;
-    font-size: 30px;
-    color: #a3a8b3;
-  }
-  img {
-    position: absolute;
-    left: 72px;
-    top: 260px;
-    width: calc(100% - 144px);
-    border-radius: 12px;
-    border: 1px solid #2a2d35;
-  }
-</style>
-</head>
-<body>
-  <div class="text">
-    <h1>${title}</h1>
-    <p>${line}</p>
-  </div>
-  <img alt="" src="${picture}">
-</body>
-</html>`
 }
 
 await main()

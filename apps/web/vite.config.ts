@@ -10,8 +10,13 @@ import { configDefaults } from "vitest/config"
 const PREVIEW_TITLE = "mlz analytics: cookie-free, self-hosted web analytics"
 const DESCRIPTION =
   "Cookie-free, self-hosted web analytics. One Go binary and a SQLite file: visitors, pages, sources and goals, without storing IP addresses."
-// scripts/screenshots.ts writes it, at this size.
-const PREVIEW_IMAGE = { path: "/og-image.png", width: "1200", height: "630" }
+// Rendered in mlz-no with the other mlz cards, at this size. Bump ?v= when it changes, so link
+// previews fetch the new one.
+const PREVIEW_IMAGE = {
+  path: "/og-image.png?v=2",
+  width: "1200",
+  height: "630",
+}
 
 /**
  * The description and link preview tags. Open Graph and X take the picture only from an absolute

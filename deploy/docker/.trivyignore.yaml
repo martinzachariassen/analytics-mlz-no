@@ -2,10 +2,12 @@
 # the scan fails again, so every entry is re-examined instead of forgotten.
 vulnerabilities:
   - id: CVE-2026-116587
-    # In the Litestream binary (go-jose, used for Google Cloud auth), not in our code. Denial of
-    # service through a crafted JWS; Litestream only parses tokens from Google's own token
-    # endpoint. Litestream 0.5.21 still ships go-jose 4.1.4; waiting for a release built against
-    # go-jose >= 4.1.6.
+    # GO-2026-6810: in the Litestream binary, not in our code. Excess CPU when parsing a JWK
+    # with a crafted RSA key. go-jose comes in through the Google Cloud Storage client (gRPC
+    # xDS, SPIFFE bundles), and govulncheck on Litestream 0.5.21 finds no call path to the
+    # vulnerable code. Litestream 0.5.21 and its main branch still pin go-jose 4.1.4, and
+    # Litestream bumps dependencies only for govulncheck findings, so no fix is on the way by
+    # itself; waiting for a release built against go-jose >= 4.1.6.
     paths:
       - usr/local/bin/litestream
-    expired_at: 2027-01-15
+    expired_at: 2027-04-15

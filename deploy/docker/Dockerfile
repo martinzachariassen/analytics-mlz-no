@@ -58,7 +58,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 FROM litestream/litestream:0.5.21@sha256:6b1f965e3f8d6bc6b8b6664f956526b340e10b5f7ae04dc2b51c9cbce097d1a1 AS litestream
 
-FROM --platform=$BUILDPLATFORM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS assets
+FROM --platform=$BUILDPLATFORM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS assets
 SHELL ["/bin/ash", "-o", "pipefail", "-c"]
 # DB-IP Lite Country (CC BY 4.0, https://db-ip.com), published monthly as YYYY-MM. Empty = this
 # month, falling back to last month early in the month. Set it for a reproducible release build.
@@ -74,7 +74,7 @@ RUN mkdir -p /geoip && \
     test -s /geoip/dbip-country-lite.mmdb && \
     sha256sum /geoip/dbip-country-lite.mmdb && cat /geoip/VERSION
 
-FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS server
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS server
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="mlz analytics" \
       org.opencontainers.image.description="Lightweight, privacy-friendly, self-hostable web analytics" \

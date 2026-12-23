@@ -15,7 +15,7 @@
 # Build stages run on the host platform and cross-compile (pure Go, no CGO). Running the Go
 # toolchain under amd64 emulation on Apple Silicon crashes, and native builds are much faster.
 # The dashboard build is the same for every target platform, so it runs once, natively.
-FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS web
+FROM --platform=$BUILDPLATFORM oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 AS web
 # The address the dashboard is served at, for the link preview's picture; empty = a relative URL.
 ARG SITE_URL=""
 WORKDIR /src

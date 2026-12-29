@@ -399,6 +399,17 @@ func TestSiteCacheInvalidation(t *testing.T) {
 	}
 }
 
+func TestGetSiteDoesNotCacheMalformedIDs(t *testing.T) {
+	st := openTemp(t)
+	junk := strings.Repeat("x", 18_000)
+	if _, err := st.GetSite(context.Background(), junk); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("err = %v, want ErrNotFound", err)
+	}
+	if _, _, cached := st.sites.get(junk, time.Now()); cached {
+		t.Fatal("a malformed id was cached")
+	}
+}
+
 func TestPurgeEvents(t *testing.T) {
 	st := openTemp(t)
 	ctx := context.Background()

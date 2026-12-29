@@ -18,6 +18,9 @@ All notable changes are documented here. The format follows
 - A page view that arrived just before midnight UTC could bring back yesterday's salt and delete
   the new day's, so visitors right after midnight were counted twice and a salt for a day that had
   ended stayed stored. The salt now only moves forward.
+- A request for a malformed site id, such as `/api/sites/<18 KB of junk>/stats`, is answered
+  `404` without entering the site cache. Before, the cache kept every such id for a minute, so on
+  an open demo (`DEMO=1`) anyone could grow the server's memory by hundreds of megabytes.
 
 ## [1.1.1] - 2026-12-29
 

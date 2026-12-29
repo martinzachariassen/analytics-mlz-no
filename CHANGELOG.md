@@ -6,6 +6,12 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `GET /api/auth/config` and `GET /api/auth/me` no longer count against the sign-in rate limit.
+  The dashboard reads them on every page load, so several people behind one address could get
+  `429 Too Many Requests` just by using it.
+
 ## [1.1.1] - 2026-12-29
 
 A patch release. On Cloud Run, the maintenance run just after midnight UTC no longer raises a

@@ -2,6 +2,7 @@ import { hashKey, type QueryKey, useQuery } from "@tanstack/react-query"
 
 import {
   api,
+  type Bucket,
   type Dimension,
   type Interval,
   type Scope,
@@ -110,6 +111,11 @@ export function keepPreviousFor(view: QueryKey) {
 export function fetchedAt(query: { dataUpdatedAt: number }): number {
   if (query.dataUpdatedAt === 0) return Date.now()
   return query.dataUpdatedAt
+}
+
+/** The buckets that have begun by `now`. A period that includes today has empty ones after it. */
+export function pastBuckets(timeseries: Bucket[], now: number): Bucket[] {
+  return timeseries.filter((bucket) => new Date(bucket.t).getTime() <= now)
 }
 
 export function useGoals(siteId: string) {

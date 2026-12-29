@@ -10,8 +10,8 @@ import (
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/store"
 )
 
-// maintenanceSyncWait bounds the wait for the replica after a maintenance run.
-const maintenanceSyncWait = 5 * time.Second
+// maintenanceSyncTimeout bounds the wait for the replica after a maintenance run.
+const maintenanceSyncTimeout = 5 * time.Second
 
 // maintenanceLoop runs maintain at startup, every hour and just after each UTC midnight, so
 // the previous day's visitor salt is deleted when the day ends even if no event arrives. With a
@@ -51,22 +51,27 @@ func untilNextRun(now time.Time) time.Duration {
 	return min(time.Hour, justAfterMidnight.Sub(utc))
 }
 
-// waitForReplica returns once maintain's changes are in the replica, or after
-// maintenanceSyncWait. The replica package logs failures.
-func waitForReplica(ctx context.Context, rep ingest.Replica) {
+// waitForReplica returns once maintain's changes are in the replica, or when the sync fails.
+// rep is maintenance's own Syncer, which is bounded by maintenanceSyncTimeout and logs nothing.
+//
+// A failure is a warning, not an error: on Cloud Run with request-based billing, a run on the
+// timer often has no request open and so almost no CPU, and its sync cannot finish. Nothing is
+// lost; the next request's sync, or the final one when the instance stops, replicates the change.
+func waitForReplica(ctx context.Context, rep ingest.Replica, log *slog.Logger) {
 	if rep == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(ctx, maintenanceSyncWait)
-	defer cancel()
-	_ = rep.Sync(ctx)
+	err := rep.Sync(ctx)
+	if err != nil {
+		log.Warn("maintenance changes not yet replicated; the next sync replicates them", "err", err)
+	}
 }
 
 // maintain rotates the visitor salt to today's (deleting older ones), deletes expired
 // dashboard sign-in sessions and, with retentionDays > 0, events older than that. Failures are logged and
 // retried on the next run.
 func maintain(ctx context.Context, st *store.Store, rep ingest.Replica, retentionDays int, now time.Time, log *slog.Logger) {
-	defer waitForReplica(ctx, rep)
+	defer waitForReplica(ctx, rep, log)
 
 	today := now.UTC().Format(time.DateOnly)
 	_, err := st.SaltForDay(ctx, today)

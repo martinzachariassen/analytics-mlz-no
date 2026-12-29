@@ -282,6 +282,11 @@ asks Litestream on that socket to sync now and waits for the answer. Every other
 same way: dashboard changes, sign-in and sign-out, session renewal, and each maintenance run.
 
 - Writes that arrive together share one sync, so a burst costs about one upload.
+- Maintenance runs wait on a sync of their own and log a failed one as a warning: on Cloud Run a
+  run on the timer often has no request open, so no CPU to upload with. The next request's sync,
+  or the final one when the instance stops, replicates the change.
+- Litestream gets the time limit and the server waits a second longer, so a sync that runs out of
+  time is logged with Litestream's own error, which names the step that was slow.
 - The write slot is released before the wait, so a slow upload does not hold up other inserts.
 - After 2 seconds the server answers `202` anyway. The event is committed and Litestream's own
   interval uploads it. Failures are logged once when they start and once when they stop.

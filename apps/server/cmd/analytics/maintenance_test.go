@@ -3,9 +3,11 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -169,5 +171,50 @@ func TestMaintainWaitsForReplicaAfterItsChanges(t *testing.T) {
 	}
 	if !replica.firstEvent.Equal(now.AddDate(0, 0, -29)) {
 		t.Fatalf("Sync ran before the retention cleanup: first event %v", replica.firstEvent)
+	}
+}
+
+type failingReplica struct{}
+
+func (failingReplica) Sync(context.Context) error {
+	return errors.New("litestream sync: 500 Internal Server Error: context deadline exceeded")
+}
+
+// On Cloud Run a run on the timer often has no CPU and cannot replicate; that must not page anyone.
+func TestMaintainWarnsWhenReplicaSyncFails(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "m.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	var out bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&out, nil))
+
+	maintain(ctx, st, failingReplica{}, 0, time.Date(2026, 12, 29, 0, 0, 1, 0, time.UTC), log)
+
+	logged := out.String()
+	if !strings.Contains(logged, "level=WARN") || !strings.Contains(logged, "not yet replicated") {
+		t.Errorf("a failed sync was not logged as a warning:\n%s", logged)
+	}
+	if strings.Contains(logged, "level=ERROR") {
+		t.Errorf("a failed maintenance sync was logged as an error:\n%s", logged)
+	}
+}
+
+func TestMaintainLogsNothingWhenReplicaSyncWorks(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "m.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	var out bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&out, nil))
+
+	maintain(ctx, st, &countingReplica{st: st}, 0, time.Date(2026, 12, 29, 0, 0, 1, 0, time.UTC), log)
+
+	if out.Len() > 0 {
+		t.Errorf("a working maintenance run logged:\n%s", out.String())
 	}
 }

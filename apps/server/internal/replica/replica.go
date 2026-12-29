@@ -36,7 +36,8 @@ type Syncer struct {
 }
 
 // New returns a Syncer for the database at dbPath, using the control socket at socket.
-// timeout bounds one sync, including the upload.
+// timeout bounds one sync, including the upload; the request waits answerGrace longer for
+// Litestream's answer.
 func New(socket, dbPath string, timeout time.Duration, log *slog.Logger) (*Syncer, error) {
 	abs, err := filepath.Abs(dbPath)
 	if err != nil {
@@ -111,6 +112,10 @@ func (s *Syncer) report(err error) {
 // maxResponseBytes bounds what is read from Litestream's answer.
 const maxResponseBytes = 4 << 10
 
+// answerGrace is how much longer the request waits than Litestream is told to, so a sync that
+// runs out of time is answered by Litestream's own error, which names the step it was stuck in.
+const answerGrace = time.Second
+
 type syncRequest struct {
 	Path    string `json:"path"`
 	Wait    bool   `json:"wait"`
@@ -122,7 +127,7 @@ type syncResponse struct {
 }
 
 func (s *Syncer) sync(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, s.timeout)
+	ctx, cancel := context.WithTimeout(ctx, s.timeout+answerGrace)
 	defer cancel()
 
 	timeoutSeconds := max(1, int(s.timeout/time.Second))

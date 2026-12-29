@@ -316,6 +316,8 @@ func (a *API) heatmap(w http.ResponseWriter, r *http.Request) {
 
 type realtimeResponse struct {
 	Visitors int64 `json:"visitors"` // last 5 minutes
+	// Distinct visitors in the last 30 minutes, which the lists' shares are measured against.
+	RecentVisitors *int64 `json:"recent_visitors"`
 	// One entry per minute for the last 30 minutes, oldest first.
 	Minutes   []minuteJSON         `json:"minutes"`
 	Pages     []store.BreakdownRow `json:"pages"`
@@ -356,6 +358,13 @@ func (a *API) realtime(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, "realtime minutes", err)
 		return
 	}
+
+	summary, err := a.Store.Summary(ctx, site.ID, lastMinutes, nil)
+	if err != nil {
+		a.internal(w, "realtime summary", err)
+		return
+	}
+	response.RecentVisitors = &summary.Visitors
 
 	top := store.BreakdownOptions{Limit: realtimeBreakdownLimit}
 	response.Pages, err = a.Store.Breakdown(ctx, site.ID, lastMinutes, "path", top)

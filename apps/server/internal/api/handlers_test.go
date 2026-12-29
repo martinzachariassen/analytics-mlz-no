@@ -131,13 +131,16 @@ func TestRealtime(t *testing.T) {
 	})
 
 	brief := get[realtimeResponse](t, h, base+"/realtime")
-	if brief.Visitors != 2 || brief.Minutes != nil || brief.Pages != nil {
+	if brief.Visitors != 2 || brief.RecentVisitors != nil || brief.Minutes != nil || brief.Pages != nil {
 		t.Fatalf("realtime = %+v; want 2 visitors and no detail", brief)
 	}
 
 	rt := get[realtimeResponse](t, h, base+"/realtime?detail=1")
 	if rt.Visitors != 2 {
 		t.Fatalf("visitors = %d, want 2", rt.Visitors)
+	}
+	if rt.RecentVisitors == nil || *rt.RecentVisitors != 3 {
+		t.Fatalf("recent visitors = %v, want 3 (visitors 1, 2 and 3)", rt.RecentVisitors)
 	}
 	if len(rt.Minutes) != realtimeMinutes {
 		t.Fatalf("minutes = %d, want %d", len(rt.Minutes), realtimeMinutes)

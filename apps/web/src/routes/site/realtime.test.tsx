@@ -74,6 +74,20 @@ describe("RealtimePage live data", () => {
     ).toBeGreaterThan(1)
   })
 
+  it("measures shares against every visitor of the last 30 minutes, not the listed rows", async () => {
+    mockFetch({
+      "/api/sites/abc/realtime": {
+        ...live(1),
+        recent_visitors: 20,
+        pages: Array.from({ length: 10 }, (_, i) => row(`/p${i}`, 1)),
+      },
+    })
+    renderInSite(page)
+    const listed = await screen.findByRole("button", { name: /^\/p0/ })
+    expect(listed.textContent).toContain("5%")
+    expect(listed.textContent).not.toContain("10%")
+  })
+
   it("opens a row in the detail sheet", async () => {
     mockFetch({ "/api/sites/abc/realtime": live(1) })
     const { search } = renderInSite(page)

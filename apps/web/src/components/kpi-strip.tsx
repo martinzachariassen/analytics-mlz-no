@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/tooltip"
 import type { Stats } from "@/lib/api"
 import { METRICS, type MetricKey } from "@/lib/metrics"
+import { pastBuckets } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
 /**
@@ -42,10 +43,9 @@ export function KpiStrip({
     >
       {METRICS.map((m) => {
         const active = m.key === metric
-        const series =
-          stats?.timeseries
-            .filter((b) => new Date(b.t).getTime() <= now)
-            .map((b) => m.value(b)) ?? []
+        const series = stats
+          ? pastBuckets(stats.timeseries, now).map((b) => m.value(b))
+          : []
         return (
           <div
             key={m.key}

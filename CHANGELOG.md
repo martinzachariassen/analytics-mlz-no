@@ -57,6 +57,8 @@ All notable changes are documented here. The format follows
   everything past the top 10 and counts a visitor once per page, so 20 countries with one
   visitor each showed 10% each instead of 5%. `GET /api/sites/{id}/realtime?detail=1` has a new
   field, `recent_visitors`, with that total.
+- On the sites list, the sparklines for "Today" stop at the current hour instead of dropping to
+  zero for the hours still to come, as the overview's sparklines already did.
 
 ## [1.1.1] - 2026-12-29
 

@@ -18,7 +18,7 @@ import { LiveDot } from "@/components/waiting-for-data"
 import { api, type Site } from "@/lib/api"
 import { formatNumber } from "@/lib/format"
 import { PERIODS, type Period, periodRange } from "@/lib/period"
-import { useDemo, useSites } from "@/lib/queries"
+import { fetchedAt, pastBuckets, useDemo, useSites } from "@/lib/queries"
 import { useParamChoice, useToday } from "@/lib/use-scope"
 import { useTitle } from "@/lib/use-title"
 
@@ -124,6 +124,11 @@ function SiteRow({
     queryFn: () => api.stats(site.id, range),
     enabled: !waiting,
   })
+  const sparkline = stats.data
+    ? pastBuckets(stats.data.timeseries, fetchedAt(stats)).map(
+        (b) => b.visitors
+      )
+    : []
 
   return (
     <li className="rise" style={{ "--i": index } as React.CSSProperties}>
@@ -144,7 +149,7 @@ function SiteRow({
               Waiting for first event
             </span>
           ) : stats.data ? (
-            <Sparkline values={stats.data.timeseries.map((b) => b.visitors)} />
+            <Sparkline values={sparkline} />
           ) : stats.isError ? (
             <span
               className="text-xs text-destructive"

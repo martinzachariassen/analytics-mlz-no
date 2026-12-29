@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest"
 
 import { SitesPage } from "@/routes/sites"
 import { renderApp } from "@/test/app"
-import { site, stats } from "@/test/fixtures"
+import { bucket, site, stats } from "@/test/fixtures"
 
 afterEach(cleanup)
 
@@ -121,5 +121,22 @@ describe("SitesPage", () => {
     await waitFor(() => expect(screen.queryByLabelText("Domain")).toBeNull())
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(router.state.location.pathname).toBe("/sites")
+  })
+
+  it("draws the sparkline only up to now, not the hours still to come", async () => {
+    const past = stats().timeseries
+    const { container } = renderApp(
+      <SitesPage />,
+      {
+        ...routes(),
+        "/api/sites/abc/stats": stats({
+          timeseries: [...past, bucket("2999-01-01T00:00:00Z")],
+        }),
+      },
+      "/sites"
+    )
+    await screen.findByText("100")
+    const line = container.querySelector("polyline")
+    expect(line?.getAttribute("points")?.split(" ")).toHaveLength(past.length)
   })
 })

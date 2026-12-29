@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -153,6 +154,44 @@ func TestConcurrentCallersShareSyncs(t *testing.T) {
 	}
 	if got := calls.Load(); got != 2 {
 		t.Errorf("litestream got %d syncs, want 2 (the running one and one for everyone queued)", got)
+	}
+}
+
+// Litestream 0.5 answers a sync that runs past the timeout it was given with a 500 naming the
+// step, as below. That answer, not a bare deadline from the client, is what gets reported.
+func TestSyncReportsLitestreamTimeout(t *testing.T) {
+	socket := fakeLitestream(t, func(w http.ResponseWriter, req syncRequest) {
+		time.Sleep(time.Duration(req.Timeout) * time.Second)
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`{"error":"sync database: replica sync: context deadline exceeded"}`))
+	})
+	s, err := New(socket, "data/analytics.db", time.Second, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.Sync(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "replica sync") {
+		t.Fatalf("err = %v, want Litestream's answer naming the replica sync step", err)
+	}
+}
+
+func TestSyncGivesUpWhenLitestreamNeverAnswers(t *testing.T) {
+	release := make(chan struct{})
+	socket := fakeLitestream(t, func(_ http.ResponseWriter, _ syncRequest) {
+		<-release
+	})
+	t.Cleanup(func() { close(release) })
+	s, err := New(socket, "data/analytics.db", time.Second, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	err = s.Sync(context.Background())
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want context.DeadlineExceeded", err)
+	}
+	if waited := time.Since(start); waited > time.Second+answerGrace+time.Second {
+		t.Errorf("waited %v, want about the timeout plus answerGrace", waited)
 	}
 }
 

@@ -77,7 +77,7 @@ func serve(cfg config.Config, log *slog.Logger) error {
 	} else {
 		go func() {
 			defer close(maintenanceDone)
-			maintenanceLoop(ctx, st, cfg.RetentionDays, replicaLease, replicaSyncer, log)
+			maintenanceLoop(ctx, st, cfg.RetentionDays, replicaLease, newMaintenanceSyncer(cfg, log), log)
 		}()
 	}
 
@@ -169,7 +169,7 @@ func shutdown(srv *http.Server, log *slog.Logger) bool {
 	return true
 }
 
-// newReplicaSyncer returns the Syncer every change waits for, shared so that changes arriving
+// newReplicaSyncer returns the Syncer every request's change waits for, shared so that changes arriving
 // together share one sync. It is nil without Litestream: a nil *replica.Syncer in the interface
 // would not compare equal to nil.
 func newReplicaSyncer(cfg config.Config, log *slog.Logger) ingest.Replica {
@@ -179,6 +179,22 @@ func newReplicaSyncer(cfg config.Config, log *slog.Logger) ingest.Replica {
 	syncer, err := replica.New(cfg.LitestreamSocket, cfg.DatabasePath, replicaSyncTimeout, log)
 	if err != nil {
 		log.Error("replica sync disabled", "err", err)
+		return nil
+	}
+	return syncer
+}
+
+// newMaintenanceSyncer returns a Syncer of maintenance's own, which logs nothing: a failed
+// maintenance sync is expected on Cloud Run, and waitForReplica logs it as a warning, while the
+// shared Syncer logs its failures as errors.
+func newMaintenanceSyncer(cfg config.Config, log *slog.Logger) ingest.Replica {
+	if cfg.LitestreamSocket == "" {
+		return nil
+	}
+	silent := slog.New(slog.DiscardHandler)
+	syncer, err := replica.New(cfg.LitestreamSocket, cfg.DatabasePath, maintenanceSyncTimeout, silent)
+	if err != nil {
+		log.Error("replica sync after maintenance disabled", "err", err)
 		return nil
 	}
 	return syncer

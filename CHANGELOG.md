@@ -6,6 +6,15 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A maintenance run whose replica sync fails is logged as a warning
+  (`maintenance changes not yet replicated`), not as `replica sync failed`. On Cloud Run the run
+  just after midnight UTC often has no CPU to upload with, which raised a false alert every night.
+  The change is replicated by the next sync.
+- A replica sync that runs out of time logs Litestream's error, which names the slow step,
+  instead of a bare `context deadline exceeded`.
+
 ## [1.1.0] - 2026-12-17
 
 A minor release. It adds a replica lease, so instances on Cloud Run take turns on the database

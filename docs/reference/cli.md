@@ -273,10 +273,10 @@ show while you work on it. `make dev` runs it for you. Which demo site shows whi
 feature is described on the [development](../development.md#the-demo-data) page.
 
 ```sh
-analytics seed                          # create the demo sites if they are missing
-analytics seed -days 90 -scale 0.2      # less history, less traffic
-DEV_LOGIN=1 analytics seed -reset       # delete the demo sites and create them again
-analytics seed -public                  # the public demo's file: two sites, a year back and a year ahead
+DEV_LOGIN=1 analytics seed                          # create the demo sites if they are missing
+DEV_LOGIN=1 analytics seed -days 90 -scale 0.2      # less history, less traffic
+DEV_LOGIN=1 analytics seed -reset                   # delete the demo sites and create them again
+analytics seed -public                              # the public demo's file: two sites, a year back and a year ahead
 ```
 
 ```text
@@ -290,13 +290,20 @@ Created Side Project (demo) (rynfnk4ya9cu, side.localhost) without events, to sh
 | `-scale` | `1` | Multiplies the amount of traffic |
 | `-reset` | off | Deletes the demo sites and their events first, then creates them again. Refused unless `DEV_LOGIN=1`, which the server only allows on localhost, so it cannot wipe a production database by accident |
 | `-live` | off | After seeding, keeps adding visits as they happen until you press <kbd>Ctrl+C</kbd>, so the **Realtime** view has visitors. Refused with `-public` |
-| `-public` | off | Seeds the [public demo](configuration.md#landing-page-and-public-demo)'s sites instead: Fjord Labs Blog (`fjordlabs.example`) and Nordlys Coffee (`nordlyscoffee.example`), a shop with a cart, a checkout and goals. Their site ids are fixed, `fjordwriting` and `coffeeroasts`, so links into the demo keep working after a re-seed. It also seeds a year of traffic ahead, which no query counts before its time, and then freezes the file (no write-ahead log, no free pages) so `DEMO=1` can open it immutable. Seed a fresh file with each release: the server refuses a file whose migrations do not match its own |
+| `-public` | off | Needs a new (or empty) file in `DATABASE_PATH`, and does not need `DEV_LOGIN`. Seeds the [public demo](configuration.md#landing-page-and-public-demo)'s sites instead: Fjord Labs Blog (`fjordlabs.example`) and Nordlys Coffee (`nordlyscoffee.example`), a shop with a cart, a checkout and goals. Their site ids are fixed, `fjordwriting` and `coffeeroasts`, so links into the demo keep working after a re-seed. It also seeds a year of traffic ahead, which no query counts before its time, and then freezes the file (no write-ahead log, no free pages) so `DEMO=1` can open it immutable. Seed a fresh file with each release: the server refuses a file whose migrations do not match its own |
 | `-demo` | none | With `-live`, also serves a demo page on this address, such as `127.0.0.1:8081`, that loads the real tracking script and sends events to the first demo site. Refused without `-live` or with `-public` |
 
 The demo sites are found by domain (`localhost`, `docs.localhost`, `old.localhost`,
 `side.localhost`, `landing.localhost`, `demo.localhost`). A demo site that already exists keeps its data unless you pass `-reset`, and
 the command says so. Other sites in the database are never touched. Use it only on a development
 database: `make dev` uses `data/dev.db`.
+
+Two guards keep it away from a real database. Without `-public` it is refused unless
+`DEV_LOGIN=1`, which the server only allows on localhost without GitHub sign-in:
+`error: seed adds made-up traffic and is only allowed with DEV_LOGIN=1; seed -public writes a new
+file instead`. With `-public` it refuses a `DATABASE_PATH` that already exists and is not empty,
+because it would add its sites to that file and then rewrite it: `error: seed -public writes a new
+file, and <file> already exists; delete it or set DATABASE_PATH to a new file`.
 
 ## `lease acquire`
 

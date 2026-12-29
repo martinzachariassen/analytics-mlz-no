@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, screen } from "@testing-library/react"
+import { cleanup, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { Insights } from "@/components/insights"
@@ -53,11 +53,15 @@ describe("Insights", () => {
     expect(container.textContent).not.toContain("Visitors are")
     unmount()
 
-    mockFetch(referrers)
+    const calls = mockFetch(referrers)
     const empty = renderInSite(() => (
       <Insights stats={stats({ summary: summary() })} />
     ))
-    await new Promise((r) => setTimeout(r, 20))
+    // The sentences wait for the referrers, so they must have arrived before "nothing" counts.
+    await waitFor(() => {
+      expect(calls.some((c) => c.includes("/breakdown"))).toBe(true)
+      expect(empty.client.isFetching()).toBe(0)
+    })
     expect(empty.container.textContent).toBe("")
   })
 

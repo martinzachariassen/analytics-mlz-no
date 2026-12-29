@@ -30,7 +30,7 @@ export function renderInSite(ui: ScopedUi, url = "/sites/abc") {
     </QueryClientProvider>
   )
   const search = () => new URLSearchParams(router.state.location.search)
-  return { ...view, router, search }
+  return { ...view, client, router, search }
 }
 
 /**

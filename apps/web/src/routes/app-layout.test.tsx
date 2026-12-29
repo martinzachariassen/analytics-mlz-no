@@ -24,11 +24,15 @@ const config = {
 const trackerScript = () =>
   document.querySelector('script[src="https://t.example.com/api/script.js"]')
 
-function renderApp(routes: Record<string, unknown>) {
+function renderApp(
+  routes: Record<string, unknown>,
+  cachedConfig?: typeof config
+) {
   mockFetch(routes)
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
+  if (cachedConfig) client.setQueryData(["auth-config"], cachedConfig)
   const router = createMemoryRouter(
     [
       { path: "/", element: <p>Home page</p> },
@@ -57,13 +61,17 @@ const serverError = () =>
 
 describe("AppLayout", () => {
   it("never loads the tracking script for a signed-in user", async () => {
-    renderApp({
-      "/api/auth/me": user,
-      "/api/auth/config": config,
-      "/api/sites": [],
-    })
+    // With the config already cached, nothing waits on a request: had the page wanted the
+    // script, it would have added it by the time the page shows.
+    renderApp(
+      {
+        "/api/auth/me": user,
+        "/api/auth/config": config,
+        "/api/sites": [],
+      },
+      config
+    )
     expect(await screen.findByText("Page content")).toBeTruthy()
-    await new Promise((resolve) => setTimeout(resolve, 50))
     expect(trackerScript()).toBeNull()
     expect(screen.queryByRole("link", { name: "Self-host it" })).toBeNull()
   })

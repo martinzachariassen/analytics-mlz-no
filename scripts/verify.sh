@@ -23,6 +23,19 @@ want() {
 
 step() { printf '\n==> %s\n' "$1"; }
 
+# Dependabot bumps the Dockerfile's base images on their own, but the image must build with the
+# same Go and Bun that CI tests with.
+image_matches_mise() {
+  local tool="$1"
+  local image="$2"
+  local version
+  version="$(sed -n "s/^$tool = \"\(.*\)\"$/\1/p" mise.toml)"
+  if ! grep -q "^FROM .*$image:$version-alpine@" deploy/docker/Dockerfile; then
+    echo "FAIL deploy/docker/Dockerfile does not use $image:$version, the $tool version in mise.toml" >&2
+    exit 1
+  fi
+}
+
 if want lint; then
   step "Biome (format + lint) and gofmt"
   bun run --silent lint
@@ -65,7 +78,7 @@ if want e2e; then
 fi
 
 if want infra; then
-  step "Infra: Terraform fmt/validate, shellcheck, hadolint, actionlint"
+  step "Infra: Terraform fmt/validate, shellcheck, hadolint, actionlint, image versions"
   terraform fmt -check -recursive -diff deploy/gcp/terraform
   for dir in deploy/gcp/terraform/main deploy/gcp/terraform/bootstrap; do
     (cd "$dir" && terraform init -backend=false -input=false -lockfile=readonly >/dev/null && terraform validate)
@@ -73,6 +86,8 @@ if want infra; then
   shellcheck deploy/docker/*.sh scripts/*.sh .githooks/*
   hadolint --config deploy/docker/.hadolint.yaml deploy/docker/Dockerfile
   actionlint
+  image_matches_mise go golang
+  image_matches_mise bun oven/bun
 fi
 
 printf '\nok   all checks passed (%s)\n' "${groups[*]}"

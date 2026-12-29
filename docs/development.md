@@ -24,7 +24,8 @@ On this page:
 Every tool is pinned in [`mise.toml`](../mise.toml): Go, Bun, Node, Terraform, golangci-lint,
 shellcheck, hadolint and actionlint. Pinning them means your machine, CI and the release
 binaries use the same versions, so "green locally" means "green in CI". The Docker image pins its
-own base images by digest, so its Bun can be a little ahead.
+own base images by digest, at the same Go and Bun versions: `scripts/verify.sh infra` fails when
+they differ, so a Dependabot bump of a base image needs `mise.toml` bumped with it.
 
 ```sh
 mise install    # the pinned tools
@@ -185,7 +186,7 @@ make format                  # fix Biome and gofmt formatting
 | `tracker` | Types, tests, a rebuild that fails if `script.js` is stale, the size budget |
 | `web` | Types, unit and component tests, the production build, the size budgets |
 | `e2e` | Playwright and axe against the Go server with seeded data |
-| `infra` | `terraform fmt` and `validate`, shellcheck, hadolint, actionlint |
+| `infra` | `terraform fmt` and `validate`, shellcheck, hadolint, actionlint, Go and Bun in the Dockerfile match `mise.toml` |
 
 The CI workflow [`ci.yml`](../.github/workflows/ci.yml) runs on every pull request and every
 push to `main`:

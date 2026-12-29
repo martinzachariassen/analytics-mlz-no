@@ -47,6 +47,11 @@ All notable changes are documented here. The format follows
 - Picking another site from the command menu (⌘K) keeps the period and comparison but drops the
   filters, tab, picked event and open detail, as the site picker in the sidebar already did. They
   belong to the first site's data, so the other site showed zeros.
+- On the Realtime page, the panel that opens for a page, source or country no longer applies
+  filters carried over in the address from another view. Realtime shows no filters, so the panel
+  showed filtered numbers with nothing on screen saying so. Its "Filter dashboard by this" now
+  opens the overview filtered by that value alone, and its "Open" link leaves the hidden filters
+  behind too.
 
 ## [1.1.1] - 2026-12-29
 

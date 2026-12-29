@@ -24,6 +24,7 @@ import { intervalsFor, type Period, periodRange } from "@/lib/period"
 import { fetchedAt, useBreakdown, useStats } from "@/lib/queries"
 import {
   type Detail,
+  encodeFilter,
   MAX_FILTERS,
   useScope,
   withFilter,
@@ -62,11 +63,15 @@ const SHEET_METRICS: MetricKey[] = [
   "avg_duration",
 ]
 
-/** The query string for the view link: on the sheet's own period, so it shows the same numbers. */
+/**
+ * The query string for links out of the sheet: on its own period and without the filters it
+ * ignored, so the next view shows the same numbers.
+ */
 function carried(search: string, period: Period | undefined): string {
   if (!period) return search
   const q = new URLSearchParams(search)
   q.set("period", period)
+  q.delete("f")
   q.delete("from")
   q.delete("to")
   q.delete("interval")
@@ -110,7 +115,9 @@ function DetailBody({
   const range = period ? periodRange(period) : undefined
   const base: Scope = range ? { ...sc.scope, ...range } : sc.scope
   const interval = range ? intervalsFor(range).auto : sc.interval
-  const otherFilters = sc.filters.filter((f) => f.dim !== d.dim)
+  // A view with its own period (Realtime) shows no filter bar, so filters in its URL are hidden.
+  const shownFilters = period ? [] : sc.filters
+  const otherFilters = shownFilters.filter((f) => f.dim !== d.dim)
   const scope: Scope = {
     ...base,
     filters: [...otherFilters, { dim: d.dim, op: "is", value: d.value }],
@@ -132,7 +139,12 @@ function DetailBody({
       : undefined
 
   const filter: Filter = { dim: d.dim, op: "is", value: d.value }
-  const canFilter = withFilter(sc.filters, filter) !== null
+  const canFilter = withFilter(shownFilters, filter) !== null
+  const overviewSearch = withParam(
+    carried(sc.search, period),
+    "f",
+    encodeFilter(filter)
+  )
 
   return (
     <>
@@ -145,19 +157,28 @@ function DetailBody({
         </SheetTitle>
         {rangeNote && <p className="text-xs text-fg-muted">{rangeNote}</p>}
         <div className="flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            disabled={!canFilter}
-            onClick={() => {
-              sc.addFilter(filter)
-              sc.openDetail(null)
-            }}
-          >
-            <ListFilter />
-            {canFilter
-              ? "Filter dashboard by this"
-              : `At most ${MAX_FILTERS} filters`}
-          </Button>
+          {period ? (
+            <Button size="sm" asChild>
+              <Link to={`/sites/${sc.siteId}${overviewSearch}`}>
+                <ListFilter />
+                Filter dashboard by this
+              </Link>
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              disabled={!canFilter}
+              onClick={() => {
+                sc.addFilter(filter)
+                sc.openDetail(null)
+              }}
+            >
+              <ListFilter />
+              {canFilter
+                ? "Filter dashboard by this"
+                : `At most ${MAX_FILTERS} filters`}
+            </Button>
+          )}
           {goalKind && (
             <GoalButton siteId={sc.siteId} kind={goalKind} value={d.value} />
           )}

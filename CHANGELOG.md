@@ -15,6 +15,9 @@ All notable changes are documented here. The format follows
   Logging kept it for 30 days, with each visitor's IP address and user agent. Run
   `terraform apply` in `deploy/gcp/terraform/main` to add the exclusion
   ([deploy/gcp](deploy/gcp/README.md#logs)).
+- A page view that arrived just before midnight UTC could bring back yesterday's salt and delete
+  the new day's, so visitors right after midnight were counted twice and a salt for a day that had
+  ended stayed stored. The salt now only moves forward.
 
 ## [1.1.1] - 2026-12-29
 

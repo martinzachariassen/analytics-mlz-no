@@ -155,13 +155,26 @@ func (s *Store) deleteInBatches(ctx context.Context, query string, args ...any) 
 }
 
 // SaltForDay returns the salt for day (YYYY-MM-DD), creating it if needed,
-// and deletes salts for all other days.
+// and deletes salts for all earlier days. The salt never moves back a day:
+// when a later day's salt is already stored, it returns that one instead.
 func (s *Store) SaltForDay(ctx context.Context, day string) ([]byte, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
+
+	var newestDay sql.NullString
+	err = tx.QueryRowContext(ctx, `SELECT MAX(day) FROM salts`).Scan(&newestDay)
+	if err != nil {
+		return nil, err
+	}
+	// A caller that read the clock just before midnight can get here after
+	// another one rotated to the new day. Creating yesterday's salt again would
+	// delete today's and give every visitor of today a second id.
+	if newestDay.Valid && newestDay.String > day {
+		day = newestDay.String
+	}
 
 	fresh := make([]byte, saltLen)
 	_, _ = rand.Read(fresh)
@@ -171,7 +184,7 @@ func (s *Store) SaltForDay(ctx context.Context, day string) ([]byte, error) {
 		return nil, err
 	}
 
-	_, err = tx.ExecContext(ctx, `DELETE FROM salts WHERE day <> ?`, day)
+	_, err = tx.ExecContext(ctx, `DELETE FROM salts WHERE day < ?`, day)
 	if err != nil {
 		return nil, err
 	}

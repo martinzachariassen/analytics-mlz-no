@@ -59,6 +59,28 @@ func TestIDIsDeterministicPerDayAndSite(t *testing.T) {
 	}
 }
 
+func TestIDNeverMovesBackADay(t *testing.T) {
+	ctx := context.Background()
+	salts := &fakeSalts{}
+	h := NewHasher(salts)
+	today := time.Date(2026, 11, 5, 0, 0, 1, 0, time.UTC)
+	yesterday := time.Date(2026, 11, 4, 23, 59, 59, 0, time.UTC)
+	now := today
+	h.now = func() time.Time { return now }
+
+	todayID, _ := h.ID(ctx, "site1", "192.0.2.1", "Mozilla/5.0")
+
+	// A request that read the clock just before midnight, after today's salt was taken.
+	now = yesterday
+	lateID, _ := h.ID(ctx, "site1", "192.0.2.1", "Mozilla/5.0")
+	if lateID != todayID {
+		t.Error("a request from just before midnight must keep today's salt")
+	}
+	if salts.calls != 1 {
+		t.Fatalf("salt fetched %d times, want 1 (no fetch for an earlier day)", salts.calls)
+	}
+}
+
 func TestIDSeparatesFields(t *testing.T) {
 	// "ab"+"c" and "a"+"bc" must not collide: fields are delimited in the hash input.
 	ctx := context.Background()

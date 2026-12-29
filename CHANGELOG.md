@@ -6,6 +6,12 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- `analytics db strip-salts` requires `-path` and no longer defaults to `DATABASE_PATH`. A bare
+  run deleted today's salt from the live database and rewrote it, which the docs say never to do.
+  `backup.sh` already passes `-path`.
+
 ### Fixed
 
 - `GET /api/auth/config` and `GET /api/auth/me` no longer count against the sign-in rate limit.

@@ -10,7 +10,7 @@ import (
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/store"
 )
 
-const dbUsage = "usage: analytics db check|strip-salts [-path FILE]"
+const dbUsage = "usage: analytics db check [-path FILE] | strip-salts -path FILE"
 
 // db works on a database file that no server is using. The backup job runs both subcommands on
 // every restored copy before uploading it: check, so a damaged file fails the job, and
@@ -33,7 +33,7 @@ func db(cfg config.Config, args []string) error {
 		fmt.Printf("%s: ok\n", path)
 		return nil
 	case "strip-salts":
-		path, err := dbPath(cfg, "db strip-salts", args[1:])
+		path, err := stripSaltsPath(args[1:])
 		if err != nil {
 			return err
 		}
@@ -54,6 +54,21 @@ func dbPath(cfg config.Config, name string, args []string) (string, error) {
 	err := parseFlags(flags, args)
 	if err != nil {
 		return "", err
+	}
+	return *path, nil
+}
+
+// stripSaltsPath has no default: strip-salts deletes today's salt and rewrites the file, which a
+// bare run would do to the live database in DATABASE_PATH.
+func stripSaltsPath(args []string) (string, error) {
+	flags := flag.NewFlagSet("db strip-salts", flag.ExitOnError)
+	path := flags.String("path", "", "the copy of the database to strip (required)")
+	err := parseFlags(flags, args)
+	if err != nil {
+		return "", err
+	}
+	if *path == "" {
+		return "", errors.New("db strip-salts: -path is required; run it on a copy, never on the live database")
 	}
 	return *path, nil
 }

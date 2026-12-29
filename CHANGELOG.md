@@ -21,6 +21,8 @@ All notable changes are documented here. The format follows
 - A request for a malformed site id, such as `/api/sites/<18 KB of junk>/stats`, is answered
   `404` without entering the site cache. Before, the cache kept every such id for a minute, so on
   an open demo (`DEMO=1`) anyone could grow the server's memory by hundreds of megabytes.
+- A site domain whose punycode form is itself invalid, such as `ℵʆ.com`, is rejected. Before, it
+  was stored as `xn--2oa79n.com`, a domain the server refuses when given directly.
 
 ## [1.1.1] - 2026-12-29
 

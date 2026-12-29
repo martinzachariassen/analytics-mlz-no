@@ -223,7 +223,8 @@ does the same on every pull request.
 
 Every merge to `main` deploys itself. When CI passes on a push to `main`,
 [`deploy.yml`](../../.github/workflows/deploy.yml) checks that the commit is still the head of
-`main` (so a slow run never rolls production back) and builds the dashboard in a job that can
+`main` (so a slow run never rolls production back; a run for an older commit ends green with a
+notice and deploys nothing, because the newer commit deploys in its own run) and builds the dashboard in a job that can
 get no credentials, because `bun install` and the Vite build run third-party code. The deploy job
 then signs in to Google Cloud through Workload Identity Federation and runs `make deploy-server`
 and then `make publish-web`, which publishes that build with the firebase-tools from `bun.lock`.
@@ -536,7 +537,9 @@ Open the run under Actions, Deploy. The failed step tells you how far it got.
 | Authenticate to Google Cloud, or `unauthorized_client` at the first push | unchanged | `github_repository` and `github_repository_id` must match the repository exactly, and the run must be `deploy.yml` in `production` on `main`; compare `terraform output github_deploy_variables` with `gh variable list` |
 | Server to Cloud Run | the previous revision keeps serving | fix and merge, or re-run the job for a passing hiccup |
 | Dashboard to Firebase Hosting | new server, previous dashboard; safe | re-run the job; a 403 names a role missing in `deploy.tf` |
-| Deploy only the commit CI tested | unchanged | nothing: a newer commit deploys in its own run |
+
+A green run whose later steps are skipped, with the notice `main moved past ...`, is not a
+failure: main had a newer commit, and that commit deploys in its own run.
 
 If a new revision is broken and did not migrate the database, send traffic back while you fix it:
 

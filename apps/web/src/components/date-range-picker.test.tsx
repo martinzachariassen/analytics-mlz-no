@@ -47,7 +47,7 @@ describe("DateRangePicker", () => {
       "/sites/abc?period=custom&from=2019-01-10&to=2019-01-20"
     )
     await user.click(await screen.findByRole("button"))
-    const days = screen.getAllByRole("gridcell")
+    const days = await screen.findAllByRole("gridcell")
     expect(days.length).toBeGreaterThan(27)
     for (const cell of days) {
       expect(cell.querySelector("button")?.disabled ?? true).toBe(true)

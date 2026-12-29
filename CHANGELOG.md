@@ -6,6 +6,14 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-29
+
+Fixes from a review of the whole project. The Google Cloud setup stops keeping visitors' IP
+addresses in Cloud Run's request log, the daily salt can no longer move back a day around
+midnight, and the dashboard's sign-in limit no longer trips for people sharing an address. Two
+admin commands refuse runs that could damage a live database; they are listed under Changed,
+because a script that relied on the old defaults now stops with an error.
+
 ### Changed
 
 - `analytics db strip-salts` requires `-path` and no longer defaults to `DATABASE_PATH`. A bare
@@ -233,7 +241,8 @@ SQLite file.
 - The image carries an SBOM, and the image and the binaries carry signed build provenance.
 - Report vulnerabilities privately, as described in the [security policy](.github/SECURITY.md).
 
-[Unreleased]: https://github.com/martinzachariassen/analytics-mlz-no/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/martinzachariassen/analytics-mlz-no/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/martinzachariassen/analytics-mlz-no/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/martinzachariassen/analytics-mlz-no/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/martinzachariassen/analytics-mlz-no/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/martinzachariassen/analytics-mlz-no/compare/v1.0.0...v1.0.1

@@ -50,7 +50,7 @@ func events(cfg config.Config, args []string) error {
 
 func purgeEvents(cfg config.Config, filter store.PurgeFilter) error {
 	ctx := context.Background()
-	st, closeStore, err := openStore(ctx, cfg)
+	st, closeStore, err := openExistingStore(ctx, cfg)
 	if err != nil {
 		return err
 	}

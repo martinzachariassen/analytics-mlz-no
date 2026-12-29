@@ -370,8 +370,8 @@ server and reports throughput and latency. It writes real events, so give it a t
 database.
 
 ```sh
-DATABASE_PATH=data/load.db go run ./apps/server/cmd/analytics sites add -domain example.com
 DATABASE_PATH=data/load.db PROXY_HOPS=1 INGEST_RATE_LIMIT=0 make run   # leave it running
+DATABASE_PATH=data/load.db go run ./apps/server/cmd/analytics sites add -domain example.com
 go run ./apps/server/cmd/loadtest -url http://localhost:8080 -site <site-id> \
   -domain example.com -concurrency 32 -duration 15s -vary-ip
 ```

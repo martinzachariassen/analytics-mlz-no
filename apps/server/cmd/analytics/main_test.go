@@ -37,6 +37,7 @@ func TestParseTime(t *testing.T) {
 func TestCLI(t *testing.T) {
 	t.Setenv("DATABASE_PATH", filepath.Join(t.TempDir(), "cli.db"))
 	t.Setenv("PUBLIC_URL", "http://localhost:8080")
+	createDatabase(t, os.Getenv("DATABASE_PATH"))
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	level := new(slog.LevelVar)
 
@@ -279,4 +280,38 @@ func TestNewLoggerUsesCloudLoggingFields(t *testing.T) {
 			t.Errorf("line %d still has a msg field: %s", i, line)
 		}
 	}
+}
+
+func TestAdminCommandsNeedAnExistingDatabase(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "missing", "analytics.db")
+	t.Setenv("DATABASE_PATH", path)
+	t.Setenv("PUBLIC_URL", "http://localhost:8080")
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	level := new(slog.LevelVar)
+
+	for _, args := range [][]string{
+		{"sessions", "revoke"},
+		{"sessions", "revoke", "-user", "octocat"},
+		{"sites", "list"},
+		{"sites", "add", "-domain", "example.com"},
+		{"events", "purge", "-site", "k3f9c7a2bq4x", "-from", "2026-11-01", "-to", "2026-11-02"},
+	} {
+		err := run(args, log, level)
+		if err == nil || !strings.Contains(err.Error(), "no database at "+path) {
+			t.Errorf("%v: %v, want an error naming %s", args, err, path)
+		}
+	}
+	_, err := os.Stat(filepath.Dir(path))
+	if !os.IsNotExist(err) {
+		t.Fatalf("an admin command created the database folder: %v", err)
+	}
+}
+
+func createDatabase(t *testing.T, path string) {
+	t.Helper()
+	st, err := store.Open(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = st.Close()
 }

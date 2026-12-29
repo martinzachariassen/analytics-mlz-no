@@ -42,7 +42,10 @@ On this page:
 Every command except `version` reads the same environment variables as the server (see
 [configuration](configuration.md)) and stops if one of them is invalid. For the admin commands
 the one that matters is `DATABASE_PATH`, the database file, which defaults to
-`data/analytics.db` in the current folder.
+`data/analytics.db` in the current folder. `sites`, `events` and `sessions` only open a database
+that exists: run from the wrong folder they stop with `error: no database at <full path>: set
+DATABASE_PATH to the server's database file` instead of creating an empty one and reporting
+success. Only `serve` and `seed` create the file.
 
 ## How to run it
 

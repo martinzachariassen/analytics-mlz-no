@@ -195,7 +195,8 @@ Points to keep in mind when you read the charts:
 All data lives in one SQLite file. The schema is built by numbered SQL files in
 [`store/migrations`](../apps/server/internal/store/migrations), applied in order at startup,
 each in its own transaction, and recorded in `schema_migrations`. Migrations are append-only: a
-change is a new file, never an edit to one that has run.
+change is a new file, never an edit to one that has run, and a
+[test](development.md#tests) holds each file to its recorded hash.
 
 ```mermaid
 erDiagram

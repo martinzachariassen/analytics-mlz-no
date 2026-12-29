@@ -44,6 +44,9 @@ All notable changes are documented here. The format follows
 - With `REPLICA_LEASE=1`, an instance whose write to take the lease reached Cloud Storage but whose
   answer was lost takes the lease on its next try, instead of waiting about 35 seconds for its own
   lease to expire before it can start.
+- Picking another site from the command menu (⌘K) keeps the period and comparison but drops the
+  filters, tab, picked event and open detail, as the site picker in the sidebar already did. They
+  belong to the first site's data, so the other site showed zeros.
 
 ## [1.1.1] - 2026-12-29
 

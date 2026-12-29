@@ -300,6 +300,19 @@ export function useRangePickerMounted() {
 export const useHasRangePicker = () =>
   useSyncExternalStore(subscribeRangePickers, () => rangePickers > 0)
 
+/** Filters, tabs and the picked event belong to one site's data; the period and comparison do not. */
+const SITE_INDEPENDENT_PARAMS = ["period", "from", "to", "interval", "compare"]
+
+export function periodSearch(search: string): string {
+  const all = new URLSearchParams(search)
+  const kept = new URLSearchParams()
+  for (const [name, value] of all) {
+    if (SITE_INDEPENDENT_PARAMS.includes(name)) kept.append(name, value)
+  }
+  const text = kept.toString()
+  return text ? `?${text}` : ""
+}
+
 export function withParam(search: string, key: string, value: string): string {
   const q = new URLSearchParams(search)
   q.set(key, value)

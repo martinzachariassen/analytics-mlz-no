@@ -49,7 +49,7 @@ import {
 } from "@/components/ui/sidebar"
 import { api, type User } from "@/lib/api"
 import { useDemo, useRealtime, useSites } from "@/lib/queries"
-import { useScope } from "@/lib/use-scope"
+import { periodSearch, useScope } from "@/lib/use-scope"
 
 export type View = { path: string; label: string; icon: LucideIcon }
 
@@ -210,19 +210,6 @@ function LiveBadge({ siteId, onPage }: { siteId: string; onPage: boolean }) {
       <span className="tnum">{visitors}</span>
     </SidebarMenuBadge>
   )
-}
-
-/** Filters, tabs and the picked event belong to one site's data; the period and comparison do not. */
-const SITE_INDEPENDENT_PARAMS = ["period", "from", "to", "interval", "compare"]
-
-function periodSearch(search: string): string {
-  const all = new URLSearchParams(search)
-  const kept = new URLSearchParams()
-  for (const [name, value] of all) {
-    if (SITE_INDEPENDENT_PARAMS.includes(name)) kept.append(name, value)
-  }
-  const text = kept.toString()
-  return text ? `?${text}` : ""
 }
 
 function SitePicker() {

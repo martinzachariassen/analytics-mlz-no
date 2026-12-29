@@ -27,7 +27,12 @@ import {
 import type { Compare } from "@/lib/api"
 import { PERIODS, type Period } from "@/lib/period"
 import { useSites } from "@/lib/queries"
-import { openRangePicker, useHasRangePicker, useScope } from "@/lib/use-scope"
+import {
+  openRangePicker,
+  periodSearch,
+  useHasRangePicker,
+  useScope,
+} from "@/lib/use-scope"
 
 const COMPARE_ACTIONS: { value: Compare | undefined; label: string }[] = [
   { value: "previous", label: "Compare with previous period" },
@@ -114,7 +119,9 @@ export function CommandMenu({
               <CommandItem
                 key={s.id}
                 value={`${s.name} ${s.domain}`}
-                onSelect={run(() => navigate(`/sites/${s.id}${sc.search}`))}
+                onSelect={run(() =>
+                  navigate(`/sites/${s.id}${periodSearch(sc.search)}`)
+                )}
               >
                 <Globe />
                 {s.name}

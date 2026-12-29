@@ -34,7 +34,7 @@ On this page:
 | `analytics events purge -site ID -from TIME -to TIME [-path PATH]` | Deletes a site's events in a time window |
 | `analytics sessions revoke [-user LOGIN]` | Signs one dashboard user, or everyone, out everywhere |
 | `analytics db check [-path FILE]` | Checks that a database file is sound, without changing it |
-| `analytics db strip-salts [-path FILE]` | Removes the visitor salts from a copy of the database |
+| `analytics db strip-salts -path FILE` | Removes the visitor salts from a copy of the database |
 | `analytics seed [-days N] [-scale X] [-reset] [-public] [-live [-demo ADDR]]` | Fills a development or public demo database with demo sites |
 | `analytics lease acquire [-- COMMAND...]` | Waits for the replica lease, then runs a command while holding it (the Docker image's start script) |
 | `analytics version` | Prints the version |
@@ -258,7 +258,7 @@ backup.db: salts removed
 
 | Flag | Required | Meaning |
 |---|---|---|
-| `-path` | no | The file to strip. Defaults to `DATABASE_PATH` |
+| `-path` | yes | The copy to strip. It has no default, so a bare `analytics db strip-salts` cannot strip the live database in `DATABASE_PATH`: it stops with `error: db strip-salts: -path is required; run it on a copy, never on the live database` |
 
 The backup job ([`deploy/docker/backup.sh`](../../deploy/docker/backup.sh)) runs it on every
 restored copy before upload. Backups are kept for months, and with a day's salt anyone holding the

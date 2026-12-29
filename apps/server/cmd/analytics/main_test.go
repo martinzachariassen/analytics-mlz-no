@@ -97,7 +97,10 @@ func TestCLI(t *testing.T) {
 	if _, err := run("db", "check", "-path", filepath.Join(t.TempDir(), "missing.db")); err == nil {
 		t.Fatal("db check passed a missing file")
 	}
-	if out, err := run("db", "strip-salts"); err != nil || !strings.HasSuffix(strings.TrimSpace(out), ": salts removed") {
+	if _, err := run("db", "strip-salts"); err == nil || !strings.Contains(err.Error(), "-path is required") {
+		t.Fatalf("db strip-salts without -path: %v, want it refused", err)
+	}
+	if out, err := run("db", "strip-salts", "-path", os.Getenv("DATABASE_PATH")); err != nil || !strings.HasSuffix(strings.TrimSpace(out), ": salts removed") {
 		t.Fatalf("db strip-salts: %q, %v", out, err)
 	}
 	if _, err := run("db", "strip-salts", "-path", filepath.Join(t.TempDir(), "missing.db")); err == nil {

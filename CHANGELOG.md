@@ -6,6 +6,11 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-29
+
+A patch release. It fixes a mistake in 1.2.0's change to the daily salt: after the server's clock
+had run more than a day ahead, one salt could stay in use for many days. Upgrade if you run 1.2.0.
+
 ### Fixed
 
 - If the server's clock jumped ahead and was then corrected, the salt made for the future day was
@@ -247,7 +252,8 @@ SQLite file.
 - The image carries an SBOM, and the image and the binaries carry signed build provenance.
 - Report vulnerabilities privately, as described in the [security policy](.github/SECURITY.md).
 
-[Unreleased]: https://github.com/martinzachariassen/analytics-mlz-no/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/martinzachariassen/analytics-mlz-no/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/martinzachariassen/analytics-mlz-no/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/martinzachariassen/analytics-mlz-no/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/martinzachariassen/analytics-mlz-no/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/martinzachariassen/analytics-mlz-no/compare/v1.0.1...v1.1.0

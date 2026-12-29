@@ -318,7 +318,9 @@ to write. Every change to it is a conditional write on the object's generation
 
 - **Before the restore.** The start script runs `analytics lease acquire -- litestream restore …`.
   It waits for a free lease, so a new instance never restores a replica that another instance is
-  still writing. The server started next adopts the lease before it opens the database.
+  still writing. When its write reached Cloud Storage but the answer was lost, the next try finds
+  its own id in the lease and takes it again, still conditionally, instead of waiting about 35
+  seconds for it to expire. The server started next adopts the lease before it opens the database.
 - **While it runs.** The lease lasts 30 seconds and is renewed every few seconds. Every request
   except `/healthz`, and every maintenance run, first checks that at least 10 seconds of the lease
   are left; otherwise it renews it, and answers `503` if it cannot. An instance on Cloud Run has no

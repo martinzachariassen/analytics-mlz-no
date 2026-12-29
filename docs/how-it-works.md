@@ -421,6 +421,8 @@ How it is protected, in [`internal/auth`](../apps/server/internal/auth/auth.go):
   ([`httpx.ReadJSON`](../apps/server/internal/httpx/json.go)), which a cross-site form cannot send.
 - **Sign-in rate limits.** 5 a second (burst 30) per client and 20 a second (burst 100) per peer
   address, so the public sign-in routes cannot be used to hammer GitHub or the session table.
+  `GET /api/auth/config` and `GET /api/auth/me` are left out: the dashboard reads them on every
+  page load, and people sharing one address would otherwise run out of the limit just by using it.
 - **Security headers.** API responses forbid framing, scripts and referrers. The embedded
   dashboard sends its own Content-Security-Policy, the same as production's Firebase Hosting
   config. HSTS is sent when `PUBLIC_URL` is `https`.

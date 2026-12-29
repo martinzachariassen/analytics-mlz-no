@@ -272,10 +272,28 @@ func TestAuthRateLimited(t *testing.T) {
 	h, _ := setup(t)
 	var last *httptest.ResponseRecorder
 	for i := 0; i < 50; i++ {
-		last = call(h, http.MethodGet, "/api/auth/config", "", nil, "")
+		last = call(h, http.MethodPost, "/api/auth/logout", "", nil, "")
 	}
 	if last.Code != http.StatusTooManyRequests || !strings.Contains(last.Body.String(), `"error"`) {
 		t.Fatalf("status = %d %s, want a JSON 429 after a burst", last.Code, last.Body)
+	}
+}
+
+func TestSessionLookupsSkipTheSignInLimit(t *testing.T) {
+	h, c := setup(t)
+	for i := 0; i < 50; i++ {
+		call(h, http.MethodPost, "/api/auth/logout", "", nil, "")
+	}
+	if w := call(h, http.MethodPost, "/api/auth/logout", "", nil, ""); w.Code != http.StatusTooManyRequests {
+		t.Fatalf("logout status = %d, want 429 once the sign-in limit is spent", w.Code)
+	}
+	for i := 0; i < 50; i++ {
+		if w := call(h, http.MethodGet, "/api/auth/me", "", c, ""); w.Code != http.StatusOK {
+			t.Fatalf("me request %d: status = %d, want 200", i, w.Code)
+		}
+		if w := call(h, http.MethodGet, "/api/auth/config", "", nil, ""); w.Code != http.StatusOK {
+			t.Fatalf("config request %d: status = %d, want 200", i, w.Code)
+		}
 	}
 }
 
@@ -289,7 +307,7 @@ func TestAuthRateLimitCannotBeForged(t *testing.T) {
 	h := New(config.Config{PublicURL: publicURL, ProxyHops: 2}, st, &auth.Service{Store: st, PublicURL: publicURL, Log: log}, loc, nil, log)
 	var last int
 	for i := 0; i < 300; i++ {
-		req := httptest.NewRequest(http.MethodGet, "/api/auth/config", nil)
+		req := httptest.NewRequest(http.MethodPost, "/api/auth/logout", nil)
 		req.Header.Set("X-Forwarded-For", "10.0."+strconv.Itoa(i/250)+"."+strconv.Itoa(i%250)+", 198.51.100.7")
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, req)

@@ -80,13 +80,18 @@ func New(cfg config.Config, st *store.Store, authn *auth.Service, loc *geo.Locat
 
 	authMux := http.NewServeMux()
 	authn.Register(authMux)
+	authRoutes := csrf.Handler(fallback(authMux, nil))
 	signInLimits := limit(
 		httpx.NewRateLimiter(clientSignInsPerSecond, clientSignInBurst),
 		httpx.NewRateLimiter(peerSignInsPerSecond, peerSignInBurst),
 		cfg.ProxyHops,
-		csrf.Handler(fallback(authMux, nil)),
+		authRoutes,
 	)
 	mux.Handle("/api/auth/", signInLimits)
+	// The dashboard reads these on every page load. Under the sign-in limit, people behind one
+	// NAT address would run out of it just by using the dashboard.
+	mux.Handle("GET /api/auth/config", authRoutes)
+	mux.Handle("GET /api/auth/me", authRoutes)
 
 	protect := func(h http.Handler) http.Handler {
 		return csrf.Handler(authn.Require(h))

@@ -9,13 +9,32 @@ import (
 )
 
 type fakeReplica struct {
-	calls int
-	err   error
+	calls      int
+	err        error
+	contextErr error
 }
 
-func (f *fakeReplica) Sync(context.Context) error {
+func (f *fakeReplica) Sync(ctx context.Context) error {
 	f.calls++
+	f.contextErr = ctx.Err()
 	return f.err
+}
+
+// A client that hangs up must not cut the wait short: on Cloud Run the instance can lose its
+// CPU once the request ends, before the change is replicated.
+func TestReplicaWaitOutlivesTheClient(t *testing.T) {
+	h := newHarness(t)
+	replica := &fakeReplica{}
+	h.svc.Replica = replica
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	h.svc.waitForReplica(ctx)
+	if replica.calls != 1 {
+		t.Fatalf("Sync called %d times, want 1", replica.calls)
+	}
+	if replica.contextErr != nil {
+		t.Fatalf("Sync got a done context: %v", replica.contextErr)
+	}
 }
 
 // Every request that changes a user or a session waits for the replica once; one that only

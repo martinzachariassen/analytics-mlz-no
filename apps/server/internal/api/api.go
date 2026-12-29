@@ -246,7 +246,9 @@ func (a *API) waitForReplica(ctx context.Context) {
 	if a.Replica == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(ctx, replicaWait)
+	// Not cancelled when the client hangs up: on Cloud Run the instance can lose its CPU once
+	// the request ends, before the change is replicated.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), replicaWait)
 	defer cancel()
 	_ = a.Replica.Sync(ctx)
 }

@@ -282,6 +282,7 @@ least once a second. It opens a control socket, and the server gets its path as
 `LITESTREAM_SOCKET`. After each insert, [`replica.Syncer`](../apps/server/internal/replica/replica.go)
 asks Litestream on that socket to sync now and waits for the answer. Every other write waits the
 same way: dashboard changes, sign-in and sign-out, session renewal, and each maintenance run.
+A client that hangs up does not cut the wait short; it still ends after two seconds.
 
 - Writes that arrive together share one sync, so a burst costs about one upload.
 - Maintenance runs wait on a sync of their own and log a failed one as a warning: on Cloud Run a

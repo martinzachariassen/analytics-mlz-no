@@ -23,6 +23,9 @@ All notable changes are documented here. The format follows
   an open demo (`DEMO=1`) anyone could grow the server's memory by hundreds of megabytes.
 - A site domain whose punycode form is itself invalid, such as `ℵʆ.com`, is rejected. Before, it
   was stored as `xn--2oa79n.com`, a domain the server refuses when given directly.
+- A dashboard change, sign-in, sign-out or session renewal whose client hung up before the answer
+  now still waits for the replica. Before, the wait stopped with the request, and on Cloud Run the
+  instance could lose its CPU before the change reached Litestream's replica.
 
 ## [1.1.1] - 2026-12-29
 

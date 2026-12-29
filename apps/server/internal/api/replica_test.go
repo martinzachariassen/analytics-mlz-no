@@ -16,16 +16,19 @@ import (
 	"github.com/martinzachariassen/analytics-mlz-no/apps/server/internal/store"
 )
 
-// fakeReplica records whether the response had been written when Sync was called.
+// fakeReplica records whether the response had been written when Sync was called, and
+// whether the context it was given was already cancelled.
 type fakeReplica struct {
 	calls         int
 	answeredFirst bool
 	response      *httptest.ResponseRecorder
 	err           error
+	contextErr    error
 }
 
-func (f *fakeReplica) Sync(context.Context) error {
+func (f *fakeReplica) Sync(ctx context.Context) error {
 	f.calls++
+	f.contextErr = ctx.Err()
 	if f.response != nil && f.response.Body.Len() > 0 {
 		f.answeredFirst = true
 	}
@@ -94,6 +97,27 @@ func TestChangesWaitForReplica(t *testing.T) {
 
 	// A change that was refused stored nothing and does not wait.
 	send("PATCH", base, `{"name":"Gone"}`, http.StatusNotFound, 0)
+}
+
+// A client that hangs up must not cut the wait short: on Cloud Run the instance can lose its
+// CPU once the request ends, before the change is replicated.
+func TestReplicaWaitOutlivesTheClient(t *testing.T) {
+	replica := &fakeReplica{}
+	h, base := newReplicaTestAPI(t, replica)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	req := httptest.NewRequestWithContext(ctx, http.MethodDelete, base, nil)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("delete = %d %s, want 204", w.Code, w.Body)
+	}
+	if replica.calls != 1 {
+		t.Fatalf("Sync called %d times, want 1", replica.calls)
+	}
+	if replica.contextErr != nil {
+		t.Fatalf("Sync got a done context: %v", replica.contextErr)
+	}
 }
 
 // The change is committed before the wait, so a failing replica does not fail it.

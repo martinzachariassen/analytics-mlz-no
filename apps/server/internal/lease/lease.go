@@ -238,6 +238,11 @@ func (l *Lease) tryAcquire(ctx context.Context) (*record, error) {
 
 // free reports whether this instance may take the lease as it is.
 func (l *Lease) free(current record) bool {
+	// Our own record means our take was stored but its answer was lost. Owner is unique to the
+	// instance, and take writes only if nobody has written since this read.
+	if current.Owner != "" && current.Owner == l.Identity.Owner {
+		return true
+	}
 	now := l.now()
 	if current.Owner == "" {
 		reservedForNewer := current.HandoverRank > l.Identity.Rank && now.Before(current.ReservedUntil)

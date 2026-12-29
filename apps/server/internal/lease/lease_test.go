@@ -185,6 +185,75 @@ func TestAnExpiredLeaseIsTakenAfterTheGrace(t *testing.T) {
 	}
 }
 
+// loseAnswerToFirstWrite makes l's first write reach the storage, which stores it, while l gets
+// an error instead of the answer, as when a connection drops after the request was sent.
+func (h *harness) loseAnswerToFirstWrite(l *Lease) {
+	var mu sync.Mutex
+	lost := false
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		loseThis := r.Method == http.MethodPost && !lost
+		if loseThis {
+			lost = true
+		}
+		mu.Unlock()
+		if !loseThis {
+			h.storage.ServeHTTP(w, r)
+			return
+		}
+		h.storage.ServeHTTP(httptest.NewRecorder(), r)
+		http.Error(w, "backend error", http.StatusServiceUnavailable)
+	}))
+	h.t.Cleanup(proxy.Close)
+	l.Object.StorageURL = proxy.URL
+	l.Object.TokenURL = proxy.URL + "/token"
+}
+
+func TestAcquireTakesItsOwnLeaseWhenTheAnswerWasLost(t *testing.T) {
+	h := newHarness(t)
+	a := h.lease("a", 1)
+	b := h.lease("b", 1)
+	h.loseAnswerToFirstWrite(a)
+	start := h.clock.Now()
+
+	mustAcquire(t, a)
+
+	waited := h.clock.Now().Sub(start)
+	if waited > 2*acquireRetry {
+		t.Fatalf("Acquire waited %v for a lease it had already taken", waited)
+	}
+	got := h.stored(a)
+	if got.Owner != "a" || !got.Expires.Equal(h.clock.Now().Add(ttl)) {
+		t.Fatalf("stored %+v, want a's lease renewed", got)
+	}
+	if a.Hold(context.Background()) != nil {
+		t.Fatal("Hold failed right after Acquire")
+	}
+	mustWait(t, b)
+}
+
+func TestAcquireLeavesItsOwnLeaseOnceAnotherInstanceTookIt(t *testing.T) {
+	h := newHarness(t)
+	a := h.lease("a", 1)
+	b := h.lease("b", 1)
+	h.loseAnswerToFirstWrite(a)
+
+	_, err := a.tryAcquire(context.Background())
+	if err == nil {
+		t.Fatal("the lost answer was not reported as an error")
+	}
+	h.clock.Advance(ttl + takeoverGrace + time.Second)
+	mustTake(t, b)
+
+	holder := mustWait(t, a)
+	if holder.Owner != "b" {
+		t.Fatalf("a waits for %+v, want b", holder)
+	}
+	if a.Hold(context.Background()) == nil {
+		t.Fatal("a may write while b holds the lease")
+	}
+}
+
 func TestANewerRevisionGetsTheLeaseHandedOver(t *testing.T) {
 	h := newHarness(t)
 	old := h.lease("old", 41)

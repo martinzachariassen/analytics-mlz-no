@@ -41,6 +41,9 @@ All notable changes are documented here. The format follows
   `DATABASE_PATH` points at a file that does not exist, such as when run from the wrong folder.
   They stop with an error naming the full path. Before, `sessions revoke` printed
   `Revoked 0 sessions.` and left a leaked session valid.
+- With `REPLICA_LEASE=1`, an instance whose write to take the lease reached Cloud Storage but whose
+  answer was lost takes the lease on its next try, instead of waiting about 35 seconds for its own
+  lease to expire before it can start.
 
 ## [1.1.1] - 2026-12-29
 

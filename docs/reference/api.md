@@ -224,8 +224,8 @@ Deleting events can make both `null` again.
 | `DELETE /api/sites/{id}` | | `204` | `404` |
 
 - `domain` is cleaned before it is stored: the scheme, path, port and a leading `www.` are
-  removed, letters are lowercased, and international names are stored in punycode. It must
-  contain a dot (`localhost` and names ending in `.localhost` excepted), so `no` cannot match
+  removed, letters are lowercased, and international names are stored in punycode. A name whose
+  punycode would itself be rejected, such as `ℵʆ.com`, is rejected. It must contain a dot (`localhost` and names ending in `.localhost` excepted), so `no` cannot match
   every Norwegian site. Events from subdomains of the domain count for the site.
 - `name` is trimmed and cut to 100 bytes. On `POST`, empty or absent means the domain.
 - `PATCH` changes only the fields you send. An empty `domain` keeps the current one; an empty

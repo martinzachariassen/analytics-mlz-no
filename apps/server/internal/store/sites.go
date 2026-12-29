@@ -76,6 +76,13 @@ func NormalizeDomain(in string) string {
 	if err != nil {
 		return ""
 	}
+	// ToASCII checks the bidi rule before it maps characters, so it can accept a name whose
+	// result it rejects: "ℵ" maps to the Hebrew "א". Checking the result keeps a stored domain
+	// one that normalises to itself.
+	_, err = idna.Lookup.ToASCII(ascii)
+	if err != nil {
+		return ""
+	}
 
 	// After ToASCII, which turns look-alikes such as a full-width "ｗｗｗ" into a plain "www".
 	for strings.HasPrefix(ascii, "www.") {

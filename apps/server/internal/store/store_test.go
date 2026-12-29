@@ -55,6 +55,8 @@ func TestNormalizeDomain(t *testing.T) {
 		"a..b.com":                        "",
 		"-a.com":                          "",
 		"a-.com":                          "",
+		"ℵʆ.ʆ":                            "",
+		"ℵʆ.com":                          "",
 		strings.Repeat("a", 250) + ".com": "",
 	} {
 		if got := NormalizeDomain(in); got != want {

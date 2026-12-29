@@ -227,6 +227,14 @@ environment variable is missing from [configuration](reference/configuration.md)
 `TestDimensionsAreDocumented` when a breakdown dimension or filter is missing from the
 [API reference](reference/api.md).
 
+`TestMigrationsAreAppendOnly` compares each file in
+[`store/migrations`](../apps/server/internal/store/migrations) with its SHA-256 in
+[`store/testdata/migrations.sha256`](../apps/server/internal/store/testdata/migrations.sha256).
+A database records only which versions it has applied, so an edit to a migration that has
+shipped would never reach it; the test fails when one is edited, renamed or removed. A new
+migration makes it fail with the exact line to append to that file. Never change a line that is
+already there.
+
 The e2e setup in [`playwright.config.ts`](../apps/web/playwright.config.ts) builds the server,
 seeds 60 days into a throwaway database in the system temp directory, runs the API on :18080
 with `DEV_LOGIN=1` and serves the production build on :4173, with the headers in `firebase.json`.

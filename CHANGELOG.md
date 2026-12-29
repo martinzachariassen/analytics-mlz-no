@@ -6,6 +6,12 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-29
+
+A patch release. On Cloud Run, the maintenance run just after midnight UTC no longer raises a
+false "server logged an error" alert every night, and a replica sync that times out now logs
+which step was slow.
+
 ### Fixed
 
 - A maintenance run whose replica sync fails is logged as a warning
@@ -173,7 +179,8 @@ SQLite file.
 - The image carries an SBOM, and the image and the binaries carry signed build provenance.
 - Report vulnerabilities privately, as described in the [security policy](.github/SECURITY.md).
 
-[Unreleased]: https://github.com/martinzachariassen/analytics-mlz-no/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/martinzachariassen/analytics-mlz-no/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/martinzachariassen/analytics-mlz-no/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/martinzachariassen/analytics-mlz-no/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/martinzachariassen/analytics-mlz-no/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/martinzachariassen/analytics-mlz-no/releases/tag/v1.0.0

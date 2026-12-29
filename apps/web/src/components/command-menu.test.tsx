@@ -96,6 +96,20 @@ describe("CommandMenu", () => {
     )
   })
 
+  it("takes the period and comparison to another site, but not the filters or view state", async () => {
+    const { router } = renderApp(
+      <Menu />,
+      routes,
+      "/sites/abc?period=30d&compare=year&f=path:is:/a&tab=entry&event=x&detail=path:/a"
+    )
+    await openMenu()
+    await userEvent.click(await screen.findByRole("option", { name: /Shop/ }))
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/sites/def")
+    )
+    expect(router.state.location.search).toBe("?period=30d&compare=year")
+  })
+
   it("opens the calendar for a custom range", async () => {
     renderApp(<Menu />, routes)
     await openMenu()

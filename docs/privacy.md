@@ -167,7 +167,9 @@ bucket. They never contain single events or visitor ids.
   when `TRACKER_SCRIPT_URL` is set, and only then. The signed-in dashboard never loads it, so
   what dashboard users look at is not recorded.
 - **The mlz.no deployment** runs on Google Cloud; see [deploy/gcp](../deploy/gcp/README.md) for
-  where data and logs live there.
+  where data and logs live there. Cloud Run's own request log, which holds the client's IP address
+  and user agent, is dropped before Cloud Logging stores it
+  ([logs](../deploy/gcp/README.md#logs)).
 
 ## What to tell your visitors
 

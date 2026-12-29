@@ -11,6 +11,10 @@ All notable changes are documented here. The format follows
 - `GET /api/auth/config` and `GET /api/auth/me` no longer count against the sign-in rate limit.
   The dashboard reads them on every page load, so several people behind one address could get
   `429 Too Many Requests` just by using it.
+- The Google Cloud setup drops Cloud Run's own request log for the server and the demo. Cloud
+  Logging kept it for 30 days, with each visitor's IP address and user agent. Run
+  `terraform apply` in `deploy/gcp/terraform/main` to add the exclusion
+  ([deploy/gcp](deploy/gcp/README.md#logs)).
 
 ## [1.1.1] - 2026-12-29
 

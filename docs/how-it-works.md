@@ -375,7 +375,8 @@ flowchart TD
 Rate limiters key on parsed IP addresses (`httpx.ClientIP`, `httpx.PeerIP`), never on header
 text. An IPv6 address counts as its whole /64 network, which one customer can move around in. They bound their own memory without a background goroutine. Site lookups go through a small
 in-memory cache that also remembers unknown ids for a minute, so junk ids do not reach the
-database. Rejections are logged with the reason, the status, the Origin's hostname and the site
+database. An id that does not have the shape of a generated one is turned away before the cache,
+so long junk ids cannot fill memory. Rejections are logged with the reason, the status, the Origin's hostname and the site
 id, never the IP address or user agent; floods log at `DEBUG`. Spam that got through can be
 removed afterwards in the site's settings or with `analytics events purge` (see the [CLI reference](reference/cli.md#events-purge)).
 

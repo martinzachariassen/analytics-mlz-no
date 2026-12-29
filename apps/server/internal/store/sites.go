@@ -214,6 +214,12 @@ func (s *Store) CreateSiteWithID(ctx context.Context, id, name, domain string) (
 
 // GetSite returns a site by id. Results, including "not found", are cached briefly.
 func (s *Store) GetSite(ctx context.Context, id string) (Site, error) {
+	// The cache counts entries, not bytes, so caching a long junk id from a URL
+	// would let anyone grow memory by sending many of them.
+	if !ValidSiteID(id) {
+		return Site{}, ErrNotFound
+	}
+
 	now := time.Now()
 	cached, found, cachedOK := s.sites.get(id, now)
 	if cachedOK && !found {

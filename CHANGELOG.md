@@ -26,6 +26,10 @@ All notable changes are documented here. The format follows
 - A dashboard change, sign-in, sign-out or session renewal whose client hung up before the answer
   now still waits for the replica. Before, the wait stopped with the request, and on Cloud Run the
   instance could lose its CPU before the change reached Litestream's replica.
+- `analytics sites`, `events` and `sessions` no longer create an empty database when
+  `DATABASE_PATH` points at a file that does not exist, such as when run from the wrong folder.
+  They stop with an error naming the full path. Before, `sessions revoke` printed
+  `Revoked 0 sessions.` and left a leaked session valid.
 
 ## [1.1.1] - 2026-12-29
 

@@ -17,8 +17,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"runtime/debug"
 	_ "time/tzdata" // embed time zones so stats work on minimal hosts
 
@@ -135,4 +137,26 @@ func openStore(ctx context.Context, cfg config.Config) (*store.Store, func(), er
 		_ = st.Close()
 	}
 	return st, closeStore, nil
+}
+
+// openExistingStore opens the database for an admin command. Run from the wrong folder,
+// store.Open would create a new, empty file there and the command would report success:
+// `sessions revoke` would revoke nothing while a leaked session stayed valid.
+func openExistingStore(ctx context.Context, cfg config.Config) (*store.Store, func(), error) {
+	_, err := os.Stat(cfg.DatabasePath)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil, fmt.Errorf("no database at %s: set DATABASE_PATH to the server's database file", absolutePath(cfg.DatabasePath))
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return openStore(ctx, cfg)
+}
+
+func absolutePath(path string) string {
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return path
+	}
+	return absolute
 }

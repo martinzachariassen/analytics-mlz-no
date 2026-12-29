@@ -91,7 +91,7 @@ describe("SitesPage", () => {
   it("stays put when the dialog was closed before the site was created", async () => {
     const user = userEvent.setup()
     const r = routes()
-    const { router } = renderApp(
+    const { router, client } = renderApp(
       <SitesPage />,
       {
         ...r,
@@ -119,7 +119,12 @@ describe("SitesPage", () => {
     release()
 
     await waitFor(() => expect(screen.queryByLabelText("Domain")).toBeNull())
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    // A navigation after the cancel would happen as the mutation turns to success.
+    await waitFor(() =>
+      expect(client.getMutationCache().getAll()[0]?.state.status).toBe(
+        "success"
+      )
+    )
     expect(router.state.location.pathname).toBe("/sites")
   })
 

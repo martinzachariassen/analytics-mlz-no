@@ -187,8 +187,8 @@ describe("HomePage", () => {
     renderHome({
       "/api/auth/config": { ...config, signed_in: true },
     })
+    // The redirect follows the config's answer, so the effect that would add the script has run.
     expect(await screen.findByText("Signed in")).toBeTruthy()
-    await new Promise((resolve) => setTimeout(resolve, 50))
     expect(trackerScript()).toBeNull()
   })
 

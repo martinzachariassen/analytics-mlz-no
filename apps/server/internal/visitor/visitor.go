@@ -55,11 +55,13 @@ func (h *Hasher) currentSalt(ctx context.Context) ([]byte, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	// The day is read under the lock, and a day earlier than the cached one
-	// keeps the cached salt, so a request racing midnight cannot move the
-	// salt back to yesterday's.
-	day := h.now().UTC().Format(time.DateOnly)
-	if day <= h.day {
+	// The day is read under the lock, and the day before the cached one keeps
+	// the cached salt, so a request racing midnight cannot move the salt back
+	// to yesterday's. A cached day further ahead came from a wrong clock.
+	now := h.now().UTC()
+	day := now.Format(time.DateOnly)
+	nextDay := now.AddDate(0, 0, 1).Format(time.DateOnly)
+	if h.day == day || h.day == nextDay {
 		return h.salt, nil
 	}
 	salt, err := h.src.SaltForDay(ctx, day)

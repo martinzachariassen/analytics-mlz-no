@@ -372,6 +372,32 @@ func TestSaltNeverMovesBackADay(t *testing.T) {
 	}
 }
 
+func TestSaltFromAWrongClockIsReplaced(t *testing.T) {
+	ctx := context.Background()
+	st := openTemp(t)
+	future, err := st.SaltForDay(ctx, "2027-06-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	today, err := st.SaltForDay(ctx, "2026-11-04")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(today) == string(future) {
+		t.Error("a salt from months ahead was used for today")
+	}
+	var stored int
+	var storedDay string
+	err = st.db.QueryRow(`SELECT COUNT(*), MAX(day) FROM salts`).Scan(&stored, &storedDay)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored != 1 || storedDay != "2026-11-04" {
+		t.Fatalf("stored salts = %d, newest %q; want 1, 2026-11-04", stored, storedDay)
+	}
+}
+
 func TestSiteCacheInvalidation(t *testing.T) {
 	st := openTemp(t)
 	ctx := context.Background()

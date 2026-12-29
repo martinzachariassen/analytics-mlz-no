@@ -6,6 +6,12 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- If the server's clock jumped ahead and was then corrected, the salt made for the future day was
+  used every day until that date, so visitors could be linked across days. A salt from more than
+  one day ahead is now replaced.
+
 ## [1.2.0] - 2026-12-29
 
 Fixes from a review of the whole project. The Google Cloud setup stops keeping visitors' IP

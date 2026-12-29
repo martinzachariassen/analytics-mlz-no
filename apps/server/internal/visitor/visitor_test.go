@@ -81,6 +81,27 @@ func TestIDNeverMovesBackADay(t *testing.T) {
 	}
 }
 
+func TestIDRecoversFromAWrongClock(t *testing.T) {
+	ctx := context.Background()
+	salts := &fakeSalts{}
+	h := NewHasher(salts)
+	now := time.Date(2027, 6, 1, 12, 0, 0, 0, time.UTC)
+	h.now = func() time.Time { return now }
+	_, err := h.ID(ctx, "site1", "192.0.2.1", "Mozilla/5.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	now = time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC)
+	_, err = h.ID(ctx, "site1", "192.0.2.1", "Mozilla/5.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if salts.calls != 2 {
+		t.Fatalf("salt fetched %d times, want 2 (again once the clock is right)", salts.calls)
+	}
+}
+
 func TestIDSeparatesFields(t *testing.T) {
 	// "ab"+"c" and "a"+"bc" must not collide: fields are delimited in the hash input.
 	ctx := context.Background()

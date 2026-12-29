@@ -75,9 +75,10 @@ turn this off. Do Not Track is honoured only on sites that ask for it with `data
 ## The daily salt
 
 The `salts` table holds one random 32-byte salt and the UTC day it belongs to. When a new UTC day
-starts, the server creates a new salt and deletes every earlier one in the same transaction
+starts, the server creates a new salt and deletes every other one in the same transaction
 ([`Store.SaltForDay`](../apps/server/internal/store/events.go)). It never recreates a salt for a
-day that has ended. SQLite overwrites deleted rows
+day that has ended, and it replaces one from more than a day ahead, made while the clock was
+wrong. SQLite overwrites deleted rows
 with zeros (`secure_delete`), so the old salt does not linger in free space in the database
 file. The server's maintenance run does this just after midnight UTC, even when no event arrives
 ([`maintenance.go`](../apps/server/cmd/analytics/maintenance.go)).

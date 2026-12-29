@@ -73,6 +73,7 @@ restores the database if the instance has none and then runs the server as a chi
 | Backup job, two schedules, `PROJECT_ID-backups` bucket | [`main/backup.tf`](terraform/main/backup.tf) | Plain gzipped copies of the database, independent of the replica. |
 | `PROJECT_ID-backups-offsite` bucket | [`main/offsite.tf`](terraform/main/offsite.tf) | Optional copy of the daily backup in another project and region. |
 | Alerts, uptime check | [`main/monitoring.tf`](terraform/main/monitoring.tf) | Email when something breaks. Only with `alert_email`. |
+| Log exclusion `analytics-run-requests` | [`main/logging.tf`](terraform/main/logging.tf) | Drops Cloud Run's own request log for both services, because it holds IP addresses and user agents. See [Logs](#logs). |
 | Operations dashboard | [`main/dashboard.tf`](terraform/main/dashboard.tf) | Requests, latency, memory, instances, backups and server warnings on one page. |
 | Identity pool `github`, account `analytics-deploy` | [`main/deploy.tf`](terraform/main/deploy.tf) | Lets GitHub Actions deploy without a stored key. Only with `github_repository`. |
 | Cloud Run service `analytics-demo`, Artifact Registry `analytics-demo`, account `analytics-demo`, domain mapping | [`main/demo.tf`](terraform/main/demo.tf) | The public demo: read-only, made-up data baked into the image, no role, no bucket, no secret. One image kept. Only with `demo_domain`. |
@@ -358,6 +359,22 @@ opens the server's warnings and errors. With `alert_email` set, these alerts ema
 | `DOMAIN` is down | the uptime check on `/api/auth/me` (expects 401) fails from two or more regions for 10 minutes; only with `domain` | [The service is down](#the-service-is-down) |
 | Litestream reported a problem | Litestream logs an error, or an instance started without finding a backup | [Litestream compaction fails](#litestream-compaction-fails), or [Restore the database from a backup](#restore-the-database-from-a-backup) |
 | Server logged an error | any server log line at `ERROR`; at most one email an hour | read the line in `logs_url`; it often names one of the cases below |
+
+### Logs
+
+Cloud Logging keeps the logs of both Cloud Run services, the backup job and the scheduler for 30
+days, in the project's `_Default` bucket. They hold what the server and Litestream write, which
+never includes an IP address or a user agent ([privacy](../../docs/privacy.md#logs)).
+
+Cloud Run also writes a request log of its own (`run.googleapis.com/requests`) for every request,
+with the client's IP address and full user agent. The exclusion in
+[`main/logging.tf`](terraform/main/logging.tf) drops it for `analytics` and `analytics-demo`
+before it is stored. Requests, status codes and latency still reach the dashboard and the alerts,
+because those come from Cloud Run's metrics, not from the log. What is lost is one log line per
+request in Logs Explorer; use the dashboard's request and latency charts instead.
+
+Firebase Hosting, in front, writes no logs to the project unless its Cloud Logging integration is
+turned on in the Firebase console; this setup does not turn it on.
 
 ## Runbook
 

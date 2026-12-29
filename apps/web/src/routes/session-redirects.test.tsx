@@ -3,13 +3,18 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
 import { StrictMode } from "react"
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { ThemeProvider } from "@/components/theme-provider"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { AppLayout } from "@/routes/app-layout"
 import { SignInPage } from "@/routes/sign-in"
 import { mockFetch } from "@/test/render"
+
+// AppLayout preloads the site pages on mount. Loading them, charts and all, competes with the
+// redirects under test, and on a slow CI runner it outlasted findByRole's one-second wait.
+vi.mock("@/routes/site/layout", () => ({}))
+vi.mock("@/routes/site/overview", () => ({}))
 
 afterEach(() => {
   cleanup()

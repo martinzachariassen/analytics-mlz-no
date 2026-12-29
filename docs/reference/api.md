@@ -320,6 +320,7 @@ Who is on the site now. Takes no period, filter or comparison.
 ```json
 {
   "visitors": 4,
+  "recent_visitors": 6,
   "minutes": [ { "t": "2026-12-04T18:52:00Z", "visitors": 0, "pageviews": 0 }, "… 30 entries …" ],
   "pages": [ { "value": "/", "visitors": 2, "count": 3 } ],
   "referrers": [ { "value": "", "visitors": 3, "count": 3 } ],
@@ -328,9 +329,12 @@ Who is on the site now. Takes no period, filter or comparison.
 ```
 
 - `visitors` counts distinct visitors with any event in the last 5 minutes.
-- With `detail`: `minutes` has one entry per minute for the last 30 minutes, oldest first, the
-  current minute last, in UTC. `pages`, `referrers` and `countries` are the top 10 for those 30
-  minutes, as breakdown rows.
+- With `detail`: `recent_visitors` counts distinct visitors with any event in the last 30 minutes;
+  without `detail` it is `null`. `minutes` has one entry per minute for the last 30 minutes,
+  oldest first, the current minute last, in UTC. `pages`, `referrers` and `countries` are the top
+  10 for those 30 minutes, as breakdown rows. A row's share is its `visitors` divided by
+  `recent_visitors`, as on the overview; on `pages` a visitor counts once on every page they
+  saw, so those shares can add up to more than 100%.
 
 ### `GET /api/sites/{id}/goals/stats`
 

@@ -52,6 +52,11 @@ All notable changes are documented here. The format follows
   showed filtered numbers with nothing on screen saying so. Its "Filter dashboard by this" now
   opens the overview filtered by that value alone, and its "Open" link leaves the hidden filters
   behind too.
+- The shares on the Realtime page are measured against every visitor of the last 30 minutes, as
+  on the overview. They were measured against the sum of the listed rows, which leaves out
+  everything past the top 10 and counts a visitor once per page, so 20 countries with one
+  visitor each showed 10% each instead of 5%. `GET /api/sites/{id}/realtime?detail=1` has a new
+  field, `recent_visitors`, with that total.
 
 ## [1.1.1] - 2026-12-29
 

@@ -150,6 +150,7 @@ export type Scope = RangeParams & {
 export type Heatmap = { visitors: number[][]; pageviews: number[][] }
 export type Realtime = {
   visitors: number
+  recent_visitors?: number
   minutes?: { t: string; visitors: number; pageviews: number }[]
   pages?: BreakdownRow[]
   referrers?: BreakdownRow[]

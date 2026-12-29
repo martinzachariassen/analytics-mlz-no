@@ -125,17 +125,25 @@ export function RealtimePage() {
       </Panel>
 
       <div className="grid gap-3 lg:grid-cols-3 lg:gap-4">
-        <LiveList title="Pages" dim="path" rows={d?.pages} error={rt.error} />
+        <LiveList
+          title="Pages"
+          dim="path"
+          rows={d?.pages}
+          total={d?.recent_visitors}
+          error={rt.error}
+        />
         <LiveList
           title="Referrers"
           dim="referrer"
           rows={d?.referrers}
+          total={d?.recent_visitors}
           error={rt.error}
         />
         <LiveList
           title="Countries"
           dim="country"
           rows={d?.countries}
+          total={d?.recent_visitors}
           error={rt.error}
         />
       </div>
@@ -195,15 +203,16 @@ function LiveList({
   title,
   dim,
   rows,
+  total,
   error,
 }: {
   title: string
   dim: FilterDim
   rows?: BreakdownRow[]
+  total?: number
   error?: unknown
 }) {
   const sc = useScope()
-  const total = rows?.reduce((n, r) => n + r.visitors, 0)
   if (error && !rows) {
     return (
       <Panel title={title} description="Last 30 minutes">

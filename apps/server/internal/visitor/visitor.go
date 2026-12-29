@@ -52,11 +52,14 @@ func (h *Hasher) ID(ctx context.Context, siteID, ip, userAgent string) (int64, e
 }
 
 func (h *Hasher) currentSalt(ctx context.Context) ([]byte, error) {
-	day := h.now().UTC().Format(time.DateOnly)
-
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.day == day {
+
+	// The day is read under the lock, and a day earlier than the cached one
+	// keeps the cached salt, so a request racing midnight cannot move the
+	// salt back to yesterday's.
+	day := h.now().UTC().Format(time.DateOnly)
+	if day <= h.day {
 		return h.salt, nil
 	}
 	salt, err := h.src.SaltForDay(ctx, day)

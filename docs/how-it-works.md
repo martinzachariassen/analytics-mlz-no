@@ -134,7 +134,9 @@ The price is that a person who comes back tomorrow counts as a new visitor tomor
 `SHA-256(salt, site id, IP, user agent)` and keeps the first 63 bits as the `visitor_id`. The salt
 is 32 random bytes in the `salts` table, one row per UTC day.
 [`Store.SaltForDay`](../apps/server/internal/store/events.go) creates today's salt if it is
-missing and deletes every other day's row in the same transaction. It runs on the first event of
+missing and deletes every earlier day's row in the same transaction. It never goes back a day: a
+request that read the clock just before midnight but arrives after the new salt was made gets the
+new salt, not a recreated old one. It runs on the first event of
 a new day and from the [maintenance loop](#at-midnight-and-in-the-background) one second after
 UTC midnight, so the old salt is deleted even if no event arrives.
 

@@ -126,4 +126,33 @@ describe("DetailSheet", () => {
       calls.some((c) => c.includes("stats") && c.includes("interval=hour"))
     ).toBe(true)
   })
+
+  it("on Realtime, leaves out the filters the page does not show", async () => {
+    renderInSite(
+      () => <DetailSheet period="today" />,
+      "/sites/abc?f=country:is:NO&detail=path:/blog"
+    )
+    await screen.findByText("42")
+    const statsCalls = calls.filter((c) => c.includes("/stats"))
+    expect(statsCalls.length).toBeGreaterThan(0)
+    expect(statsCalls.some((c) => c.includes("country"))).toBe(false)
+    const link = screen.getByRole("link", { name: /Open Pages/ })
+    expect(link.getAttribute("href")).toBe(
+      "/sites/abc/pages?period=today&tab=path"
+    )
+  })
+
+  it("on Realtime, opens the overview filtered by the value alone", async () => {
+    renderInSite(
+      () => <DetailSheet period="today" />,
+      "/sites/abc?f=country:is:NO&detail=path:/blog"
+    )
+    const link = await screen.findByRole("link", {
+      name: /Filter dashboard by this/,
+    })
+    const href = new URL(link.getAttribute("href")!, "http://x")
+    expect(href.pathname).toBe("/sites/abc")
+    expect(href.searchParams.get("period")).toBe("today")
+    expect(href.searchParams.getAll("f")).toEqual(["path:is:/blog"])
+  })
 })

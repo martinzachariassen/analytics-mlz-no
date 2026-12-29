@@ -11,6 +11,11 @@ All notable changes are documented here. The format follows
 - `analytics db strip-salts` requires `-path` and no longer defaults to `DATABASE_PATH`. A bare
   run deleted today's salt from the live database and rewrote it, which the docs say never to do.
   `backup.sh` already passes `-path`.
+- `analytics seed` refuses to run without `DEV_LOGIN=1`, as `seed -reset` already did, and
+  `analytics seed -public` refuses a `DATABASE_PATH` that already holds data. Before, either run by
+  mistake in production added up to two years of made-up traffic to the real database, and
+  `-public` then rewrote the file. `make dev`, `make demo`, the end-to-end tests and the demo
+  image are unaffected.
 
 ### Fixed
 

@@ -115,6 +115,15 @@ func TestCLI(t *testing.T) {
 	if _, err := run("seed", "-reset"); err == nil || !strings.Contains(err.Error(), "DEV_LOGIN") {
 		t.Fatalf("seed -reset without DEV_LOGIN: %v", err)
 	}
+	if _, err := run("seed", "-days", "1", "-scale", "0.05"); err == nil || !strings.Contains(err.Error(), "DEV_LOGIN") {
+		t.Fatalf("seed without DEV_LOGIN: %v, want it refused", err)
+	}
+	if _, err := run("seed", "-public", "-days", "1", "-scale", "0.05"); err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Fatalf("seed -public into a database with a real site: %v, want it refused", err)
+	}
+	if out, err := run("sites", "list"); err != nil || strings.Contains(out, "demo") || strings.Contains(out, "fjordwriting") {
+		t.Fatalf("a refused seed added sites: %q, %v", out, err)
+	}
 
 	// Two users with a session each: -user signs out only one of them.
 	ctx := context.Background()
@@ -172,6 +181,9 @@ func TestCLI(t *testing.T) {
 		t.Fatalf("sites list after seed: %q, %v", out, err)
 	}
 
+	devPath := os.Getenv("DATABASE_PATH")
+	publicPath := filepath.Join(t.TempDir(), "public.db")
+	t.Setenv("DATABASE_PATH", publicPath)
 	out, err = run("seed", "-public", "-days", "2", "-scale", "0.05")
 	if err != nil || !strings.Contains(out, "Fjord Labs Blog (fjordwriting,") || !strings.Contains(out, "Nordlys Coffee (coffeeroasts,") {
 		t.Fatalf("seed -public: %q, %v", out, err)
@@ -179,11 +191,12 @@ func TestCLI(t *testing.T) {
 	if !strings.Contains(out, "over 2 days back and 365 ahead") {
 		t.Fatalf("seed -public did not seed a year ahead: %q", out)
 	}
-	frozen, err := store.OpenImmutable(ctx, os.Getenv("DATABASE_PATH"))
+	frozen, err := store.OpenImmutable(ctx, publicPath)
 	if err != nil {
 		t.Fatalf("seed -public left a file DEMO=1 cannot open: %v", err)
 	}
 	_ = frozen.Close()
+	t.Setenv("DATABASE_PATH", devPath)
 	if _, err := run("seed", "-public", "-live", "-demo", "127.0.0.1:0"); err == nil || !strings.Contains(err.Error(), "-public") {
 		t.Fatalf("seed -public -demo: %v", err)
 	}

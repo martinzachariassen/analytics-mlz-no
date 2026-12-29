@@ -5,8 +5,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/http"
+	"os"
 	"os/signal"
 	"syscall"
 	"time"
@@ -210,6 +212,11 @@ func seed(cfg config.Config, args []string) error {
 // seedPublicDemo writes the public demo's two sites and freezes the file, so DEMO=1 can open it
 // immutable.
 func seedPublicDemo(ctx context.Context, cfg config.Config, flags seedFlags) error {
+	err := requireNewFile(cfg.DatabasePath)
+	if err != nil {
+		return err
+	}
+
 	st, err := store.Open(ctx, cfg.DatabasePath)
 	if err != nil {
 		return err
@@ -224,6 +231,22 @@ func seedPublicDemo(ctx context.Context, cfg config.Config, flags seedFlags) err
 		return closeErr
 	}
 	return store.Freeze(ctx, cfg.DatabasePath)
+}
+
+// requireNewFile refuses a file that holds data: seed -public adds its sites to whatever is there
+// and then rewrites the file, which must never happen to a real database.
+func requireNewFile(path string) error {
+	info, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if info.Size() > 0 {
+		return fmt.Errorf("seed -public writes a new file, and %s already exists; delete it or set DATABASE_PATH to a new file", path)
+	}
+	return nil
 }
 
 func parseSeedFlags(cfg config.Config, args []string) (seedFlags, error) {
@@ -241,6 +264,11 @@ func parseSeedFlags(cfg config.Config, args []string) (seedFlags, error) {
 
 	if *reset && !cfg.DevLogin {
 		return seedFlags{}, errors.New("seed -reset deletes sites and is only allowed with DEV_LOGIN=1")
+	}
+	// The server refuses DEV_LOGIN=1 unless it runs on localhost without GitHub sign-in, so this
+	// keeps made-up traffic out of a production database.
+	if !*public && !cfg.DevLogin {
+		return seedFlags{}, errors.New("seed adds made-up traffic and is only allowed with DEV_LOGIN=1; seed -public writes a new file instead")
 	}
 	if *demoAddr != "" && !*live {
 		return seedFlags{}, errors.New("seed -demo needs -live")

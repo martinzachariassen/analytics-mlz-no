@@ -22,7 +22,7 @@
     "verify": "./scripts/verify.sh"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.11",
+    "@biomejs/biome": "^2.6.12",
     "firebase-tools": "^16.0.1"
   },
   "overrides": {
